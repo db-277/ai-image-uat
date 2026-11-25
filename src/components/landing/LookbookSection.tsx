@@ -113,7 +113,7 @@ export const LookbookSection: React.FC = () => {
     : LOOKBOOK_ITEMS.filter((i) => i.category === filter);
 
   return (
-    <section className="py-20 border-t border-white/10" id="lookbook">
+    <section className="py-20 border-t border-white/10 bg-[#0e0e11] text-white" id="lookbook">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">

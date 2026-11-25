@@ -52,7 +52,7 @@ export const RoiCalculator: React.FC = () => {
   const { savingsAmount, savingsPercent } = calculateSavings(images, resolution);
 
   return (
-    <section className="py-20 border-t border-white/10 bg-black/40" id="pricing">
+    <section className="py-20 border-t border-white/10 bg-[#09090b] text-white" id="pricing">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="max-w-3xl mb-12">
           <div className="flex items-center gap-2 text-xs font-mono font-semibold text-emerald-400 uppercase tracking-widest mb-2">

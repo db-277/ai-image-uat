@@ -36,11 +36,11 @@ export function StudioTimezones() {
   }, []);
 
   return (
-    <div className="w-full border-b border-white/[0.08] bg-black/40 backdrop-blur-md py-2.5 px-4 text-xs font-mono">
+    <div className="w-full border-b border-white/[0.08] bg-[#121116] py-2.5 px-4 text-xs font-mono">
       <div className="max-w-7xl mx-auto flex items-center justify-between overflow-x-auto gap-6 scrollbar-none">
-        <div className="flex items-center gap-2 text-slate-400 shrink-0">
+        <div className="flex items-center gap-2 text-slate-300 shrink-0">
           <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-          <span className="text-[10px] tracking-widest uppercase font-semibold text-slate-300">
+          <span className="text-[10px] tracking-widest uppercase font-semibold text-slate-200">
             Global Studio Feeds:
           </span>
         </div>
@@ -49,10 +49,10 @@ export function StudioTimezones() {
           {CITIES.map((c) => {
             const timeStr = formatCityTime(now, c.timeZone);
             return (
-              <div key={c.city} className="flex items-center gap-1.5 text-slate-300">
-                <span className="text-slate-500 font-semibold text-[10px]">{c.code}</span>
-                <span className="text-slate-400 text-[11px]">{c.city}</span>
-                <span className="text-emerald-400/90 font-medium tabular-nums text-[11px]">
+              <div key={c.city} className="flex items-center gap-1.5 text-slate-200">
+                <span className="text-slate-400 font-bold text-[10px]">{c.code}</span>
+                <span className="text-slate-100 font-medium text-[11px]">{c.city}</span>
+                <span className="text-emerald-400 font-bold tabular-nums text-[11px]">
                   {timeStr}
                 </span>
               </div>

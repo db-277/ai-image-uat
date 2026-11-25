@@ -18,15 +18,27 @@ export const Route = createRootRoute({
 
 function Root() {
   const [queryClient] = useState(makeQueryClient)
+  const isSpaMode = typeof document !== 'undefined' && Boolean(document.getElementById('root'))
+
+  const content = (
+    <QueryClientProvider client={queryClient}>
+      <Outlet />
+      <Toaster position="bottom-right" richColors />
+    </QueryClientProvider>
+  )
+
+  if (isSpaMode) {
+    return content
+  }
+
   return (
     <html lang="en">
-      <head><HeadContent /></head>
-      <body>
-        <QueryClientProvider client={queryClient}>
-          <Outlet />
-          <Toaster position="bottom-right" richColors />
-          <Scripts />
-        </QueryClientProvider>
+      <head>
+        <HeadContent />
+      </head>
+      <body className="bg-[#f3f0e9] text-[#24231f] antialiased">
+        {content}
+        <Scripts />
       </body>
     </html>
   )

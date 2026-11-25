@@ -81,7 +81,7 @@ export const EngineShowcase: React.FC = () => {
   const [selectedEngine, setSelectedEngine] = useState<AiEngineCard>(AI_ENGINES[0]);
 
   return (
-    <section className="py-20 border-t border-white/10 bg-black/30" id="engines">
+    <section className="py-20 border-t border-white/10 bg-[#09090b] text-white" id="engines">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {/* Section Heading */}
         <div className="max-w-3xl mb-12">
