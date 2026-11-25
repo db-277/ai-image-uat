@@ -9,10 +9,12 @@ export function PublicNav() {
     <header className="public-nav">
       <Brand />
       <nav className={`public-links ${open ? 'public-links-open' : ''}`}>
-        <a href="#lookbook" onClick={() => setOpen(false)}>Lookbook</a>
-        <a href="#engines" onClick={() => setOpen(false)}>AI Engines</a>
-        <a href="#demographics" onClick={() => setOpen(false)}>Casting</a>
-        <a href="#pricing" onClick={() => setOpen(false)}>Pricing & ROI</a>
+        <a href="/#lookbook" onClick={() => setOpen(false)}>Lookbook</a>
+        <a href="/#engines" onClick={() => setOpen(false)}>AI Engines</a>
+        <a href="/#demographics" onClick={() => setOpen(false)}>Casting</a>
+        <a href="/#pricing" onClick={() => setOpen(false)}>Pricing & ROI</a>
+        <Link to="/journal" onClick={() => setOpen(false)}>Journal</Link>
+        <a href="/#faq" onClick={() => setOpen(false)}>FAQ</a>
         <Link to="/photoshoot" onClick={() => setOpen(false)}>Studio Workflow</Link>
       </nav>
       <div className="nav-actions">

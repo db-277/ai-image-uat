@@ -9,6 +9,8 @@ import { LookbookSection } from '../components/landing/LookbookSection'
 import { EngineShowcase } from '../components/landing/EngineShowcase'
 import { DemographicsGrid } from '../components/landing/DemographicsGrid'
 import { RoiCalculator } from '../components/landing/RoiCalculator'
+import { JournalSection } from '../components/landing/JournalSection'
+import { FaqSection } from '../components/landing/FaqSection'
 
 export const Route = createFileRoute('/')({ component: Home })
 
@@ -32,7 +34,7 @@ const HERO_PRESETS: HeroPreset[] = [
     label: 'Banarasi Zari Saree',
     badge: 'ROYAL ETHNIC',
     category: 'INDIAN ROYAL HAUTE COUTURE',
-    beforeImage: 'https://images.unsplash.com/photo-1607344645866-009c320c5ab8?auto=format&fit=crop&w=1200&q=90',
+    beforeImage: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=1200&q=90',
     afterImage: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1600&q=95',
     beforeLabel: 'RAW 100% SILK ZARI FLAT-LAY',
     afterLabel: 'NEURAL 4K STUDIO DRAPE',
@@ -177,7 +179,7 @@ function Home() {
           {/* Ambient Glow behind canvas */}
           <div className="absolute -inset-4 bg-gradient-to-tr from-[#d4af37]/15 via-emerald-500/10 to-transparent blur-3xl pointer-events-none rounded-3xl" />
 
-          <div className="w-full max-w-[520px] mx-auto p-2 relative z-10">
+          <div className="w-full max-w-[420px] mx-auto p-1 relative z-10">
             <AnimatePresence mode="wait">
               <motion.div
                 key={activePreset.id}
@@ -302,7 +304,13 @@ function Home() {
         </div>
       </section>
 
-      {/* 10. Closing Call to Action & Footer */}
+      {/* 10. High-Fashion Editorial Journal & Field Studies */}
+      <JournalSection />
+
+      {/* 11. Enterprise Technical & Commercial FAQ Accordion */}
+      <FaqSection />
+
+      {/* 12. Closing Call to Action & Footer */}
       <section className="closing-section">
         <div className="closing-top">
           <span className="eyebrow">YOUR NEXT COLLECTION STARTS HERE</span>
@@ -324,7 +332,12 @@ function Home() {
       <footer className="public-footer">
         <span>© 2026 ATELIER STUDIO</span>
         <span>MADE FOR THE LOVE OF THE GARMENT.</span>
-        <div>
+        <div className="flex flex-wrap items-center gap-4">
+          <a href="#lookbook">Lookbook</a>
+          <a href="#pricing">ROI & Pricing</a>
+          <Link to="/journal">Journal & Whitepapers</Link>
+          <a href="#faq">Enterprise FAQ</a>
+          <Link to="/photoshoot">Photoshoot Studio</Link>
           <Link to="/login">Log in</Link>
           <Link to="/signup">Get started</Link>
         </div>

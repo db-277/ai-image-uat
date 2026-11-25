@@ -84,7 +84,7 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
           <span className="text-slate-400 font-semibold uppercase">{category}</span>
         </div>
         <div className="text-[11px] text-slate-400">
-          Hold & drag divider · or use <kbd className="px-1 py-0.5 rounded bg-white/10 text-slate-300">←</kbd> <kbd className="px-1 py-0.5 rounded bg-white/10 text-slate-300">→</kbd>
+          Drag divider or use <kbd className="px-1 py-0.5 rounded bg-white/10 text-slate-300">←</kbd> <kbd className="px-1 py-0.5 rounded bg-white/10 text-slate-300">→</kbd>
         </div>
       </div>
 

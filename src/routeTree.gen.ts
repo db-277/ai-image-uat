@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as CatalogRouteImport } from './routes/catalog'
+import { Route as JournalRouteImport } from './routes/journal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PhotoshootRouteImport } from './routes/photoshoot'
 import { Route as SignupRouteImport } from './routes/signup'
@@ -40,6 +41,11 @@ const AppRoute = AppRouteImport.update({
 const CatalogRoute = CatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JournalRoute = JournalRouteImport.update({
+  id: '/journal',
+  path: '/journal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/catalog': typeof CatalogRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
   '/signup': typeof SignupRoute
@@ -135,6 +142,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/catalog': typeof CatalogRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
   '/signup': typeof SignupRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/catalog': typeof CatalogRoute
+  '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
   '/signup': typeof SignupRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/catalog'
+    | '/journal'
     | '/login'
     | '/photoshoot'
     | '/signup'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/catalog'
+    | '/journal'
     | '/login'
     | '/photoshoot'
     | '/signup'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/catalog'
+    | '/journal'
     | '/login'
     | '/photoshoot'
     | '/signup'
@@ -233,6 +245,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   CatalogRoute: typeof CatalogRoute
+  JournalRoute: typeof JournalRoute
   LoginRoute: typeof LoginRoute
   PhotoshootRoute: typeof PhotoshootRoute
   SignupRoute: typeof SignupRoute
@@ -259,6 +272,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/catalog'
       preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/journal': {
+      id: '/journal'
+      path: '/journal'
+      fullPath: '/journal'
+      preLoaderRoute: typeof JournalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -396,6 +416,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   CatalogRoute: CatalogRoute,
+  JournalRoute: JournalRoute,
   LoginRoute: LoginRoute,
   PhotoshootRoute: PhotoshootRoute,
   SignupRoute: SignupRoute,
