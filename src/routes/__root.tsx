@@ -10,7 +10,7 @@ export const Route = createRootRoute({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'ATELIER — Fashion imagery, directed.' },
+      { title: 'ATELIER — Fashion Visual Production Studio' },
     ],
   }),
   component: Root,
@@ -23,7 +23,7 @@ function Root() {
   const content = (
     <QueryClientProvider client={queryClient}>
       <Outlet />
-      <Toaster position="bottom-right" richColors />
+      <Toaster position="bottom-right" richColors theme="dark" />
     </QueryClientProvider>
   )
 
@@ -32,11 +32,11 @@ function Root() {
   }
 
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>
-      <body className="bg-[#f3f0e9] text-[#24231f] antialiased">
+      <body className="bg-[#08080a] text-[#f4f4f7] antialiased selection:bg-[#d4af37] selection:text-black min-h-screen">
         {content}
         <Scripts />
       </body>

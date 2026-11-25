@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowDown, ArrowUpRight, Check, CirclePlay, Sparkles } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { ArrowDown, ArrowUpRight, Check, CirclePlay, Sparkles, Layers, ShieldCheck, Compass, Sliders, Zap } from 'lucide-react'
+import { motion, AnimatePresence } from 'framer-motion'
+import { useState } from 'react'
 import { PublicNav } from '../components/public-nav'
 import { StudioTimezones } from '../components/landing/StudioTimezones'
 import { BeforeAfterSlider } from '../components/landing/BeforeAfterSlider'
@@ -11,16 +12,87 @@ import { RoiCalculator } from '../components/landing/RoiCalculator'
 
 export const Route = createFileRoute('/')({ component: Home })
 
+interface HeroPreset {
+  id: string
+  label: string
+  badge: string
+  category: string
+  beforeImage: string
+  afterImage: string
+  beforeLabel: string
+  afterLabel: string
+  modelTag: string
+  engineTag: string
+  specs: string
+}
+
+const HERO_PRESETS: HeroPreset[] = [
+  {
+    id: 'saree',
+    label: 'Banarasi Zari Saree',
+    badge: 'ROYAL ETHNIC',
+    category: 'INDIAN ROYAL HAUTE COUTURE',
+    beforeImage: 'https://images.unsplash.com/photo-1607344645866-009c320c5ab8?auto=format&fit=crop&w=1200&q=90',
+    afterImage: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1600&q=95',
+    beforeLabel: 'RAW 100% SILK ZARI FLAT-LAY',
+    afterLabel: 'NEURAL 4K STUDIO DRAPE',
+    modelTag: 'Mira K. · Mumbai Heritage Palace',
+    engineTag: 'Gemini 2.1 Ultra · 99.8% Zari Lock',
+    specs: '600 GSM Silk · Gold Thread Reflectance · Natural Pallu Fall',
+  },
+  {
+    id: 'menswear',
+    label: 'Italian Wool Overcoat',
+    badge: 'MENSWEAR BESPOKE',
+    category: 'MILANESE SARTORIAL BESPOKE',
+    beforeImage: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=1200&q=90',
+    afterImage: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1600&q=95',
+    beforeLabel: 'VIRGIN WOOL HOUNDSTOOTH TEXTILE',
+    afterLabel: 'STUDIO DIRECTED RENDER',
+    modelTag: 'Julian V. · Architectural Concrete Loft',
+    engineTag: 'Seedream 5.5 · Volumetric Lapel Physics',
+    specs: 'Heavy Drape Structure · Micro-Twill Weave · Sharp Peak Lapels',
+  },
+  {
+    id: 'eveningwear',
+    label: 'Duchesse Satin Gown',
+    badge: 'PARISIAN COUTURE',
+    category: 'PARISIAN HAUTE COUTURE',
+    beforeImage: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1200&q=90',
+    afterImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1600&q=95',
+    beforeLabel: 'SILK DUCHESSE FLAT CUT',
+    afterLabel: 'RUNWAY EDITORIAL RENDER',
+    modelTag: 'Elena R. · Chiaroscuro Daylight Studio',
+    engineTag: 'Fal Creative · High-Key Specular Gleam',
+    specs: 'Liquid Sheen Gradient · Fluid Train Flow · Architectural Seam',
+  },
+  {
+    id: 'streetwear',
+    label: 'Tokyo Selvedge Denim',
+    badge: 'AVANT-GARDE',
+    category: 'CONTEMPORARY AVANT-GARDE',
+    beforeImage: 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?auto=format&fit=crop&w=1200&q=90',
+    afterImage: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1600&q=95',
+    beforeLabel: '14OZ RAW SELVEDGE FLAT-LAY',
+    afterLabel: 'EDITORIAL CAMPAIGN 4K',
+    modelTag: 'Kenji T. · Brutalist Studio Daylight',
+    engineTag: 'GPT Image 2.5 · Denim Crease Mapping',
+    specs: 'Heavy Ring-Spun Texture · Natural Wash Fade · Oversized Fit',
+  },
+]
+
 function Home() {
+  const [activePreset, setActivePreset] = useState<HeroPreset>(HERO_PRESETS[0])
+
   return (
-    <div className="site-shell">
+    <div className="site-shell min-h-screen bg-[#08080a] text-[#f4f4f7]">
       {/* 1. Global Studio Timezone Ticker */}
       <StudioTimezones />
 
       {/* 2. Top Navigation */}
       <PublicNav />
 
-      {/* 3. Hero Section with Interactive Before/After Split-Compare Slider */}
+      {/* 3. Hero Section with Interactive Multi-Preset Before/After Split-Compare Slider */}
       <section className="hero-section">
         <motion.div
           className="hero-copy"
@@ -28,58 +100,122 @@ function Home() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="eyebrow">
-            <span className="eyebrow-line" /> THE VISUAL PRODUCTION STUDIO FOR FASHION
+          <div className="eyebrow flex items-center gap-2">
+            <span className="eyebrow-line" />
+            <span>AI VISUAL PRODUCTION STUDIO · MULTI-DEMOGRAPHIC</span>
           </div>
+
           <h1>
-            Fashion imagery,<br />
-            <em>directed.</em>
+            Where Fabric Weave<br />
+            Meets <em>Neural Direction.</em>
           </h1>
+
           <p className="hero-intro">
-            From the first flat-lay garment cut to complete haute couture and catalog campaigns.
-            Keep the exact fabric weave, silhouette, and drape fidelity — without physical photoshoots.
+            From single flat-lay cutouts to complete high-fashion campaigns. Direct hyper-realistic drapes
+            across royal Indian ethnicwear, bespoke Italian tailoring, and modern avant-garde silhouettes
+            with zero physical photoshoots and absolute fabric fidelity.
           </p>
+
+          {/* Interactive Preset Selector Pills */}
+          <div className="mt-7 flex flex-wrap gap-2">
+            {HERO_PRESETS.map((preset) => {
+              const active = activePreset.id === preset.id
+              return (
+                <button
+                  key={preset.id}
+                  onClick={() => setActivePreset(preset)}
+                  className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-all flex items-center gap-1.5 ${
+                    active
+                      ? 'bg-[#d4af37] text-black font-semibold shadow-[0_0_18px_rgba(212,175,55,0.4)]'
+                      : 'bg-white/[0.04] text-zinc-400 hover:text-white border border-white/[0.08] hover:border-white/20'
+                  }`}
+                >
+                  <span className={`text-[9px] uppercase font-bold tracking-wider ${active ? 'text-black/80' : 'text-[#d4af37]'}`}>
+                    {preset.badge}
+                  </span>
+                  <span>{preset.label}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* CTAs */}
           <div className="hero-actions">
-            <Link to="/signup" className="button button-dark">
-              Enter the studio <ArrowUpRight size={16} />
+            <Link to="/signup" className="button button-dark group">
+              <span>Launch Studio [ 4K ]</span>
+              <ArrowUpRight size={16} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
             </Link>
             <a href="#lookbook" className="text-link">
-              <CirclePlay size={17} /> Explore Lookbook
+              <CirclePlay size={18} />
+              <span>Explore Lookbook</span>
             </a>
           </div>
+
+          {/* Telemetry Footnote */}
           <div className="hero-footnote">
-            <span className="hero-footnote-mark">✳</span>
-            <span>
-              Neural fabric simulation calibrated for Indian ethnic wear & global tailoring.
-            </span>
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 text-zinc-300 font-mono text-xs">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span className="font-semibold text-[#e5c992]">{activePreset.modelTag}</span>
+                <span className="text-zinc-600">·</span>
+                <span className="text-zinc-400">{activePreset.engineTag}</span>
+              </div>
+              <div className="text-[11px] text-zinc-500 font-mono">
+                {activePreset.specs}
+              </div>
+            </div>
           </div>
         </motion.div>
 
         {/* Hero Interactive Split-Compare Canvas */}
         <motion.div
-          className="hero-art"
-          initial={{ opacity: 0, y: 22 }}
-          animate={{ opacity: 1, y: 0 }}
+          className="hero-art relative"
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.9, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
         >
-          <div className="w-full max-w-[480px] mx-auto p-2">
-            <BeforeAfterSlider
-              beforeImage="https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=85"
-              afterImage="https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=1200&q=90"
-              beforeLabel="RAW FLAT-LAY"
-              afterLabel="AI STUDIO RENDER (4K)"
-              category="BANARASI SILK ZARI SAREE"
-              aspectRatio="4/5"
-            />
+          {/* Ambient Glow behind canvas */}
+          <div className="absolute -inset-4 bg-gradient-to-tr from-[#d4af37]/15 via-emerald-500/10 to-transparent blur-3xl pointer-events-none rounded-3xl" />
+
+          <div className="w-full max-w-[520px] mx-auto p-2 relative z-10">
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activePreset.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.3 }}
+              >
+                <BeforeAfterSlider
+                  beforeImage={activePreset.beforeImage}
+                  afterImage={activePreset.afterImage}
+                  beforeLabel={activePreset.beforeLabel}
+                  afterLabel={activePreset.afterLabel}
+                  category={activePreset.category}
+                  aspectRatio="4/5"
+                />
+              </motion.div>
+            </AnimatePresence>
+
+            {/* Live studio camera telemetry overlay */}
+            <div className="mt-3.5 px-3 py-2 rounded-xl bg-white/[0.03] border border-white/[0.08] backdrop-blur-md flex items-center justify-between text-[10px] font-mono text-zinc-400">
+              <div className="flex items-center gap-2">
+                <span className="text-emerald-400 font-bold uppercase">✦ LIVE ENGINE</span>
+                <span className="text-zinc-500">|</span>
+                <span>ISO 100 · 85MM F/1.4 · DIFFUSE DAYLIGHT</span>
+              </div>
+              <div className="text-[#e5c992] font-semibold">4K RESOLUTION</div>
+            </div>
           </div>
         </motion.div>
 
+        {/* Bottom Hero Ribbon */}
         <div className="hero-bottom">
-          <span>01 — 05 SECTIONS</span>
+          <span>01 — 05 HIGH-FASHION SECTIONS</span>
           <span className="hero-scroll">
-            SCROLL TO EXPLORE <ArrowDown size={13} />
+            SCROLL TO DIRECT <ArrowDown size={13} />
           </span>
-          <span>INDEPENDENT FASHION. UNLIMITED POSSIBILITY.</span>
+          <span className="text-zinc-500">INDIVIDUAL GARMENT INTEGRITY · ZERO DIGITAL ARTIFACTS</span>
         </div>
       </section>
 
@@ -111,7 +247,7 @@ function Home() {
             considered space. Your garment stays at the centre. Everything else is yours to direct.
           </p>
           <Link to="/photoshoot" className="underlined-link">
-            Explore the process <ArrowUpRight size={14} />
+            Explore the studio process <ArrowUpRight size={14} />
           </Link>
         </div>
         <div className="manifesto-aside">
@@ -129,7 +265,7 @@ function Home() {
       <section className="fidelity-section">
         <div className="fidelity-visual">
           <img
-            src="https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=1200&q=85"
+            src="https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1400&q=90"
             alt="Fabric fidelity detail"
           />
           <div className="fidelity-callout">
@@ -154,13 +290,13 @@ function Home() {
           </p>
           <ul>
             <li>
-              <Check size={15} /> Source-led creative workflows
+              <Check size={16} /> Source-led creative workflows
             </li>
             <li>
-              <Check size={15} /> Reference-aware direction controls
+              <Check size={16} /> Reference-aware direction controls
             </li>
             <li>
-              <Check size={15} /> Consistent looks across a collection
+              <Check size={16} /> Consistent looks across a collection
             </li>
           </ul>
         </div>
@@ -170,7 +306,7 @@ function Home() {
       <section className="closing-section">
         <div className="closing-top">
           <span className="eyebrow">YOUR NEXT COLLECTION STARTS HERE</span>
-          <span>ATELIER / EST. 2026</span>
+          <span className="font-mono text-xs text-zinc-500">ATELIER / EST. 2026</span>
         </div>
         <h2>
           Make the image<br />
@@ -178,7 +314,7 @@ function Home() {
         </h2>
         <div className="closing-bottom">
           <p>A considered creative space for the people who make, shape and sell fashion.</p>
-          <Link to="/signup" className="button button-light">
+          <Link to="/signup" className="button button-dark">
             Start creating <ArrowUpRight size={16} />
           </Link>
         </div>

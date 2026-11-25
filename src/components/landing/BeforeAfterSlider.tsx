@@ -142,12 +142,12 @@ export const BeforeAfterSlider: React.FC<BeforeAfterSliderProps> = ({
 
         {/* 2px Vertical Divider Line */}
         <div
-          className="absolute top-0 bottom-0 w-[2px] bg-white z-20 shadow-[0_0_15px_rgba(255,255,255,0.7)] pointer-events-none"
+          className="absolute top-0 bottom-0 w-[2px] bg-[#d4af37] z-20 shadow-[0_0_18px_rgba(212,175,55,0.8)] pointer-events-none"
           style={{ left: `${sliderPosition}%` }}
         >
           {/* Centered Circular Handle */}
-          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white text-black shadow-2xl border border-black/20 flex items-center justify-center pointer-events-none">
-            <SlidersHorizontal size={14} className="rotate-90" />
+          <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-[#121118] text-[#d4af37] shadow-[0_4px_20px_rgba(0,0,0,0.8)] border border-[#d4af37]/60 flex items-center justify-center pointer-events-none">
+            <SlidersHorizontal size={13} className="rotate-90" />
           </div>
         </div>
       </div>
