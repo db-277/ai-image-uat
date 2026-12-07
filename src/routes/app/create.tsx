@@ -30,10 +30,7 @@ import {
   RESOLUTION_OPTIONS,
   type GenderOption,
 } from '../../lib/ai-models';
-import {
-  getGenerationJobStatusServerFn,
-  submitCatalogShootJobServerFn,
-} from '../../lib/server/generation';
+import { runCatalogShootServerFn } from '../../lib/server/generation';
 import { CreateModelModal, type StudioModelItem } from '../../components/studio/CreateModelModal';
 import { GenerateLocationModal } from '../../components/studio/GenerateLocationModal';
 import { SelectField } from '../../components/ui/SelectField';
@@ -440,7 +437,11 @@ export function CreationEngine() {
     const authUserForShoot = useAuthStore.getState().user;
     const accessToken = tokenStorage.getAccessToken() || undefined;
 
-    const submitRes = await submitCatalogShootJobServerFn({
+    setStageLabel(
+      params.stagePrefix || `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`
+    );
+
+    const shootRes = await runCatalogShootServerFn({
       data: {
         productName: params.title,
         category: effectiveCategory,
@@ -461,65 +462,12 @@ export function CreationEngine() {
       },
     });
 
-    if (!submitRes.accepted) {
-      toast.error(submitRes.error || 'Could not queue generation job.');
-      return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
+    if (!shootRes.ok) {
+      toast.error(shootRes.error || 'Could not complete generation.');
+      return { ok: false, jobId: shootRes.jobId, nextBalance: params.balanceBefore };
     }
 
-    setStageLabel(
-      params.stagePrefix || `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`
-    );
-    let serverRes: {
-      jobId: string;
-      traceId: string;
-      modelId: string;
-      provider: string;
-      configured: boolean;
-      renderImage: string | null;
-      attempts: import('../../lib/admin/gemini-adapter').ProviderAttemptRecord[];
-      providerCostUsdMicros: number;
-      error?: string;
-      prompt: string;
-    } | null = null;
-
-    for (let poll = 0; poll < 90; poll++) {
-      await new Promise((r) => setTimeout(r, 1000));
-      const statusRes = await getGenerationJobStatusServerFn({
-        data: {
-          jobId: submitRes.jobId,
-          accessToken,
-          userId: authUserForShoot?.id,
-        },
-      });
-      if (!statusRes.ok) {
-        toast.error(statusRes.error);
-        return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
-      }
-      const job = statusRes.job;
-      if (job.status === 'running' && poll === 1 && !params.stagePrefix) {
-        setStageLabel(`Rendering ${resolution} (${params.shotAspectRatio}) in ${backdrop}…`);
-      }
-      if (job.status === 'succeeded' || job.status === 'failed' || job.status === 'cancelled') {
-        serverRes = {
-          jobId: job.jobId,
-          traceId: job.traceId,
-          modelId: job.modelId,
-          provider: job.provider,
-          configured: job.configured,
-          renderImage: job.renderImage,
-          attempts: job.attempts,
-          providerCostUsdMicros: job.providerCostUsdMicros,
-          error: job.error,
-          prompt: job.prompt,
-        };
-        break;
-      }
-    }
-
-    if (!serverRes) {
-      toast.error('Generation timed out while polling job status.');
-      return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
-    }
+    const serverRes = shootRes;
 
     if (serverRes.error) {
       const failTraceId = serverRes.traceId || createTraceId();

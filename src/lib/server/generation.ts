@@ -798,5 +798,104 @@ export const cancelGenerationJobServerFn = createServerFn({ method: 'POST' })
       : null;
     const requesterId = verified?.id || data.userId;
     const isAdmin = Boolean(verified && isAllowedAdminEmail(verified.email));
-    return cancelAuthorizedJob(data.jobId, requesterId, isAdmin);
+    const cancelled = await cancelAuthorizedJob(data.jobId, requesterId, isAdmin);
+    return cancelled;
+  });
+
+/**
+ * Single-request synchronous catalog shoot execution for serverless/edge Workers.
+ * Avoids cross-isolate in-memory job lookup failures on Cloudflare Workers.
+ */
+export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => generateCatalogInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const prompt = buildBackendEnhancedShootPrompt(data);
+    const traceId = createTraceId();
+    const jobId = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
+    const actor = await resolveGenerationActor(data);
+    const ownerKey = actor.userId || 'anonymous';
+    const rateKey = `gen:${ownerKey}`;
+
+    const rateCheck = checkRateLimit(rateKey, 15, 60_000);
+    if (!rateCheck.allowed) {
+      return {
+        ok: false as const,
+        jobId,
+        traceId,
+        error: `Rate limit exceeded. Retry in ${rateCheck.retryAfterSeconds}s.`,
+      };
+    }
+
+    let parsedGarment: { mimeType: string; data: string } | undefined;
+    try {
+      parsedGarment = parseDataUrl(data.garmentDataUrl);
+    } catch (err) {
+      return {
+        ok: false as const,
+        jobId,
+        traceId,
+        error: err instanceof Error ? err.message : 'Invalid garment image.',
+      };
+    }
+
+    let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
+    const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
+      checkAndDeductServerCredits(
+        actor.userId,
+        4,
+        async () => {
+          apiResult = await callLiveImageApi(
+            prompt,
+            data.aiModel,
+            parsedGarment,
+            data.resolution,
+            true
+          );
+          return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
+        },
+        jobId,
+        data.idempotencyKey
+      )
+    );
+
+    if (!creditGate.allowed) {
+      return {
+        ok: false as const,
+        jobId,
+        traceId,
+        error: creditGate.error,
+      };
+    }
+
+    const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
+    await persistGenerationToSupabase({
+      id: jobId,
+      traceId,
+      userId: actor.userId,
+      userEmail: actor.userEmail,
+      modelId: apiResult.modelId,
+      modelName: data.aiModel,
+      promptRedacted: String(redactPayload(prompt)),
+      resolution: data.resolution,
+      aspectRatio: data.aspectRatio,
+      status: succeeded ? 'succeeded' : 'failed',
+      creditsChargedMicros: succeeded ? 4_000_000 : 0,
+      providerCostUsdMicros: apiResult.providerCostUsdMicros,
+      latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+      attempts: apiResult.attempts,
+    }).catch(() => undefined);
+
+    return {
+      ok: true as const,
+      jobId,
+      traceId,
+      modelId: apiResult.modelId,
+      provider: apiResult.configured ? apiResult.providerUsed : data.aiModel,
+      configured: apiResult.configured,
+      renderImage: apiResult.imageUrl,
+      attempts: apiResult.attempts,
+      providerCostUsdMicros: apiResult.providerCostUsdMicros,
+      error: apiResult.error,
+      prompt,
+    };
   });
