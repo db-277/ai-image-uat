@@ -27,6 +27,7 @@ import {
   AI_ENGINE_OPTIONS,
   ASPECT_RATIO_OPTIONS,
   GENDER_OPTIONS,
+  getResolutionCreditCost,
   RESOLUTION_OPTIONS,
   type GenderOption,
 } from '../../lib/ai-models';
@@ -375,7 +376,7 @@ export function CreationEngine() {
   const visibleModels = models.filter((m) => m.gender === gender);
   const selectedModel =
     visibleModels.find((m) => m.id === selectedModelId) || visibleModels[0] || models[0];
-  const creditCost = selectedEngine.credits;
+  const creditCost = getResolutionCreditCost(resolution);
 
   const handleGenderChange = (nextGender: GenderOption) => {
     setGender(nextGender);
@@ -1115,7 +1116,7 @@ export function CreationEngine() {
                 >
                   {RESOLUTION_OPTIONS.map((r) => (
                     <option key={r.value} value={r.value}>
-                      {r.label}
+                      {r.label} ({getResolutionCreditCost(r.value)} Cr)
                     </option>
                   ))}
                 </SelectField>

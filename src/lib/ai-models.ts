@@ -48,6 +48,16 @@ export const ASPECT_RATIO_OPTIONS = [
   { value: '3:2', label: '3:2 — Landscape Campaign' },
 ] as const;
 
+export const RESOLUTION_CREDIT_COST: Record<AiResolution, number> = {
+  '1K': 1,
+  '2K': 2,
+  '4K': 4,
+};
+
+export function getResolutionCreditCost(resolution: AiResolution): number {
+  return RESOLUTION_CREDIT_COST[resolution] ?? 2;
+}
+
 export const RESOLUTION_OPTIONS = [
   { value: '1K', label: '1K — Fast Draft' },
   { value: '2K', label: '2K — Standard Catalog' },

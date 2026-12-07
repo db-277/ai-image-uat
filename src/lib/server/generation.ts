@@ -6,6 +6,7 @@ import {
   type ProviderAttemptRecord,
 } from '../admin/gemini-adapter';
 import { createTraceId, redactPayload } from '../admin/trace';
+import { getResolutionCreditCost } from '../ai-models';
 import { resolveEnvironmentPrompt } from '../environments';
 import { persistGenerationToSupabase } from './admin-db';
 import {
@@ -586,8 +587,9 @@ export const generateNanoBananaImageServerFn = createServerFn({ method: 'POST' }
     const traceId = createTraceId();
     const jobId = `NB-${Date.now().toString(36).toUpperCase()}`;
     const actor = await resolveGenerationActor(data);
+    const costCredits = getResolutionCreditCost(data.resolution);
     let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
-    const creditGate = await checkAndDeductServerCredits(actor.userId, 4, async () => {
+    const creditGate = await checkAndDeductServerCredits(actor.userId, costCredits, async () => {
       apiResult = await callLiveImageApi(
         data.prompt,
         NANO_BANANA_MODEL_ID,
@@ -621,7 +623,7 @@ export const generateNanoBananaImageServerFn = createServerFn({ method: 'POST' }
       resolution: data.resolution,
       aspectRatio: '3:4',
       status: apiResult.imageUrl && !apiResult.error ? 'succeeded' : 'failed',
-      creditsChargedMicros: apiResult.imageUrl && !apiResult.error ? 4_000_000 : 0,
+      creditsChargedMicros: apiResult.imageUrl && !apiResult.error ? costCredits * 1_000_000 : 0,
       providerCostUsdMicros: apiResult.providerCostUsdMicros,
       latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
       attempts: apiResult.attempts,
@@ -706,11 +708,12 @@ export const submitCatalogShootJobServerFn = createServerFn({ method: 'POST' })
     void (async () => {
       try {
         await transitionJob(job.jobId, 'running');
+        const costCredits = getResolutionCreditCost(data.resolution);
         let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
         const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
           checkAndDeductServerCredits(
             actor.userId,
-            4,
+            costCredits,
             async () => {
               apiResult = await callLiveImageApi(
                 prompt,
@@ -752,7 +755,7 @@ export const submitCatalogShootJobServerFn = createServerFn({ method: 'POST' })
           resolution: data.resolution,
           aspectRatio: data.aspectRatio,
           status: succeeded ? 'succeeded' : 'failed',
-          creditsChargedMicros: succeeded ? 4_000_000 : 0,
+          creditsChargedMicros: succeeded ? costCredits * 1_000_000 : 0,
           providerCostUsdMicros: apiResult.providerCostUsdMicros,
           latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
           attempts: apiResult.attempts,
@@ -838,11 +841,12 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       };
     }
 
+    const costCredits = getResolutionCreditCost(data.resolution);
     let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
     const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
       checkAndDeductServerCredits(
         actor.userId,
-        4,
+        costCredits,
         async () => {
           apiResult = await callLiveImageApi(
             prompt,
@@ -879,7 +883,7 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       resolution: data.resolution,
       aspectRatio: data.aspectRatio,
       status: succeeded ? 'succeeded' : 'failed',
-      creditsChargedMicros: succeeded ? 4_000_000 : 0,
+      creditsChargedMicros: succeeded ? costCredits * 1_000_000 : 0,
       providerCostUsdMicros: apiResult.providerCostUsdMicros,
       latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
       attempts: apiResult.attempts,

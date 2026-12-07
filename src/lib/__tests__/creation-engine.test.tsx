@@ -9,6 +9,7 @@ import {
   AI_ENGINE_OPTIONS,
   ASPECT_RATIO_OPTIONS,
   GENDER_OPTIONS,
+  getResolutionCreditCost,
   RESOLUTION_OPTIONS,
 } from '../ai-models';
 
@@ -32,6 +33,9 @@ describe('Phase 2: Creation Engine & UI Controls', () => {
     expect(modelIds).toEqual(['gemini-nano-banana-2.1']);
 
     expect(RESOLUTION_OPTIONS.map((r) => r.value)).toEqual(['1K', '2K', '4K']);
+    expect(getResolutionCreditCost('1K')).toBe(1);
+    expect(getResolutionCreditCost('2K')).toBe(2);
+    expect(getResolutionCreditCost('4K')).toBe(4);
     expect(ASPECT_RATIO_OPTIONS.length).toBeGreaterThanOrEqual(7);
     expect(GENDER_OPTIONS.map((g) => g.value)).toContain('Kids — Boys');
     expect(GENDER_OPTIONS.map((g) => g.value)).toContain('Kids — Girls');
