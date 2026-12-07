@@ -1,334 +1,215 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
-import {
-  Aperture,
-  ArrowRight,
-  ArrowUpRight,
-  CheckCircle2,
-  Clock,
-  CreditCard,
-  Download,
-  Eye,
-  Flame,
-  Layers,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  TrendingUp,
-  Zap,
-} from 'lucide-react';
-import { useState } from 'react';
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { ArrowUpRight, Boxes, GalleryVerticalEnd, Plus, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { useStudioStore } from '../../stores/useStudioStore';
+import { useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
 
 export const Route = createFileRoute('/app/')({ component: Dashboard });
 
-const weeklyActivityData = [
-  { day: 'Mon', looks: 14, credits: 28 },
-  { day: 'Tue', looks: 22, credits: 44 },
-  { day: 'Wed', looks: 19, credits: 38 },
-  { day: 'Thu', looks: 31, credits: 62 },
-  { day: 'Fri', looks: 28, credits: 56 },
-  { day: 'Sat', looks: 45, credits: 90 },
-  { day: 'Sun', looks: 38, credits: 76 },
-];
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
 
-const mockRecentGenerations = [
-  {
-    id: 'gen-8831',
-    title: 'Crimson Banarasi Silk Drape',
-    category: 'Ethnic Saree',
-    modelName: 'Priya Sharma',
-    engine: 'Seedream 5.5',
-    resolution: '4K',
-    creditsUsed: 4,
-    status: 'COMPLETED',
-    createdAt: '12 mins ago',
-    thumbnail: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'gen-8830',
-    title: 'Structured Charcoal Double-Breasted Suit',
-    category: 'Western Couture',
-    modelName: 'Aarav Patel',
-    engine: 'Google Gemini 2.1',
-    resolution: '4K',
-    creditsUsed: 4,
-    status: 'COMPLETED',
-    createdAt: '45 mins ago',
-    thumbnail: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'gen-8829',
-    title: 'Emerald Raw Silk Anarkali Gown',
-    category: 'Ethnic Couture',
-    modelName: 'Ananya Roy',
-    engine: 'Seedream 5.5',
-    resolution: '2K',
-    creditsUsed: 2,
-    status: 'COMPLETED',
-    createdAt: '2 hours ago',
-    thumbnail: 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'gen-8828',
-    title: 'Oversized Ivory Streetwear Hoodie',
-    category: 'Streetwear Set',
-    modelName: 'Kenji Sato',
-    engine: 'GPT Image 2.5',
-    resolution: '2K',
-    creditsUsed: 2,
-    status: 'COMPLETED',
-    createdAt: '5 hours ago',
-    thumbnail: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    id: 'gen-8827',
-    title: 'Pastel Floral Organza Saree',
-    category: 'Ethnic Saree',
-    modelName: 'Priya Sharma',
-    engine: 'Fal.ai Flux',
-    resolution: '1K',
-    creditsUsed: 1,
-    status: 'COMPLETED',
-    createdAt: 'Yesterday',
-    thumbnail: 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=400&q=80',
-  },
-];
+function getSavedBrandName(fallback?: string): string {
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const saved = JSON.parse(localStorage.getItem('atelier-brand-kit-v1') || 'null') as {
+        name?: string;
+      } | null;
+      if (saved?.name?.trim()) return saved.name.trim();
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+  return fallback || 'ATELIER Studio';
+}
 
-export function Dashboard() {
-  const navigate = useNavigate();
+function Dashboard() {
   const user = useAuthStore((s) => s.user);
   const creditBalance = useAuthStore((s) => s.creditBalance);
-  const resetStudio = useStudioStore((s) => s.resetStudio);
+  const catalogItems = useCatalogHistoryStore((s) => s.items);
 
-  const [recentJobs] = useState(mockRecentGenerations);
+  const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Creator';
+  const brandName = getSavedBrandName(user?.brandName);
+  const recentLooks = catalogItems.slice(0, 4);
 
-  const startNewPhotoshoot = () => {
-    resetStudio();
-    navigate({ to: '/app/photoshoot' });
-  };
-
-  const currentDateStr = new Intl.DateTimeFormat('en-US', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  }).format(new Date());
-
-  const userName = user?.fullName || 'Amelia Reed';
-  const brandName = user?.brandName || 'Studio Serein';
+  const timedRenders = catalogItems.filter(
+    (item) => typeof item.renderDurationMs === 'number' && item.renderDurationMs > 0
+  );
+  const avgRenderLabel =
+    timedRenders.length > 0
+      ? `${Math.max(1, Math.round(timedRenders.reduce((sum, i) => sum + (i.renderDurationMs || 0), 0) / timedRenders.length / 1000))}s`
+      : '—';
 
   return (
-    <div className="page-stack">
-      {/* Top Banner & Quick Action */}
-      <div className="dashboard-welcome">
+    <div className="mx-auto max-w-5xl space-y-10 pb-12">
+      {/* Greeting + Primary Action */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="eyebrow">{currentDateStr.toUpperCase()} / {brandName.toUpperCase()}</div>
-          <h1>
-            Good morning, {userName.split(' ')[0]}<span>.</span>
-          </h1>
-          <p>Your AI fashion production suite is calibrated and ready. What collection are we directing today?</p>
-        </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
-          <Link to="/app/billing" className="button button-outline" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Sparkles size={14} color="#b58742" /> {creditBalance} Credits
-          </Link>
-          <button onClick={startNewPhotoshoot} className="button button-dark" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Plus size={16} /> New Photoshoot
-          </button>
-        </div>
-      </div>
-
-      {/* Hero Editorial Banner */}
-      <div className="dashboard-hero">
-        <div className="dashboard-hero-copy">
-          <span className="eyebrow">HIGH-FIDELITY CAMPAIGN DIRECTING</span>
-          <h2>
-            From ghost mannequin<br />
-            to <em>4K high fashion.</em>
-          </h2>
-          <p>
-            Drop your flat-lay garment into ATELIER. Select casting, lighting, and pose direction.
-            Synthesize sub-millimeter textile drape fidelity in seconds.
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            {brandName}
           </p>
-          <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-            <button onClick={startNewPhotoshoot} className="button button-light" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              Launch Studio Workspace <ArrowUpRight size={15} />
-            </button>
-            <Link to="/app/models" className="button button-ghost" style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.25)' }}>
-              Explore AI Casting
-            </Link>
+          <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-zinc-900">
+            {getGreeting()}, {firstName}.
+          </h1>
+          <p className="mt-1.5 text-[14px] text-zinc-500">
+            Turn apparel flat-lays into catalog-ready photoshoots and manage your catalog history.
+          </p>
+        </div>
+
+        <Link
+          to="/app/create"
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13px] font-semibold text-white transition-colors hover:bg-zinc-800"
+        >
+          <Plus className="h-4 w-4" />
+          New Catalog Shoot
+        </Link>
+      </div>
+
+      {/* Quick-Start Cards */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <Link
+          to="/app/create"
+          className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs transition-all hover:border-zinc-400"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-semibold text-zinc-900">Creation Engine</span>
+              <ArrowUpRight className="h-4 w-4 text-zinc-400 transition-colors group-hover:text-zinc-900" />
+            </div>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              Upload apparel and generate 4K catalog-ready shoots in 3 steps.
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          to="/app/brand-kit"
+          className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs transition-all hover:border-zinc-400"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900">
+            <Boxes className="h-4 w-4" />
+          </div>
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-semibold text-zinc-900">Brand Kit</span>
+              <ArrowUpRight className="h-4 w-4 text-zinc-400 transition-colors group-hover:text-zinc-900" />
+            </div>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              Set your workspace name, visual tone, and palette swatches.
+            </p>
+          </div>
+        </Link>
+
+        <Link
+          to="/app/creations"
+          className="group flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs transition-all hover:border-zinc-400"
+        >
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-900">
+            <GalleryVerticalEnd className="h-4 w-4" />
+          </div>
+          <div className="mt-6">
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-semibold text-zinc-900">Catalog Creation History</span>
+              <ArrowUpRight className="h-4 w-4 text-zinc-400 transition-colors group-hover:text-zinc-900" />
+            </div>
+            <p className="mt-1 text-[13px] text-zinc-500">
+              Search, preview, and download your generated 4K catalog looks.
+            </p>
+          </div>
+        </Link>
+      </div>
+
+      {/* Compact Stat Strip */}
+      <div className="grid grid-cols-3 divide-x divide-zinc-200 rounded-2xl border border-zinc-200 bg-white">
+        <div className="px-6 py-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+            CREDITS
+          </div>
+          <div className="mt-1 text-2xl font-medium tracking-tight text-zinc-900">
+            {creditBalance}
           </div>
         </div>
-        <div className="dashboard-hero-visual">
-          <img
-            src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=900&q=85"
-            alt="Studio Campaign Editorial"
-          />
-          <span>ATELIER SOTA 4K / SEEDREAM 5.5</span>
+        <div className="px-6 py-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+            CATALOG LOOKS
+          </div>
+          <div className="mt-1 text-2xl font-medium tracking-tight text-zinc-900">
+            {catalogItems.length}
+          </div>
+        </div>
+        <div className="px-6 py-4">
+          <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-zinc-500">
+            AVG RENDER
+          </div>
+          <div className="mt-1 text-2xl font-medium tracking-tight text-zinc-900">
+            {avgRenderLabel}
+          </div>
         </div>
       </div>
 
-      {/* 4-Metric Strip */}
-      <div className="metric-grid">
-        <div className="metric-card">
-          <span>AVAILABLE CREATION CREDITS</span>
-          <strong>{creditBalance}</strong>
-          <small>
-            <TrendingUp size={13} color="#1b4d3e" />
-            <Link to="/app/billing" style={{ color: '#1b4d3e', fontWeight: 600, textDecoration: 'underline' }}>
-              + Top up balance
-            </Link>
-          </small>
-        </div>
-
-        <div className="metric-card">
-          <span>GENERATED LOOKS</span>
-          <strong>197</strong>
-          <small>
-            <Zap size={13} /> Across 8 active campaigns
-          </small>
-        </div>
-
-        <div className="metric-card">
-          <span>AVERAGE SYNTHESIS LATENCY</span>
-          <strong>14.2s</strong>
-          <small>
-            <Clock size={13} /> Edge-accelerated pipeline
-          </small>
-        </div>
-
-        <div className="metric-card">
-          <span>COMMERCIAL CLEARANCE</span>
-          <strong>100%</strong>
-          <small>
-            <ShieldCheck size={13} color="#1b4d3e" /> Enterprise IP indemnity
-          </small>
-        </div>
-      </div>
-
-      {/* Production Volume Chart */}
-      <section className="output-trend" style={{ background: '#fff', padding: '24px', borderRadius: '12px', border: '1px solid #ebe6df' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
-          <div>
-            <span className="eyebrow">PRODUCTION VOLUME / 7-DAY ROLLING</span>
-            <strong style={{ fontSize: '18px', display: 'block', marginTop: '4px' }}>Photoshoot Activity</strong>
-            <small style={{ color: '#666' }}>High-resolution looks rendered per day</small>
-          </div>
-          <div className="trend-total" style={{ textAlign: 'right' }}>
-            <strong style={{ fontSize: '24px' }}>197</strong>
-            <small style={{ display: 'block', color: '#666' }}>looks this week</small>
-          </div>
-        </div>
-
-        <div className="trend-chart" style={{ width: '100%', height: '140px' }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={weeklyActivityData}>
-              <defs>
-                <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1b4d3e" stopOpacity={0.28} />
-                  <stop offset="100%" stopColor="#1b4d3e" stopOpacity={0.01} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#888' }} />
-              <Tooltip
-                contentStyle={{
-                  border: '1px solid #e0dad0',
-                  borderRadius: '6px',
-                  fontSize: '12px',
-                  background: '#fff',
-                  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-                }}
-              />
-              <Area type="monotone" dataKey="looks" stroke="#1b4d3e" strokeWidth={2.5} fill="url(#trendFill)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
-      </section>
-
-      {/* Recent Generations Table */}
-      <section className="recent-panel" style={{ background: '#fff', padding: '24px', borderRadius: '12px', border: '1px solid #ebe6df' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-          <div>
-            <span className="eyebrow">PRODUCTION ARCHIVE</span>
-            <h2 style={{ fontSize: '20px', margin: '4px 0 0' }}>Recent Photoshoots</h2>
-          </div>
-          <Link to="/app/creations" className="underlined-link" style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '13px' }}>
-            View full archive <ArrowRight size={14} />
+      {/* Recent Looks */}
+      <div>
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-[15px] font-semibold text-zinc-900">Recent Catalog History</h2>
+          <Link
+            to="/app/creations"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-zinc-600 transition-colors hover:text-zinc-900"
+          >
+            View all <ArrowUpRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        <div className="recent-table-wrap" style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #eee', color: '#888', fontWeight: 500, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                <th style={{ padding: '10px 12px' }}>Look</th>
-                <th style={{ padding: '10px 12px' }}>Category</th>
-                <th style={{ padding: '10px 12px' }}>Model</th>
-                <th style={{ padding: '10px 12px' }}>Engine</th>
-                <th style={{ padding: '10px 12px' }}>Res</th>
-                <th style={{ padding: '10px 12px' }}>Cost</th>
-                <th style={{ padding: '10px 12px' }}>Status</th>
-                <th style={{ padding: '10px 12px', textAlign: 'right' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {recentJobs.map((job) => (
-                <tr key={job.id} style={{ borderBottom: '1px solid #f6f4f0' }}>
-                  <td style={{ padding: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <img
-                        src={job.thumbnail}
-                        alt={job.title}
-                        style={{ width: '42px', height: '56px', objectFit: 'cover', borderRadius: '4px' }}
-                      />
-                      <div>
-                        <strong style={{ display: 'block', fontSize: '13px' }}>{job.title}</strong>
-                        <small style={{ color: '#888' }}>{job.id} · {job.createdAt}</small>
-                      </div>
-                    </div>
-                  </td>
-                  <td style={{ padding: '12px', color: '#555' }}>{job.category}</td>
-                  <td style={{ padding: '12px', fontWeight: 500 }}>{job.modelName}</td>
-                  <td style={{ padding: '12px' }}>
-                    <span style={{ fontSize: '11px', background: '#f0ece1', padding: '3px 8px', borderRadius: '4px' }}>
-                      {job.engine}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px', fontWeight: 600 }}>{job.resolution}</td>
-                  <td style={{ padding: '12px', color: '#b58742', fontWeight: 600 }}>{job.creditsUsed} Cr</td>
-                  <td style={{ padding: '12px' }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#1b4d3e', background: '#e3ece8', padding: '3px 8px', borderRadius: '999px', fontWeight: 600 }}>
-                      <CheckCircle2 size={11} /> {job.status}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px', textAlign: 'right' }}>
-                    <div style={{ display: 'inline-flex', gap: '8px' }}>
-                      <button
-                        onClick={startNewPhotoshoot}
-                        title="Open in studio"
-                        style={{ background: '#f5f5f5', border: 'none', padding: '6px', borderRadius: '4px', cursor: 'pointer' }}
-                      >
-                        <Aperture size={14} />
-                      </button>
-                      <a
-                        href={job.thumbnail}
-                        download={`${job.id}.jpg`}
-                        title="Download look"
-                        style={{ background: '#f5f5f5', border: 'none', padding: '6px', borderRadius: '4px', cursor: 'pointer', color: '#161616', display: 'flex', alignItems: 'center' }}
-                      >
-                        <Download size={14} />
-                      </a>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+        {recentLooks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-12 text-center">
+            <Sparkles className="h-5 w-5 text-zinc-400" />
+            <p className="mt-3 text-[14px] font-medium text-zinc-900">
+              No catalog shoots generated yet
+            </p>
+            <p className="mt-1 max-w-sm text-[13px] text-zinc-500">
+              Upload a garment flat-lay in Creation Engine to generate your first live catalog look.
+            </p>
+            <Link
+              to="/app/create"
+              className="mt-5 inline-flex h-9 items-center gap-1.5 rounded-full bg-zinc-900 px-4 text-[12px] font-semibold text-white transition-colors hover:bg-zinc-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create First Shoot
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {recentLooks.map((look) => (
+              <Link
+                key={look.id}
+                to="/app/creations"
+                className="group overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-all hover:border-zinc-400"
+              >
+                <div className="aspect-[3/4] overflow-hidden bg-zinc-100">
+                  <img
+                    src={look.renderImage}
+                    alt={look.title}
+                    className="h-full w-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                </div>
+                <div className="p-3.5">
+                  <div className="truncate text-[13px] font-medium text-zinc-900">
+                    {look.title}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-zinc-500">
+                    {look.resolution} · {look.category}
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

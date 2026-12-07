@@ -3,11 +3,8 @@ import {
   Columns,
   Download,
   Eye,
-  Maximize2,
-  Minimize2,
   RotateCcw,
   Sliders,
-  Sparkles,
   SplitSquareVertical,
   ZoomIn,
   ZoomOut,
@@ -110,32 +107,35 @@ export function StudioCanvasViewport({
         className="canvas-top-bar"
         style={{
           display: 'flex',
+          flexWrap: 'wrap',
           justifyContent: 'space-between',
           alignItems: 'center',
-          padding: '10px 16px',
-          background: 'rgba(20,20,20,0.85)',
+          gap: '8px',
+          padding: '10px 14px',
+          background: 'rgba(14, 14, 19, 0.9)',
           backdropFilter: 'blur(8px)',
-          borderBottom: '1px solid rgba(255,255,255,0.08)',
+          borderBottom: '1px solid var(--border-subtle)',
           zIndex: 10,
         }}
       >
         {/* View Mode Switcher */}
-        <div style={{ display: 'flex', background: 'rgba(255,255,255,0.06)', borderRadius: '6px', padding: '3px' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', background: 'rgba(255,255,255,0.06)', borderRadius: '6px', padding: '3px', gap: '2px' }}>
           <button
             type="button"
             onClick={() => setViewMode('COMPARE')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 9px',
               fontSize: '11px',
               fontWeight: viewMode === 'COMPARE' ? 600 : 400,
-              background: viewMode === 'COMPARE' ? '#fff' : 'transparent',
-              color: viewMode === 'COMPARE' ? '#000' : '#aaa',
+              background: viewMode === 'COMPARE' ? 'var(--accent-gold)' : 'transparent',
+              color: viewMode === 'COMPARE' ? '#08080a' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: '4px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
+              whiteSpace: 'nowrap',
             }}
           >
             <SplitSquareVertical size={13} /> Split Compare
@@ -144,17 +144,18 @@ export function StudioCanvasViewport({
             type="button"
             onClick={() => setViewMode('SINGLE')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 9px',
               fontSize: '11px',
               fontWeight: viewMode === 'SINGLE' ? 600 : 400,
-              background: viewMode === 'SINGLE' ? '#fff' : 'transparent',
-              color: viewMode === 'SINGLE' ? '#000' : '#aaa',
+              background: viewMode === 'SINGLE' ? 'var(--accent-gold)' : 'transparent',
+              color: viewMode === 'SINGLE' ? '#08080a' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: '4px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
+              whiteSpace: 'nowrap',
             }}
           >
             <Eye size={13} /> Model Render
@@ -163,17 +164,18 @@ export function StudioCanvasViewport({
             type="button"
             onClick={() => setViewMode('SIDE_BY_SIDE')}
             style={{
-              padding: '4px 10px',
+              padding: '4px 9px',
               fontSize: '11px',
               fontWeight: viewMode === 'SIDE_BY_SIDE' ? 600 : 400,
-              background: viewMode === 'SIDE_BY_SIDE' ? '#fff' : 'transparent',
-              color: viewMode === 'SIDE_BY_SIDE' ? '#000' : '#aaa',
+              background: viewMode === 'SIDE_BY_SIDE' ? 'var(--accent-gold)' : 'transparent',
+              color: viewMode === 'SIDE_BY_SIDE' ? '#08080a' : 'var(--text-secondary)',
               border: 'none',
               borderRadius: '4px',
               cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '4px',
+              whiteSpace: 'nowrap',
             }}
           >
             <Columns size={13} /> Side-by-Side
@@ -181,10 +183,10 @@ export function StudioCanvasViewport({
         </div>
 
         {/* Look Meta Badge */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#888', fontSize: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-muted)', fontSize: '11px' }}>
           <span>{currentLook.category}</span>
           <span>•</span>
-          <span style={{ color: '#d4af37' }}>{currentLook.engine}</span>
+          <span style={{ color: 'var(--accent-gold-hover)' }}>{currentLook.engine}</span>
           <span>•</span>
           <span style={{ background: 'rgba(255,255,255,0.1)', padding: '2px 6px', borderRadius: '4px', color: '#fff', fontSize: '10px' }}>
             {currentLook.resolution}
@@ -199,7 +201,7 @@ export function StudioCanvasViewport({
             style={{
               background: 'rgba(255,255,255,0.1)',
               color: '#fff',
-              border: 'none',
+              border: '1px solid var(--border-subtle)',
               padding: '6px 12px',
               borderRadius: '6px',
               fontSize: '11px',
@@ -208,6 +210,7 @@ export function StudioCanvasViewport({
               alignItems: 'center',
               gap: '5px',
               textDecoration: 'none',
+              whiteSpace: 'nowrap',
             }}
           >
             <Download size={13} /> Export 4K
@@ -288,10 +291,11 @@ export function StudioCanvasViewport({
                   <div
                     style={{
                       position: 'relative',
-                      width: '420px',
-                      height: '560px',
-                      borderRadius: '8px',
+                      width: 'min(400px, 84vw)',
+                      aspectRatio: '3 / 4',
+                      borderRadius: '10px',
                       overflow: 'hidden',
+                      border: '1px solid var(--border-subtle)',
                       boxShadow: '0 24px 60px rgba(0,0,0,0.8)',
                     }}
                   >
@@ -309,15 +313,15 @@ export function StudioCanvasViewport({
                         inset: 0,
                         width: `${sliderPos}%`,
                         overflow: 'hidden',
-                        borderRight: '2px solid #ffffff',
+                        borderRight: '2px solid var(--accent-gold)',
                       }}
                     >
                       <img
                         src={currentLook.sourceUrl}
                         alt="Source Flat-lay"
                         style={{
-                          width: '420px',
-                          height: '560px',
+                          width: 'min(400px, 84vw)',
+                          aspectRatio: '3 / 4',
                           maxWidth: 'none',
                           objectFit: 'cover',
                           display: 'block',
@@ -328,7 +332,7 @@ export function StudioCanvasViewport({
                           position: 'absolute',
                           top: '12px',
                           left: '12px',
-                          background: 'rgba(0,0,0,0.7)',
+                          background: 'rgba(0,0,0,0.75)',
                           color: '#fff',
                           fontSize: '10px',
                           fontWeight: 600,
@@ -346,8 +350,9 @@ export function StudioCanvasViewport({
                         position: 'absolute',
                         top: '12px',
                         right: '12px',
-                        background: 'rgba(27,77,62,0.85)',
-                        color: '#fff',
+                        background: 'rgba(8, 8, 10, 0.85)',
+                        border: '1px solid rgba(212, 175, 55, 0.45)',
+                        color: 'var(--accent-gold-hover)',
                         fontSize: '10px',
                         fontWeight: 600,
                         padding: '3px 8px',
@@ -355,7 +360,7 @@ export function StudioCanvasViewport({
                         letterSpacing: '0.05em',
                       }}
                     >
-                      ATELIER 4K SYNTHESIS
+                      ATELIER SYNTHESIS
                     </span>
 
                     {/* Draggable Divider Handle */}
@@ -369,8 +374,9 @@ export function StudioCanvasViewport({
                         width: '32px',
                         height: '32px',
                         borderRadius: '50%',
-                        background: '#ffffff',
-                        boxShadow: '0 4px 12px rgba(0,0,0,0.4)',
+                        background: '#14141c',
+                        border: '1px solid var(--accent-gold)',
+                        boxShadow: '0 4px 12px rgba(0,0,0,0.6)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -378,7 +384,7 @@ export function StudioCanvasViewport({
                         zIndex: 10,
                       }}
                     >
-                      <Sliders size={14} color="#111" />
+                      <Sliders size={14} color="#d4af37" />
                     </div>
                   </div>
                 )}
@@ -386,10 +392,11 @@ export function StudioCanvasViewport({
                 {viewMode === 'SINGLE' && (
                   <div
                     style={{
-                      width: '420px',
-                      height: '560px',
-                      borderRadius: '8px',
+                      width: 'min(400px, 84vw)',
+                      aspectRatio: '3 / 4',
+                      borderRadius: '10px',
                       overflow: 'hidden',
+                      border: '1px solid var(--border-subtle)',
                       boxShadow: '0 24px 60px rgba(0,0,0,0.8)',
                       position: 'relative',
                     }}
@@ -417,11 +424,11 @@ export function StudioCanvasViewport({
                 )}
 
                 {viewMode === 'SIDE_BY_SIDE' && (
-                  <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '16px', alignItems: 'center' }}>
                     <div
                       style={{
-                        width: '320px',
-                        height: '426px',
+                        width: 'min(290px, 42vw)',
+                        aspectRatio: '3 / 4',
                         borderRadius: '8px',
                         overflow: 'hidden',
                         boxShadow: '0 16px 40px rgba(0,0,0,0.6)',
@@ -440,8 +447,8 @@ export function StudioCanvasViewport({
 
                     <div
                       style={{
-                        width: '320px',
-                        height: '426px',
+                        width: 'min(290px, 42vw)',
+                        aspectRatio: '3 / 4',
                         borderRadius: '8px',
                         overflow: 'hidden',
                         boxShadow: '0 16px 40px rgba(0,0,0,0.6)',
@@ -453,8 +460,8 @@ export function StudioCanvasViewport({
                         alt="AI Rendered"
                         style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                       />
-                      <span style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(27,77,62,0.85)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
-                        ATELIER 4K RENDER
+                      <span style={{ position: 'absolute', top: '10px', right: '10px', background: 'rgba(8,8,10,0.85)', border: '1px solid rgba(212,175,55,0.45)', color: 'var(--accent-gold-hover)', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
+                        ATELIER RENDER
                       </span>
                     </div>
                   </div>

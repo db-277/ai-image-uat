@@ -1,0 +1,1564 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  Download,
+  Image as ImageIcon,
+  Info,
+  Layers,
+  Loader2,
+  Lock,
+  MapPin,
+  Package,
+  Plus,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
+import { useAdminTelemetryStore } from '../../stores/useAdminTelemetryStore';
+import { tokenStorage } from '../../lib/api/client';
+import { createTraceId, redactPayload } from '../../lib/admin/trace';
+import { buildRedactedAttemptRecord } from '../../lib/admin/gemini-adapter';
+import { nowISTDateString, nowISTTimestamp } from '../../lib/time';
+import { MICRO_CREDITS_PER_CREDIT } from '../../lib/admin/ledger';
+import {
+  AI_ENGINE_OPTIONS,
+  ASPECT_RATIO_OPTIONS,
+  GENDER_OPTIONS,
+  RESOLUTION_OPTIONS,
+  type GenderOption,
+} from '../../lib/ai-models';
+import {
+  getGenerationJobStatusServerFn,
+  submitCatalogShootJobServerFn,
+} from '../../lib/server/generation';
+import { CreateModelModal, type StudioModelItem } from '../../components/studio/CreateModelModal';
+import { GenerateLocationModal } from '../../components/studio/GenerateLocationModal';
+import { SelectField } from '../../components/ui/SelectField';
+import { STUDIO_ENVIRONMENTS } from '../../lib/environments';
+import {
+  buildBrandTwinGuidance,
+  readBrandTwin,
+  saveBrandTwin,
+  syncBrandTwinFromCloud,
+  type BrandTwinProfile,
+} from '../../lib/brand-twin';
+import {
+  MARKETPLACE_PACK_SHOTS,
+  buildMarketplacePackZip,
+  type MarketplacePackResult,
+} from '../../lib/marketplace-pack';
+
+export const Route = createFileRoute('/app/create')({ component: CreationEngine });
+
+function PickerModalShell({
+  open,
+  eyebrow,
+  title,
+  maxWidth = 'max-w-3xl',
+  headerAction,
+  onClose,
+  children,
+}: {
+  open: boolean;
+  eyebrow: string;
+  title: string;
+  maxWidth?: string;
+  headerAction?: React.ReactNode;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className={`flex max-h-[85vh] w-full ${maxWidth} flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 px-6 py-4">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              {eyebrow}
+            </p>
+            <h3 className="font-serif text-xl text-zinc-900">{title}</h3>
+          </div>
+          <div className="flex items-center gap-2">
+            {headerAction}
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-600 hover:bg-zinc-100"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const DEFAULT_MODELS: StudioModelItem[] = [
+  // Women (4 global regions)
+  {
+    id: 'default-elena',
+    name: 'Elena Vance',
+    gender: 'Women',
+    tag: 'Women · European Editorial',
+    avatar: '/creatives/model-bodysuit-elena.jpg',
+    build: 'Slim',
+  },
+  {
+    id: 'default-chloe',
+    name: 'Chloé Dubois',
+    gender: 'Women',
+    tag: 'Women · Parisian Classic',
+    avatar: '/creatives/model-bodysuit-chloe.jpg',
+    build: 'Average',
+  },
+  {
+    id: 'default-ananya',
+    name: 'Ananya Sharma',
+    gender: 'Women',
+    tag: 'Women · Indian / South Asian',
+    avatar: '/creatives/model-bodysuit-ananya.jpg',
+    build: 'Slim',
+  },
+  {
+    id: 'default-amara',
+    name: 'Amara Okafor',
+    gender: 'Women',
+    tag: 'Women · African Global',
+    avatar: '/creatives/model-bodysuit-amara.jpg',
+    build: 'Athletic',
+  },
+  // Men (4 global regions)
+  {
+    id: 'default-marcus',
+    name: 'Marcus Sterling',
+    gender: 'Men',
+    tag: 'Men · Western Tailoring',
+    avatar: '/creatives/model-bodysuit-marcus.jpg',
+    build: 'Athletic',
+  },
+  {
+    id: 'default-kenji',
+    name: 'Kenji Sato',
+    gender: 'Men',
+    tag: 'Men · East Asian / Tokyo',
+    avatar: '/creatives/model-bodysuit-kenji.jpg',
+    build: 'Slim',
+  },
+  {
+    id: 'default-aarav',
+    name: 'Aarav Kapoor',
+    gender: 'Men',
+    tag: 'Men · Indian / South Asian',
+    avatar: '/creatives/model-bodysuit-aarav.jpg',
+    build: 'Athletic',
+  },
+  {
+    id: 'default-mateo',
+    name: 'Mateo Silva',
+    gender: 'Men',
+    tag: 'Men · Latin / Mediterranean',
+    avatar: '/creatives/model-bodysuit-mateo.jpg',
+    build: 'Average',
+  },
+  // Kids — Boys (3 global regions)
+  {
+    id: 'default-leo',
+    name: 'Leo Mercer',
+    gender: 'Kids — Boys',
+    tag: 'Kids — Boys · Western',
+    avatar: '/creatives/model-bodysuit-leo.jpg',
+    build: 'Average',
+  },
+  {
+    id: 'default-kabir',
+    name: 'Kabir Verma',
+    gender: 'Kids — Boys',
+    tag: 'Kids — Boys · Indian',
+    avatar: '/creatives/model-bodysuit-kabir.jpg',
+    build: 'Average',
+  },
+  {
+    id: 'default-haruto',
+    name: 'Haruto Tanaka',
+    gender: 'Kids — Boys',
+    tag: 'Kids — Boys · East Asian',
+    avatar: '/creatives/model-bodysuit-haruto.jpg',
+    build: 'Slim',
+  },
+  // Kids — Girls (3 global regions)
+  {
+    id: 'default-maya',
+    name: 'Maya Lin',
+    gender: 'Kids — Girls',
+    tag: 'Kids — Girls · East Asian',
+    avatar: '/creatives/model-bodysuit-maya.jpg',
+    build: 'Slim',
+  },
+  {
+    id: 'default-zara',
+    name: 'Zara Nair',
+    gender: 'Kids — Girls',
+    tag: 'Kids — Girls · Indian',
+    avatar: '/creatives/model-bodysuit-zara.jpg',
+    build: 'Slim',
+  },
+  {
+    id: 'default-sofia',
+    name: 'Sofia Rossi',
+    gender: 'Kids — Girls',
+    tag: 'Kids — Girls · European',
+    avatar: '/creatives/model-bodysuit-sofia.jpg',
+    build: 'Average',
+  },
+];
+
+const APPAREL_CATEGORIES = [
+  'Custom',
+  'T-Shirt',
+  'Pants / Trousers',
+  'Tank Top',
+  'Crop Top',
+  'Skirt',
+  'Bodysuit',
+  'Shirt / Blouse',
+  'Dress / Gown',
+  'Hoodie / Sweatshirt',
+  'Jacket / Coat',
+  'Kurti / Ethnic Set',
+  'Saree / Lehenga',
+  'Shorts / Co-ord Set',
+];
+
+export function CreationEngine() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const creditBalance = useAuthStore((s) => s.creditBalance);
+  const updateCreditBalance = useAuthStore((s) => s.updateCreditBalance);
+  const addCreation = useCatalogHistoryStore((s) => s.addCreation);
+  const addTransaction = useCatalogHistoryStore((s) => s.addTransaction);
+  const customModels = useCatalogHistoryStore((s) => s.customModels);
+  const addCustomModel = useCatalogHistoryStore((s) => s.addCustomModel);
+  const customLocations = useCatalogHistoryStore((s) => s.customLocations);
+  const addCustomLocation = useCatalogHistoryStore((s) => s.addCustomLocation);
+
+  // Step 1: Apparel & AI Engine
+  const [garmentTitle, setGarmentTitle] = useState('');
+  const [category, setCategory] = useState('T-Shirt');
+  const [customCategory, setCustomCategory] = useState('');
+  const [garmentImage, setGarmentImage] = useState<string | null>(null);
+
+  const selectedEngine = AI_ENGINE_OPTIONS[0];
+
+  // Step 2: Gender & Model
+  const [gender, setGender] = useState<GenderOption>('Women');
+  const models = [...customModels, ...DEFAULT_MODELS];
+  const [selectedModelId, setSelectedModelId] = useState<string>(models[0].id);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [createModelOpen, setCreateModelOpen] = useState(false);
+
+  // Step 3: Backdrop, Aspect Ratio, Resolution, Prompt
+  const environmentItems = [
+    ...customLocations.map((name, idx) => ({
+      id: `custom-loc-${idx}`,
+      name,
+      category: 'Custom' as const,
+      previewImage: undefined as string | undefined,
+    })),
+    ...STUDIO_ENVIRONMENTS,
+  ];
+  const [backdrop, setBackdrop] = useState(environmentItems[0].name);
+  const [environmentPickerOpen, setEnvironmentPickerOpen] = useState(false);
+  const [environmentCategoryFilter, setEnvironmentCategoryFilter] = useState<'All' | 'Studio' | 'Architectural' | 'Outdoor' | 'Venue' | 'Custom'>('All');
+  const [generateLocationOpen, setGenerateLocationOpen] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState('3:4');
+  const [resolution, setResolution] = useState<'1K' | '2K' | '4K'>('2K');
+  const [additionalPrompt, setAdditionalPrompt] = useState('');
+
+  // Generation state
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [stageLabel, setStageLabel] = useState('');
+  const [generatedOutput, setGeneratedOutput] = useState<{
+    id: string;
+    title: string;
+    image: string;
+  } | null>(null);
+  const [showFlatlayCompare, setShowFlatlayCompare] = useState(false);
+  const [marketplacePack, setMarketplacePack] = useState<MarketplacePackResult[]>([]);
+  const [brandTwin, setBrandTwin] = useState<BrandTwinProfile>(() => readBrandTwin());
+  const isBrandTwinLocked = brandTwin.twinEnabled;
+  const BRAND_TWIN_LOCK_MSG = 'House Brand Twin is active — deactivate to browse the full catalog.';
+
+  const BrandTwinLockInfo = () =>
+    !isBrandTwinLocked ? null : (
+      <span className="group relative inline-flex items-center">
+        <span
+          tabIndex={0}
+          aria-label={BRAND_TWIN_LOCK_MSG}
+          className="inline-flex h-5 w-5 cursor-help items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-500 transition-colors hover:border-zinc-900 hover:bg-zinc-900 hover:text-white focus:outline-none"
+        >
+          <Info className="h-3 w-3" />
+        </span>
+        <span
+          role="tooltip"
+          className="pointer-events-none invisible absolute left-1/2 bottom-full z-30 mb-2 w-60 -translate-x-1/2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-[11px] font-normal leading-snug text-zinc-100 opacity-0 shadow-xl transition-all duration-150 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
+        >
+          <span className="flex items-start gap-2">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>{BRAND_TWIN_LOCK_MSG}</span>
+          </span>
+        </span>
+      </span>
+    );
+
+  const BrandTwinLockTooltip = ({
+    align = 'right',
+    offset = 'mb-1.5',
+  }: {
+    align?: 'left' | 'right';
+    offset?: 'mb-1.5' | 'mb-2';
+  }) =>
+    !isBrandTwinLocked ? null : (
+      <div
+        role="tooltip"
+        className={`pointer-events-none invisible absolute ${align === 'left' ? 'left-0' : 'right-0'} bottom-full z-30 ${offset} w-60 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-[11px] leading-snug text-zinc-100 opacity-0 shadow-xl transition-all duration-150 group-hover:visible group-hover:opacity-100`}
+      >
+        <div className="flex items-start gap-2">
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span>{BRAND_TWIN_LOCK_MSG}</span>
+        </div>
+      </div>
+    );
+
+  const applyBrandTwinLock = (twin: BrandTwinProfile) => {
+    const twinModel =
+      models.find((m) => m.name.toLowerCase() === twin.signatureModelName.toLowerCase()) ||
+      models.find((m) => m.gender === twin.signatureGender);
+    setGender(twin.signatureGender);
+    if (twinModel) {
+      setSelectedModelId(twinModel.id);
+    }
+    setBackdrop(twin.signatureBackdrop);
+    const guidance = buildBrandTwinGuidance(twin);
+    setAdditionalPrompt((prev) =>
+      prev.includes('House Brand Twin')
+        ? prev
+        : prev.trim()
+          ? `${guidance} ${prev.trim()}`
+          : guidance
+    );
+  };
+
+  useEffect(() => {
+    const initial = readBrandTwin();
+    if (initial.twinEnabled) {
+      applyBrandTwinLock(initial);
+    }
+    void syncBrandTwinFromCloud().then((cloud) => {
+      if (!cloud) return;
+      setBrandTwin(cloud);
+      if (cloud.twinEnabled) {
+        applyBrandTwinLock(cloud);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const effectiveCategory =
+    category === 'Custom' ? customCategory.trim() || 'Custom Apparel' : category;
+  const visibleModels = models.filter((m) => m.gender === gender);
+  const selectedModel =
+    visibleModels.find((m) => m.id === selectedModelId) || visibleModels[0] || models[0];
+  const creditCost = selectedEngine.credits;
+
+  const handleGenderChange = (nextGender: GenderOption) => {
+    setGender(nextGender);
+    const firstMatch = models.find((m) => m.gender === nextGender);
+    if (firstMatch) {
+      setSelectedModelId(firstMatch.id);
+    }
+    setGeneratedOutput(null);
+  };
+
+  const handleFileUpload = (file: File | undefined) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      if (dataUrl) {
+        setGarmentImage(dataUrl);
+        if (!garmentTitle.trim()) {
+          setGarmentTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
+        }
+        setGeneratedOutput(null);
+        toast.success('Apparel uploaded.');
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleToggleBrandTwin = () => {
+    const nextEnabled = !brandTwin.twinEnabled;
+    const nextTwin: BrandTwinProfile = { ...brandTwin, twinEnabled: nextEnabled };
+    setBrandTwin(nextTwin);
+    saveBrandTwin(nextTwin);
+
+    if (nextEnabled) {
+      applyBrandTwinLock(nextTwin);
+      toast.success(
+        `Brand Twin activated (${nextTwin.signatureModelName} · ${nextTwin.signatureBackdrop}). Model & environment locked.`
+      );
+    } else {
+      toast.info('Brand Twin deactivated — full model & environment catalog unlocked.');
+    }
+  };
+
+  const executeSingleShoot = async (params: {
+    title: string;
+    sourceImage: string;
+    shotAspectRatio: string;
+    shotGuidance: string;
+    stagePrefix?: string;
+    balanceBefore: number;
+  }): Promise<{
+    ok: boolean;
+    jobId: string;
+    renderImage?: string;
+    nextBalance: number;
+  }> => {
+    const startedAt = Date.now();
+    setStageLabel(params.stagePrefix || `Queuing ${selectedEngine.name} studio job…`);
+    const authUserForShoot = useAuthStore.getState().user;
+    const accessToken = tokenStorage.getAccessToken() || undefined;
+
+    const submitRes = await submitCatalogShootJobServerFn({
+      data: {
+        productName: params.title,
+        category: effectiveCategory,
+        aiModel: selectedEngine.name,
+        gender,
+        modelName: selectedModel.name,
+        modelTag: selectedModel.tag,
+        modelBuild: selectedModel.build,
+        backdrop,
+        aspectRatio: params.shotAspectRatio,
+        resolution,
+        additionalPrompt: params.shotGuidance,
+        garmentDataUrl: params.sourceImage.startsWith('data:') ? params.sourceImage : undefined,
+        accessToken,
+        userId: authUserForShoot?.id,
+        userEmail: authUserForShoot?.email,
+        idempotencyKey: crypto.randomUUID(),
+      },
+    });
+
+    if (!submitRes.accepted) {
+      toast.error(submitRes.error || 'Could not queue generation job.');
+      return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
+    }
+
+    setStageLabel(
+      params.stagePrefix || `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`
+    );
+    let serverRes: {
+      jobId: string;
+      traceId: string;
+      modelId: string;
+      provider: string;
+      configured: boolean;
+      renderImage: string | null;
+      attempts: import('../../lib/admin/gemini-adapter').ProviderAttemptRecord[];
+      providerCostUsdMicros: number;
+      error?: string;
+      prompt: string;
+    } | null = null;
+
+    for (let poll = 0; poll < 90; poll++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      const statusRes = await getGenerationJobStatusServerFn({
+        data: {
+          jobId: submitRes.jobId,
+          accessToken,
+          userId: authUserForShoot?.id,
+        },
+      });
+      if (!statusRes.ok) {
+        toast.error(statusRes.error);
+        return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
+      }
+      const job = statusRes.job;
+      if (job.status === 'running' && poll === 1 && !params.stagePrefix) {
+        setStageLabel(`Rendering ${resolution} (${params.shotAspectRatio}) in ${backdrop}…`);
+      }
+      if (job.status === 'succeeded' || job.status === 'failed' || job.status === 'cancelled') {
+        serverRes = {
+          jobId: job.jobId,
+          traceId: job.traceId,
+          modelId: job.modelId,
+          provider: job.provider,
+          configured: job.configured,
+          renderImage: job.renderImage,
+          attempts: job.attempts,
+          providerCostUsdMicros: job.providerCostUsdMicros,
+          error: job.error,
+          prompt: job.prompt,
+        };
+        break;
+      }
+    }
+
+    if (!serverRes) {
+      toast.error('Generation timed out while polling job status.');
+      return { ok: false, jobId: submitRes.jobId, nextBalance: params.balanceBefore };
+    }
+
+    if (serverRes.error) {
+      const failTraceId = serverRes.traceId || createTraceId();
+      useAdminTelemetryStore.getState().recordGeneration({
+        id: serverRes.jobId,
+        traceId: failTraceId,
+        userId: authUserForShoot?.id || 'anonymous',
+        userEmail: authUserForShoot?.email || 'creator@atelier.studio',
+        modelId: serverRes.modelId || selectedEngine.modelId,
+        modelName: selectedEngine.name,
+        resolution,
+        aspectRatio: params.shotAspectRatio,
+        promptRedacted: String(redactPayload(serverRes.prompt)),
+        status: 'failed',
+        creditsChargedMicros: 0,
+        providerCostUsdMicros: 0,
+        latencyMs: Math.max(100, Date.now() - startedAt),
+        attempts: serverRes.attempts || [],
+        createdAt: new Date().toISOString(),
+      });
+      toast.error(serverRes.error);
+      return { ok: false, jobId: serverRes.jobId, nextBalance: params.balanceBefore };
+    }
+
+    if (!serverRes.configured || !serverRes.renderImage) {
+      toast.error('Gemini did not return a render image. Please verify GEMINI_API_KEY.');
+      return { ok: false, jobId: serverRes.jobId, nextBalance: params.balanceBefore };
+    }
+    const renderImage = serverRes.renderImage;
+    const renderDurationMs = Math.max(1000, Date.now() - startedAt);
+    const nextBalance = Math.max(0, params.balanceBefore - creditCost);
+    const traceId = serverRes.traceId || createTraceId();
+    const recordedAttempts =
+      serverRes.attempts && serverRes.attempts.length > 0
+        ? serverRes.attempts
+        : [
+            buildRedactedAttemptRecord({
+              modelId: selectedEngine.modelId,
+              httpStatus: 200,
+              latencyMs: renderDurationMs,
+              providerRequestId: serverRes.jobId,
+              resolution,
+              requestMeta: {
+                productName: params.title,
+                category: effectiveCategory,
+                aspectRatio: params.shotAspectRatio,
+                resolution,
+                modelName: selectedModel.name,
+              },
+              responseMeta: {
+                provider: serverRes.provider,
+                configured: serverRes.configured,
+              },
+            }),
+          ];
+    const providerCostUsdMicros =
+      typeof serverRes.providerCostUsdMicros === 'number' && serverRes.providerCostUsdMicros > 0
+        ? serverRes.providerCostUsdMicros
+        : recordedAttempts.reduce((s, a) => s + a.providerCostUsdMicros, 0);
+
+    const adminTelemetry = useAdminTelemetryStore.getState();
+    adminTelemetry.recordGeneration({
+      id: serverRes.jobId,
+      traceId,
+      userId: authUserForShoot?.id || 'anonymous',
+      userEmail: authUserForShoot?.email || 'creator@atelier.studio',
+      modelId: serverRes.modelId || selectedEngine.modelId,
+      modelName: selectedEngine.name,
+      resolution,
+      aspectRatio: params.shotAspectRatio,
+      promptRedacted: String(redactPayload(serverRes.prompt)),
+      status: 'succeeded',
+      creditsChargedMicros: creditCost * MICRO_CREDITS_PER_CREDIT,
+      providerCostUsdMicros,
+      latencyMs: renderDurationMs,
+      renderImage,
+      attempts: recordedAttempts,
+      createdAt: new Date().toISOString(),
+    });
+    adminTelemetry.recordLedgerEntry({
+      id: `led_${Date.now().toString(36)}`,
+      accountId: authUserForShoot?.id || 'workspace',
+      userEmail: authUserForShoot?.email || 'creator@atelier.studio',
+      type: 'CAPTURE',
+      amountMicros: -(creditCost * MICRO_CREDITS_PER_CREDIT),
+      balanceAfterMicros: nextBalance * MICRO_CREDITS_PER_CREDIT,
+      referenceId: serverRes.jobId,
+      reason: `${resolution} Catalog Shoot: ${params.title}`,
+      traceId,
+      createdAt: new Date().toISOString(),
+    });
+
+    addCreation({
+      id: serverRes.jobId,
+      title: params.title,
+      category: effectiveCategory,
+      sourceImage: params.sourceImage,
+      renderImage,
+      engine: selectedEngine.name,
+      resolution,
+      aspectRatio: params.shotAspectRatio,
+      creditsUsed: creditCost,
+      renderDurationMs,
+      date: nowISTDateString(),
+      prompt: serverRes.prompt,
+      modelName: selectedModel.name,
+      backdrop,
+    });
+
+    addTransaction({
+      id: `TXN-${Math.floor(1000 + Math.random() * 9000)}`,
+      date: nowISTTimestamp(),
+      type: 'USAGE',
+      description: `${resolution} Photoshoot: ${params.title}`,
+      amountCredits: -creditCost,
+      balanceAfter: nextBalance,
+    });
+
+    updateCreditBalance(nextBalance);
+    return { ok: true, jobId: serverRes.jobId, renderImage, nextBalance };
+  };
+
+  const handleGenerate = async () => {
+    if (category === 'Custom' && !customCategory.trim()) {
+      toast.error('Please specify your custom apparel category.');
+      return;
+    }
+    if (!garmentImage) {
+      toast.error('Please upload an apparel photo first.');
+      return;
+    }
+    if (creditBalance < creditCost) {
+      toast.error('Not enough credits for this engine.');
+      return;
+    }
+    const telemetryState = useAdminTelemetryStore.getState();
+    if (telemetryState.geminiKillSwitch || telemetryState.disabledModelIds.includes(selectedEngine.modelId)) {
+      toast.error(`${selectedEngine.name} is currently disabled by Admin Control Plane.`);
+      return;
+    }
+
+    const title = garmentTitle.trim() || `${effectiveCategory} Catalog Look`;
+    setIsGenerating(true);
+    setGeneratedOutput(null);
+    setMarketplacePack([]);
+    setShowFlatlayCompare(false);
+
+    try {
+      const res = await executeSingleShoot({
+        title,
+        sourceImage: garmentImage,
+        shotAspectRatio: aspectRatio,
+        shotGuidance: additionalPrompt,
+        balanceBefore: creditBalance,
+      });
+      if (res.ok && res.renderImage) {
+        setGeneratedOutput({ id: res.jobId, title, image: res.renderImage });
+        toast.success('Catalog photoshoot generated and saved to Catalog Creation History.');
+      }
+    } catch {
+      toast.error('Failed to generate catalog photoshoot.');
+    } finally {
+      setIsGenerating(false);
+      setStageLabel('');
+    }
+  };
+
+  const handleGenerateMarketplacePack = async () => {
+    if (category === 'Custom' && !customCategory.trim()) {
+      toast.error('Please specify your custom apparel category.');
+      return;
+    }
+    if (!garmentImage) {
+      toast.error('Please upload an apparel photo first.');
+      return;
+    }
+    const packCost = creditCost * MARKETPLACE_PACK_SHOTS.length;
+    if (creditBalance < packCost) {
+      toast.error(`4-Shot Marketplace Pack requires ${packCost} credits.`);
+      return;
+    }
+    const telemetryState = useAdminTelemetryStore.getState();
+    if (telemetryState.geminiKillSwitch || telemetryState.disabledModelIds.includes(selectedEngine.modelId)) {
+      toast.error(`${selectedEngine.name} is currently disabled by Admin Control Plane.`);
+      return;
+    }
+
+    const baseTitle = garmentTitle.trim() || `${effectiveCategory} Catalog Look`;
+    setIsGenerating(true);
+    setGeneratedOutput(null);
+    setMarketplacePack([]);
+    setShowFlatlayCompare(false);
+
+    try {
+      let runningBalance = creditBalance;
+      const results: MarketplacePackResult[] = [];
+      for (let i = 0; i < MARKETPLACE_PACK_SHOTS.length; i++) {
+        const spec = MARKETPLACE_PACK_SHOTS[i];
+        const shotGuidance = [spec.guidance, additionalPrompt.trim()].filter(Boolean).join(' ');
+        const res = await executeSingleShoot({
+          title: `${baseTitle} — ${spec.label}`,
+          sourceImage: garmentImage,
+          shotAspectRatio: spec.aspectRatio,
+          shotGuidance,
+          stagePrefix: `Marketplace Pack (${i + 1}/4): ${spec.label}…`,
+          balanceBefore: runningBalance,
+        });
+        if (res.ok && res.renderImage) {
+          runningBalance = res.nextBalance;
+          results.push({
+            id: spec.id,
+            label: spec.label,
+            marketplaceTag: spec.marketplaceTag,
+            aspectRatio: spec.aspectRatio,
+            image: res.renderImage,
+            jobId: res.jobId,
+          });
+          setMarketplacePack([...results]);
+        }
+      }
+      if (results.length > 0) {
+        setGeneratedOutput({
+          id: results[0].jobId,
+          title: `${baseTitle} (4-Shot Pack)`,
+          image: results[0].image,
+        });
+        toast.success(`Generated ${results.length}/4 Marketplace Pack shots!`);
+      }
+    } catch {
+      toast.error('Failed to complete 4-Shot Marketplace Pack.');
+    } finally {
+      setIsGenerating(false);
+      setStageLabel('');
+    }
+  };
+
+  const handleDownloadMarketplaceZip = () => {
+    if (marketplacePack.length === 0) return;
+    const skuTitle = garmentTitle.trim() || `${effectiveCategory}-catalog-pack`;
+    const zipped = buildMarketplacePackZip({
+      skuTitle,
+      modelName: selectedModel.name,
+      backdrop,
+      resolution,
+      shots: marketplacePack,
+    });
+    const blob = new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${skuTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-marketplace-pack.zip`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast.success(`Exported ${marketplacePack.length}-shot Marketplace ZIP.`);
+  };
+
+  const handleDownload = () => {
+    if (!generatedOutput) return;
+    const link = document.createElement('a');
+    link.href = generatedOutput.image;
+    link.download = `${generatedOutput.id}-${resolution}.jpg`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast.success(`Downloaded ${generatedOutput.id} (${resolution})`);
+  };
+
+  const previewSrc = generatedOutput
+    ? showFlatlayCompare && garmentImage
+      ? garmentImage
+      : generatedOutput.image
+    : garmentImage;
+
+  return (
+    <div className="w-full space-y-6 pb-12">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            CREATION ENGINE
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-zinc-900">
+            Apparel to Catalog Photoshoot
+          </h1>
+          <p className="mt-1 text-[14px] text-zinc-500">
+            Upload your apparel, choose an AI model &amp; studio cast, and render catalog-ready imagery.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleBrandTwin}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-4 text-[12px] font-medium transition-colors ${
+              isBrandTwinLocked
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400 hover:text-zinc-900'
+            }`}
+          >
+            {isBrandTwinLocked ? (
+              <Lock className="h-3.5 w-3.5" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            {isBrandTwinLocked
+              ? `Brand Twin Active (${brandTwin.signatureModelName}) · Deactivate`
+              : `Activate Brand Twin (${brandTwin.signatureModelName})`}
+          </button>
+
+          <Link
+            to="/app/creations"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-4 text-[12px] font-medium text-zinc-700 transition-colors hover:border-zinc-400 hover:text-zinc-900"
+          >
+            View Catalog History
+          </Link>
+        </div>
+      </div>
+
+      {/* 2-Column Studio */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-stretch">
+        {/* Left: 3 Clean Steps */}
+        <div className="space-y-5 lg:col-span-7">
+          {/* Step 1: Apparel & AI Engine */}
+          <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+                1
+              </span>
+              <h2 className="text-[14px] font-semibold text-zinc-900">Apparel Details</h2>
+            </div>
+
+            {/* Clean Upload Dropzone (Sample garments removed) */}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex w-full items-center justify-between rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-4 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-100/70"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
+                  <Upload className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[13px] font-medium text-zinc-900">
+                    {garmentImage ? 'Change uploaded apparel image' : 'Upload apparel flat-lay or hanger photo'}
+                  </div>
+                  <div className="text-[11px] text-zinc-500">PNG, JPG or WEBP up to 20MB</div>
+                </div>
+              </div>
+              <span className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800">
+                Browse
+              </span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => handleFileUpload(e.target.files?.[0])}
+            />
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Product Name
+                </label>
+                <input
+                  type="text"
+                  value={garmentTitle}
+                  onChange={(e) => setGarmentTitle(e.target.value)}
+                  placeholder="e.g. Tailored Wool Blazer"
+                  className="block h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-[13px] text-zinc-900 outline-none transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:bg-white"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Apparel Category
+                </label>
+                <SelectField
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {APPAREL_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c === 'Custom' ? 'Custom Category' : c}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            </div>
+
+            {category === 'Custom' && (
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Custom Apparel Category
+                </label>
+                <input
+                  type="text"
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="Write exact apparel type (e.g. Oversized Cargo Pants, Halter Tank, Corset Top)…"
+                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 text-[13px] text-zinc-900 outline-none transition-colors hover:border-zinc-300 focus:border-zinc-900 focus:bg-white"
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Step 2: Gender & Model Selection */}
+          <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+                  2
+                </span>
+                <h2 className="text-[14px] font-semibold text-zinc-900">Gender &amp; Model</h2>
+                <BrandTwinLockInfo />
+              </div>
+
+              <div className="group relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isBrandTwinLocked) {
+                      toast.info(BRAND_TWIN_LOCK_MSG);
+                      return;
+                    }
+                    setCreateModelOpen(true);
+                  }}
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition-colors ${
+                    isBrandTwinLocked
+                      ? 'cursor-not-allowed border-zinc-200 bg-zinc-100 text-zinc-400'
+                      : 'border-zinc-200 bg-zinc-50 text-zinc-800 hover:border-zinc-400 hover:bg-white'
+                  }`}
+                >
+                  {isBrandTwinLocked ? <Lock className="h-3 w-3" /> : <Plus className="h-3.5 w-3.5" />}
+                  Create a Model
+                </button>
+                <BrandTwinLockTooltip offset="mb-2" />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="group relative">
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Select Gender
+                </label>
+                <SelectField
+                  value={gender}
+                  disabled={isBrandTwinLocked}
+                  className={isBrandTwinLocked ? 'cursor-not-allowed opacity-60' : ''}
+                  onChange={(e) => {
+                    if (isBrandTwinLocked) {
+                      toast.info(BRAND_TWIN_LOCK_MSG);
+                      return;
+                    }
+                    handleGenderChange(e.target.value as GenderOption);
+                  }}
+                >
+                  {GENDER_OPTIONS.map((g) => (
+                    <option key={g.value} value={g.value}>
+                      {g.label}
+                    </option>
+                  ))}
+                </SelectField>
+                <BrandTwinLockTooltip align="left" />
+              </div>
+
+              <div className="group relative">
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Casting Model ({visibleModels.length})
+                </label>
+                <button
+                  type="button"
+                  aria-disabled={isBrandTwinLocked}
+                  onClick={() => {
+                    if (isBrandTwinLocked) {
+                      toast.info(BRAND_TWIN_LOCK_MSG);
+                      return;
+                    }
+                    setModelPickerOpen(true);
+                  }}
+                  className={`flex h-10 w-full items-center justify-between rounded-xl border border-zinc-200 px-2.5 text-left transition-colors ${
+                    isBrandTwinLocked
+                      ? 'cursor-not-allowed bg-zinc-100/80 opacity-75'
+                      : 'bg-zinc-50 hover:border-zinc-400 hover:bg-white'
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <img
+                      src={selectedModel.avatar}
+                      alt={selectedModel.name}
+                      className="h-7 w-7 shrink-0 rounded-lg border border-zinc-200 object-cover object-top"
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate text-[12px] font-semibold text-zinc-900">
+                        {selectedModel.name}
+                      </div>
+                      <div className="truncate text-[10px] text-zinc-500">{selectedModel.tag}</div>
+                    </div>
+                  </div>
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700">
+                    {isBrandTwinLocked ? (
+                      <>
+                        <Lock className="h-3 w-3 text-zinc-500" />
+                        Locked
+                      </>
+                    ) : (
+                      'Browse'
+                    )}
+                  </span>
+                </button>
+                <BrandTwinLockTooltip />
+              </div>
+            </div>
+          </section>
+
+          {/* Step 3: Backdrop, Aspect Ratio, Resolution & Prompt */}
+          <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+                3
+              </span>
+              <h2 className="text-[14px] font-semibold text-zinc-900">
+                Studio Backdrop &amp; Output
+              </h2>
+              <BrandTwinLockInfo />
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label className="text-[11px] font-medium text-zinc-600">
+                  Studio Backdrop &amp; Environment
+                </label>
+                <div className="group relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isBrandTwinLocked) {
+                        toast.info(BRAND_TWIN_LOCK_MSG);
+                        return;
+                      }
+                      setGenerateLocationOpen(true);
+                    }}
+                    className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                      isBrandTwinLocked
+                        ? 'cursor-not-allowed text-zinc-400'
+                        : 'text-zinc-700 hover:text-zinc-900'
+                    }`}
+                  >
+                    {isBrandTwinLocked ? <Lock className="h-3 w-3" /> : <MapPin className="h-3 w-3" />}
+                    Generate Custom Environment
+                  </button>
+                  <BrandTwinLockTooltip />
+                </div>
+              </div>
+              {(() => {
+                const selectedEnv =
+                  environmentItems.find((e) => e.name === backdrop) || environmentItems[0];
+                return (
+                  <div className="group relative">
+                    <button
+                      type="button"
+                      aria-disabled={isBrandTwinLocked}
+                      onClick={() => {
+                        if (isBrandTwinLocked) {
+                          toast.info(BRAND_TWIN_LOCK_MSG);
+                          return;
+                        }
+                        setEnvironmentPickerOpen(true);
+                      }}
+                      className={`flex h-12 w-full items-center justify-between rounded-xl border border-zinc-200 px-2.5 text-left transition-colors ${
+                        isBrandTwinLocked
+                          ? 'cursor-not-allowed bg-zinc-100/80 opacity-75'
+                          : 'bg-zinc-50 hover:border-zinc-400 hover:bg-white'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        {selectedEnv?.previewImage ? (
+                          <img
+                            src={selectedEnv.previewImage}
+                            alt={selectedEnv.name}
+                            className="h-8 w-8 shrink-0 rounded-lg border border-zinc-200 object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-100 text-zinc-500">
+                            <MapPin className="h-3.5 w-3.5" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <div className="truncate text-[13px] font-medium text-zinc-900">
+                            {selectedEnv?.name || backdrop}
+                          </div>
+                          <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+                            {selectedEnv?.category || 'Environment'} · {environmentItems.length} options
+                          </div>
+                        </div>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1 text-[11px] font-medium text-zinc-700">
+                        {isBrandTwinLocked ? (
+                          <>
+                            <Lock className="h-3 w-3 text-zinc-500" />
+                            Locked
+                          </>
+                        ) : (
+                          'Browse'
+                        )}
+                      </span>
+                    </button>
+                    <BrandTwinLockTooltip />
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Aspect Ratio
+                </label>
+                <SelectField
+                  value={aspectRatio}
+                  onChange={(e) => setAspectRatio(e.target.value)}
+                >
+                  {ASPECT_RATIO_OPTIONS.map((ar) => (
+                    <option key={ar.value} value={ar.value}>
+                      {ar.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Output Resolution
+                </label>
+                <SelectField
+                  value={resolution}
+                  onChange={(e) => setResolution(e.target.value as '1K' | '2K' | '4K')}
+                >
+                  {RESOLUTION_OPTIONS.map((r) => (
+                    <option key={r.value} value={r.value}>
+                      {r.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+                Additional Prompt / Guidance
+              </label>
+              <textarea
+                rows={3}
+                value={additionalPrompt}
+                onChange={(e) => setAdditionalPrompt(e.target.value)}
+                placeholder="Add lighting, pose, camera angle, or styling instructions..."
+                className="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={isGenerating}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-zinc-900 px-4 text-[12px] font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-60"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Generating…
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate Shoot ({creditCost} Cr)
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerateMarketplacePack}
+                disabled={isGenerating}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-zinc-300 bg-white px-4 text-[12px] font-semibold text-zinc-900 transition-colors hover:border-zinc-900 hover:bg-zinc-50 disabled:opacity-60"
+              >
+                <Package className="h-4 w-4" />
+                4-Shot Marketplace Pack ({creditCost * 4} Cr)
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Right: Preview & Result */}
+        <div className="flex flex-col lg:col-span-5">
+          <div className="flex flex-1 flex-col rounded-2xl border border-zinc-200 bg-white p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ImageIcon className="h-4 w-4 text-zinc-500" />
+                <span className="text-[13px] font-semibold text-zinc-900">
+                  {generatedOutput ? 'Catalog Result' : 'Garment Preview'}
+                </span>
+              </div>
+
+              {generatedOutput && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <Check className="h-3 w-3" />
+                  Saved to History
+                </span>
+              )}
+            </div>
+
+            <div className="relative flex min-h-[380px] flex-1 items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
+              {previewSrc ? (
+                <img
+                  src={previewSrc}
+                  alt={garmentTitle || 'Apparel preview'}
+                  className="h-full w-full object-cover object-top"
+                />
+              ) : (
+                <div className="px-6 text-center">
+                  <Upload className="mx-auto h-6 w-6 text-zinc-400" />
+                  <p className="mt-2 text-[13px] font-medium text-zinc-700">
+                    Upload an apparel photo to preview
+                  </p>
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    Flat-lay, ghost mannequin, or hanger shots supported
+                  </p>
+                </div>
+              )}
+
+              {isGenerating && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/90 px-6 text-center backdrop-blur-xs">
+                  <Loader2 className="h-7 w-7 animate-spin text-zinc-900" />
+                  <p className="mt-3 text-[13px] font-medium text-zinc-900">{stageLabel}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">
+                    {selectedEngine.name} · {resolution} · {aspectRatio}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {generatedOutput ? (
+              <div className="mt-4 space-y-3">
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowFlatlayCompare((v) => !v)}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-zinc-200 bg-white text-[12px] font-medium text-zinc-700 hover:border-zinc-400"
+                  >
+                    <Layers className="h-3.5 w-3.5" />
+                    {showFlatlayCompare ? 'Show Catalog Render' : 'Compare Apparel'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-zinc-900 text-[12px] font-semibold text-white hover:bg-zinc-800"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download {resolution}
+                  </button>
+                </div>
+
+                {marketplacePack.length > 0 && (
+                  <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                        4-SHOT MARKETPLACE PACK ({marketplacePack.length}/4)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDownloadMarketplaceZip}
+                        className="inline-flex items-center gap-1 rounded-full bg-zinc-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                      >
+                        <Download className="h-3 w-3" />
+                        Download Marketplace ZIP
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {marketplacePack.map((shot) => (
+                        <button
+                          key={shot.id}
+                          type="button"
+                          onClick={() =>
+                            setGeneratedOutput({
+                              id: shot.jobId,
+                              title: shot.label,
+                              image: shot.image,
+                            })
+                          }
+                          className="group overflow-hidden rounded-lg border border-zinc-200 bg-white text-left transition-colors hover:border-zinc-900"
+                        >
+                          <img
+                            src={shot.image}
+                            alt={shot.label}
+                            className="h-24 w-full object-cover object-top"
+                          />
+                          <div className="px-2 py-1">
+                            <div className="truncate text-[10px] font-semibold text-zinc-900">
+                              {shot.label}
+                            </div>
+                            <div className="font-mono text-[9px] text-zinc-500">
+                              {shot.aspectRatio}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[12px] text-zinc-600">
+                Engine: <strong className="text-zinc-900">{selectedEngine.name}</strong> · Model:{' '}
+                <strong className="text-zinc-900">{selectedModel.name}</strong> · Backdrop:{' '}
+                <strong className="text-zinc-900">{backdrop}</strong>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Create a Model Modal (Reference 2) */}
+      <CreateModelModal
+        open={createModelOpen}
+        initialGender={gender}
+        creditBalance={creditBalance}
+        onClose={() => setCreateModelOpen(false)}
+        onSaveModel={(newModel, spent) => {
+          addCustomModel(newModel);
+          setGender(newModel.gender);
+          setSelectedModelId(newModel.id);
+          if (spent > 0) {
+            const nextBalance = Math.max(0, creditBalance - spent);
+            updateCreditBalance(nextBalance);
+            addTransaction({
+              id: `TXN-${Math.floor(1000 + Math.random() * 9000)}`,
+              date: nowISTTimestamp(),
+              type: 'USAGE',
+              description: `Custom Model Casting: ${newModel.name}`,
+              amountCredits: -spent,
+              balanceAfter: nextBalance,
+            });
+          }
+          toast.success(`Model "${newModel.name}" saved and selected.`);
+        }}
+      />
+
+      {/* Casting Model Picker Dialog */}
+      <PickerModalShell
+        open={modelPickerOpen}
+        eyebrow={`MODEL CASTING · ${gender.toUpperCase()}`}
+        title="Select Casting Model"
+        onClose={() => setModelPickerOpen(false)}
+        headerAction={
+          <button
+            type="button"
+            onClick={() => {
+              setModelPickerOpen(false);
+              setCreateModelOpen(true);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-zinc-200 px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            <Plus className="h-3.5 w-3.5" /> Create a Model
+          </button>
+        }
+      >
+        <div className="flex flex-wrap gap-1.5 border-b border-zinc-100 px-6 py-3">
+          {GENDER_OPTIONS.map((g) => (
+            <button
+              key={g.value}
+              type="button"
+              onClick={() => handleGenderChange(g.value)}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                gender === g.value
+                  ? 'bg-zinc-900 text-white'
+                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+              }`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-3 overflow-y-auto p-6 sm:grid-cols-2 md:grid-cols-3">
+          {visibleModels.map((m) => {
+            const active = selectedModel.id === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  setSelectedModelId(m.id);
+                  setGeneratedOutput(null);
+                  setModelPickerOpen(false);
+                }}
+                className={`group overflow-hidden rounded-xl border text-left transition-all ${
+                  active
+                    ? 'border-zinc-900 ring-2 ring-zinc-900'
+                    : 'border-zinc-200 hover:border-zinc-400'
+                }`}
+              >
+                <div className="relative h-44 w-full overflow-hidden bg-zinc-100">
+                  <img
+                    src={m.avatar}
+                    alt={m.name}
+                    className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-zinc-800 backdrop-blur-xs">
+                    {m.build}
+                  </span>
+                  {active && (
+                    <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-white">
+                      <Check className="h-3 w-3" />
+                    </span>
+                  )}
+                </div>
+                <div className="p-2.5">
+                  <div className="truncate text-xs font-semibold text-zinc-900">{m.name}</div>
+                  <div className="truncate text-[10px] text-zinc-500">{m.tag}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </PickerModalShell>
+
+      {/* Environment Picker Dialog */}
+      <PickerModalShell
+        open={environmentPickerOpen}
+        eyebrow="BACKDROP & ENVIRONMENT"
+        title="Select Shoot Environment"
+        onClose={() => setEnvironmentPickerOpen(false)}
+        headerAction={
+          <button
+            type="button"
+            onClick={() => {
+              setEnvironmentPickerOpen(false);
+              setGenerateLocationOpen(true);
+            }}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-zinc-200 px-3 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            <MapPin className="h-3.5 w-3.5" /> Generate Custom
+          </button>
+        }
+      >
+        <div className="flex flex-wrap gap-1.5 border-b border-zinc-100 px-6 py-3">
+          {(['All', 'Studio', 'Architectural', 'Outdoor', 'Venue', 'Custom'] as const).map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setEnvironmentCategoryFilter(cat)}
+              className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+                environmentCategoryFilter === cat
+                  ? 'bg-zinc-900 text-white'
+                  : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 gap-3 overflow-y-auto p-6 sm:grid-cols-2 md:grid-cols-3">
+          {environmentItems
+            .filter(
+              (env) =>
+                environmentCategoryFilter === 'All' || env.category === environmentCategoryFilter
+            )
+            .map((env) => {
+              const active = backdrop === env.name;
+              return (
+                <button
+                  key={env.id}
+                  type="button"
+                  onClick={() => {
+                    setBackdrop(env.name);
+                    setEnvironmentPickerOpen(false);
+                  }}
+                  className={`group overflow-hidden rounded-xl border text-left transition-all ${
+                    active
+                      ? 'border-zinc-900 ring-2 ring-zinc-900'
+                      : 'border-zinc-200 hover:border-zinc-400'
+                  }`}
+                >
+                  <div className="relative h-28 w-full overflow-hidden bg-zinc-100">
+                    {env.previewImage ? (
+                      <img
+                        src={env.previewImage}
+                        alt={env.name}
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-zinc-400">
+                        <MapPin className="h-6 w-6" />
+                      </div>
+                    )}
+                    <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 font-mono text-[9px] font-semibold uppercase text-zinc-800 backdrop-blur-xs">
+                      {env.category}
+                    </span>
+                    {active && (
+                      <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-white">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="p-2.5">
+                    <div className="truncate text-xs font-semibold text-zinc-900">{env.name}</div>
+                  </div>
+                </button>
+              );
+            })}
+        </div>
+      </PickerModalShell>
+
+      {/* Generate Custom Location Modal (Reference 3) */}
+      <GenerateLocationModal
+        open={generateLocationOpen}
+        creditBalance={creditBalance}
+        onClose={() => setGenerateLocationOpen(false)}
+        onSaveLocation={(locName, spent) => {
+          addCustomLocation(locName);
+          setBackdrop(locName);
+          if (spent > 0) {
+            const nextBalance = Math.max(0, creditBalance - spent);
+            updateCreditBalance(nextBalance);
+            addTransaction({
+              id: `TXN-${Math.floor(1000 + Math.random() * 9000)}`,
+              date: nowISTTimestamp(),
+              type: 'USAGE',
+              description: `Custom Studio Location: ${locName}`,
+              amountCredits: -spent,
+              balanceAfter: nextBalance,
+            });
+          }
+          toast.success(`Location "${locName}" added to Studio Backdrop.`);
+        }}
+      />
+    </div>
+  );
+}

@@ -2,32 +2,23 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import {
-  Aperture,
-  ArrowRight,
-  Camera,
   Check,
   ChevronDown,
   ChevronRight,
   FileCode,
-  Layers,
   RotateCcw,
   Sparkles,
-  Sun,
-  UserCheck,
-  Users,
   Wand2,
 } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useStudioStore } from '../../stores/useStudioStore';
-import { ClothingType, DemographicsCategory } from '../../lib/api/types';
+import { DemographicsCategory } from '../../lib/api/types';
 import {
   GarmentSlotManager,
 } from '../../components/studio/GarmentSlotManager';
 import {
   ModelCastingDrawer,
   CASTING_ROSTER,
-  ModelPersona,
-  ModelGender,
 } from '../../components/studio/ModelCastingDrawer';
 import {
   StudioCanvasViewport,
@@ -39,13 +30,11 @@ import {
 } from '../../components/studio/InspectorPanel';
 import {
   APPAREL_ITEMS,
-  getApparelItemsByDemographic,
   MASTER_PRESETS,
 } from '../../lib/apparel-taxonomy';
 import {
   buildApparelSynthesisPrompt,
 } from '../../lib/prompt-engine';
-import { generationApi } from '../../lib/api/endpoints';
 
 export const Route = createFileRoute('/app/photoshoot')({ component: Photoshoot });
 
@@ -140,6 +129,7 @@ export function Photoshoot() {
   const resetStudio = useStudioStore((s) => s.resetStudio);
 
   // Local state for UI
+  const [mobilePanel, setMobilePanel] = useState<'garments' | 'canvas' | 'parameters'>('canvas');
   const [isCastingModalOpen, setIsCastingModalOpen] = useState(false);
   const [selectedEnvironment, setSelectedEnvironment] = useState('daylight-studio');
   const [selectedFraming, setSelectedFraming] = useState<'ALL' | 'FULL_BODY' | 'UPPER_BODY' | 'CLOSE_UP'>('ALL');
@@ -250,40 +240,69 @@ export function Photoshoot() {
   });
 
   return (
-    <div
-      className="photoshoot-studio-shell"
-      style={{
-        display: 'flex',
-        height: 'calc(100vh - 65px)',
-        overflow: 'hidden',
-        background: '#fcfbf9',
-      }}
-    >
+    <div className="photoshoot-studio-shell">
       {/* ========================================================= */}
-      {/* LEFT RAIL: Garments, Casting, Poses & Environment (380px)  */}
+      {/* TABLET & MOBILE VIEW SWITCHER (<= 1024px)                 */}
+      {/* ========================================================= */}
+      <div className="studio-mobile-tabs" role="tablist" aria-label="Studio workspace views">
+        {(
+          [
+            { id: 'garments', label: 'Garments' },
+            { id: 'canvas', label: 'Canvas' },
+            { id: 'parameters', label: 'Parameters' },
+          ] as const
+        ).map((tab) => {
+          const active = mobilePanel === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setMobilePanel(tab.id)}
+              style={{
+                padding: '8px 10px',
+                borderRadius: '8px',
+                fontSize: '12px',
+                fontWeight: active ? 600 : 500,
+                border: active ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                background: active ? 'rgba(212, 175, 55, 0.16)' : 'var(--bg-elevated)',
+                color: active ? 'var(--accent-gold-hover)' : 'var(--text-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ========================================================= */}
+      {/* LEFT RAIL: Garments, Casting, Poses & Environment         */}
       {/* ========================================================= */}
       <aside
-        className="studio-left-rail"
-        style={{
-          width: '380px',
-          borderRight: '1px solid #ebe6df',
-          background: '#fff',
-          display: 'flex',
-          flexDirection: 'column',
-          height: '100%',
-        }}
+        className={`studio-left-rail ${mobilePanel !== 'garments' ? 'studio-panel-hidden-mobile' : ''}`}
       >
-        <div style={{ padding: '16px 20px', borderBottom: '1px solid #ebe6df', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div
+          style={{
+            padding: '16px 20px',
+            borderBottom: '1px solid var(--border-subtle)',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
           <div>
-            <span className="eyebrow" style={{ color: '#b58742' }}>MULTI-GENDER & APPAREL STUDIO</span>
-            <h2 style={{ fontSize: '18px', margin: '2px 0 0' }}>Creative Orchestration</h2>
+            <span className="eyebrow" style={{ color: 'var(--accent-gold)' }}>MULTI-GENDER & APPAREL STUDIO</span>
+            <h2 style={{ fontSize: '18px', margin: '2px 0 0', color: 'var(--text-primary)' }}>Creative Orchestration</h2>
           </div>
           <button
             type="button"
             onClick={resetStudio}
             style={{
-              background: '#f8f6f0',
-              border: '1px solid #ede8de',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border-strong)',
+              color: 'var(--text-secondary)',
               padding: '5px 10px',
               borderRadius: '6px',
               fontSize: '11px',
@@ -297,12 +316,12 @@ export function Photoshoot() {
           </button>
         </div>
 
-        <div style={{ flex: 1, overflowY: 'auto', padding: '20px', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div style={{ flex: 1, overflowY: 'auto', padding: '18px', display: 'flex', flexDirection: 'column', gap: '22px' }}>
           {/* Section 1: Garment Upload Slots */}
           <section>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '12px' }}>
-              <span style={{ fontSize: '11px', background: '#111', color: '#fff', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>1</span>
-              <strong style={{ fontSize: '13px' }}>Apparel & Garment Input</strong>
+              <span style={{ fontSize: '11px', background: 'var(--accent-gold)', color: '#08080a', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>1</span>
+              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Apparel & Garment Input</strong>
             </div>
 
             <GarmentSlotManager
@@ -320,15 +339,15 @@ export function Photoshoot() {
           <section>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '11px', background: '#111', color: '#fff', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>2</span>
-                <strong style={{ fontSize: '13px' }}>AI Avatar ({activeModel.gender.replace('_', ' ')})</strong>
+                <span style={{ fontSize: '11px', background: 'var(--accent-gold)', color: '#08080a', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>2</span>
+                <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>AI Avatar ({activeModel.gender.replace('_', ' ')})</strong>
               </div>
               <button
                 type="button"
                 onClick={() => setIsCastingModalOpen(true)}
                 style={{
                   fontSize: '11px',
-                  color: '#1b4d3e',
+                  color: 'var(--accent-gold-hover)',
                   fontWeight: 600,
                   background: 'none',
                   border: 'none',
@@ -344,15 +363,19 @@ export function Photoshoot() {
             </div>
 
             {/* Active Model Card */}
-            <div
+            <button
+              type="button"
               onClick={() => setIsCastingModalOpen(true)}
               style={{
+                width: '100%',
+                textAlign: 'left',
                 display: 'flex',
                 gap: '12px',
                 padding: '10px',
                 borderRadius: '8px',
-                border: '1px solid #e5dfd5',
-                background: '#fcfbf8',
+                border: '1px solid var(--border-subtle)',
+                background: 'var(--bg-elevated)',
+                color: 'var(--text-primary)',
                 cursor: 'pointer',
                 alignItems: 'center',
               }}
@@ -363,29 +386,29 @@ export function Photoshoot() {
                 style={{ width: '52px', height: '66px', objectFit: 'cover', borderRadius: '4px' }}
               />
               <div style={{ flex: 1, minWidth: 0 }}>
-                <strong style={{ fontSize: '13px', display: 'block' }}>{activeModel.name}</strong>
-                <span style={{ fontSize: '11px', color: '#666' }}>
+                <strong style={{ fontSize: '13px', display: 'block', color: 'var(--text-primary)' }}>{activeModel.name}</strong>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                   {activeModel.gender.replace('_', ' ')} · {activeModel.ethnicity} · {activeModel.height}
                 </span>
-                <p style={{ margin: '4px 0 0', fontSize: '11px', color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                <p style={{ margin: '4px 0 0', fontSize: '11px', color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {activeModel.expression} · {activeModel.specialty}
                 </p>
               </div>
-              <ChevronRight size={16} color="#999" />
-            </div>
+              <ChevronRight size={16} color="var(--text-muted)" />
+            </button>
           </section>
 
           {/* Section 3: Pose & Framing */}
           <section>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '11px', background: '#111', color: '#fff', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>3</span>
-                <strong style={{ fontSize: '13px' }}>Pose & Framing</strong>
+                <span style={{ fontSize: '11px', background: 'var(--accent-gold)', color: '#08080a', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>3</span>
+                <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Pose & Framing</strong>
               </div>
             </div>
 
             {/* Framing Filter Tabs */}
-            <div style={{ display: 'flex', background: '#f5f2eb', borderRadius: '6px', padding: '2px', marginBottom: '10px' }}>
+            <div style={{ display: 'flex', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '2px', marginBottom: '10px' }}>
               {(['ALL', 'FULL_BODY', 'UPPER_BODY', 'CLOSE_UP'] as const).map((f) => (
                 <button
                   key={f}
@@ -394,10 +417,11 @@ export function Photoshoot() {
                   style={{
                     flex: 1,
                     fontSize: '10px',
-                    padding: '4px 0',
+                    padding: '5px 0',
                     borderRadius: '4px',
                     border: 'none',
-                    background: selectedFraming === f ? '#fff' : 'transparent',
+                    background: selectedFraming === f ? 'rgba(212, 175, 55, 0.18)' : 'transparent',
+                    color: selectedFraming === f ? 'var(--accent-gold-hover)' : 'var(--text-muted)',
                     fontWeight: selectedFraming === f ? 600 : 400,
                     cursor: 'pointer',
                   }}
@@ -419,8 +443,9 @@ export function Photoshoot() {
                     style={{
                       padding: '8px',
                       borderRadius: '6px',
-                      border: isSelected ? '2px solid #1b4d3e' : '1px solid #e0dad0',
-                      background: isSelected ? '#f7faf8' : '#fff',
+                      border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                      background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-elevated)',
+                      color: isSelected ? 'var(--accent-gold-hover)' : 'var(--text-secondary)',
                       textAlign: 'left',
                       cursor: 'pointer',
                       fontSize: '11px',
@@ -438,40 +463,44 @@ export function Photoshoot() {
           {/* Section 4: Environment & Atmosphere */}
           <section>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px' }}>
-              <span style={{ fontSize: '11px', background: '#111', color: '#fff', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600 }}>4</span>
-              <strong style={{ fontSize: '13px' }}>Studio Atmosphere</strong>
+              <span style={{ fontSize: '11px', background: 'var(--accent-gold)', color: '#08080a', width: '18px', height: '18px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>4</span>
+              <strong style={{ fontSize: '13px', color: 'var(--text-primary)' }}>Studio Atmosphere</strong>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {ENVIRONMENTS.map((env) => {
                 const isSelected = selectedEnvironment === env.id;
                 return (
-                  <div
+                  <button
                     key={env.id}
+                    type="button"
                     onClick={() => setSelectedEnvironment(env.id)}
                     style={{
+                      width: '100%',
+                      textAlign: 'left',
                       padding: '8px 10px',
                       borderRadius: '6px',
-                      border: isSelected ? '2px solid #1b4d3e' : '1px solid #e5dfd5',
-                      background: isSelected ? '#f7faf8' : '#fff',
+                      border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                      background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-elevated)',
+                      color: 'var(--text-primary)',
                       cursor: 'pointer',
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <strong style={{ fontSize: '12px' }}>{env.name}</strong>
-                      {isSelected && <Check size={12} color="#1b4d3e" />}
+                      <strong style={{ fontSize: '12px', color: isSelected ? 'var(--accent-gold-hover)' : 'var(--text-primary)' }}>{env.name}</strong>
+                      {isSelected && <Check size={12} color="var(--accent-gold)" />}
                     </div>
-                    <span style={{ fontSize: '11px', color: '#666', display: 'block', marginTop: '2px' }}>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block', marginTop: '2px' }}>
                       {env.desc}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           </section>
 
           {/* Predefined Backend Prompt Inspector Accordion */}
-          <section style={{ borderTop: '1px solid #ebe6df', paddingTop: '16px' }}>
+          <section style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '16px' }}>
             <button
               type="button"
               onClick={() => setShowPromptInspector(!showPromptInspector)}
@@ -480,13 +509,13 @@ export function Photoshoot() {
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                background: '#fcfaf6',
-                border: '1px solid #ebd8bf',
+                background: 'var(--bg-elevated)',
+                border: '1px solid rgba(212, 175, 55, 0.35)',
                 padding: '8px 12px',
                 borderRadius: '6px',
                 fontSize: '11px',
                 fontWeight: 600,
-                color: '#8b5a1b',
+                color: 'var(--accent-gold-hover)',
                 cursor: 'pointer',
               }}
             >
@@ -503,8 +532,9 @@ export function Photoshoot() {
               <div
                 style={{
                   marginTop: '8px',
-                  background: '#1a1a1a',
-                  color: '#98c379',
+                  background: '#050507',
+                  color: '#a7f3d0',
+                  border: '1px solid var(--border-subtle)',
                   padding: '12px',
                   borderRadius: '6px',
                   fontSize: '10px',
@@ -525,7 +555,9 @@ export function Photoshoot() {
       {/* ========================================================= */}
       {/* CENTER CANVAS: Zoom, Pan, Split-Slider & Filmstrip (flex-1) */}
       {/* ========================================================= */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
+      <main
+        className={`studio-canvas-main ${mobilePanel !== 'canvas' ? 'studio-panel-hidden-mobile' : ''}`}
+      >
         <StudioCanvasViewport
           currentLook={activeLook}
           isGenerating={isGenerating}
@@ -535,15 +567,16 @@ export function Photoshoot() {
       </main>
 
       {/* ========================================================= */}
-      {/* RIGHT RAIL: Multi-Engine Inspector & Synthesis Lock (360px) */}
+      {/* RIGHT RAIL: Multi-Engine Inspector & Synthesis Lock       */}
       {/* ========================================================= */}
       <InspectorPanel
+        className={mobilePanel !== 'parameters' ? 'studio-panel-hidden-mobile' : ''}
         selectedEngineId={selectedEngineId}
         onSelectEngine={setSelectedEngineId}
         resolution={resolution}
         onSelectResolution={setResolution}
         aspectRatio={aspectRatio}
-        onSelectAspectRatio={(ratio) => setAspectRatio(ratio as any)}
+        onSelectAspectRatio={(ratio) => setAspectRatio(ratio as '9:16' | '1:1' | '4:5' | '3:4')}
         prompt={prompt}
         onPromptChange={setPrompt}
         creditBalance={creditBalance}
@@ -551,6 +584,43 @@ export function Photoshoot() {
         canSubmit={canSubmit}
         onGenerate={handleGenerate}
       />
+
+      {/* Sticky Mobile/Tablet Quick Generate Bar when viewing Canvas or Garments */}
+      {mobilePanel !== 'parameters' && (
+        <div
+          className="lg:hidden sticky bottom-0 z-20 px-3 py-2.5 flex items-center justify-between gap-3"
+          style={{
+            background: 'rgba(14, 14, 19, 0.95)',
+            backdropFilter: 'blur(12px)',
+            borderTop: '1px solid var(--border-subtle)',
+          }}
+        >
+          <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>{resolution}</strong> · {creditBalance} Cr avail.
+          </div>
+          <button
+            type="button"
+            onClick={handleGenerate}
+            disabled={!canSubmit || isGenerating || creditBalance < ({ '1K': 1, '2K': 2, '4K': 4 }[resolution] || 2)}
+            style={{
+              padding: '9px 16px',
+              borderRadius: '999px',
+              border: 'none',
+              background: !canSubmit || isGenerating ? 'rgba(255,255,255,0.12)' : 'var(--accent-gold)',
+              color: !canSubmit || isGenerating ? 'var(--text-muted)' : '#08080a',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: !canSubmit || isGenerating ? 'not-allowed' : 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+            }}
+          >
+            <Sparkles size={14} />
+            <span>{isGenerating ? 'Synthesizing...' : 'Generate'}</span>
+          </button>
+        </div>
+      )}
 
       {/* Multi-Gender Model Casting & Avatar Customizer Drawer */}
       <ModelCastingDrawer

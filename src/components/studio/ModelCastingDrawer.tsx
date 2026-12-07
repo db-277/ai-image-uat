@@ -1,15 +1,8 @@
 import { useState } from 'react';
 import {
   Check,
-  ChevronRight,
-  Filter,
-  Info,
   Loader2,
-  Plus,
-  Sliders,
   Sparkles,
-  UserCheck,
-  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -286,7 +279,7 @@ export function ModelCastingDrawer({
   const [customAgeGroup, setCustomAgeGroup] = useState<ModelPersona['ageGroup']>('Adult Editorial (26-35)');
   const [customBodyType, setCustomBodyType] = useState<ModelPersona['bodyType']>('Slim Editorial');
   const [customSkinTone, setCustomSkinTone] = useState('Warm Caramel');
-  const [customHair, setCustomHair] = useState('Textured Waves');
+  const [customHair] = useState('Textured Waves');
   const [customExpression, setCustomExpression] = useState('Direct Editorial Gaze');
   const [isSynthesizing, setIsSynthesizing] = useState(false);
 
@@ -369,7 +362,7 @@ export function ModelCastingDrawer({
           width: '620px',
           maxWidth: '92vw',
           height: '100%',
-          background: '#fff',
+          background: 'var(--bg-surface)',
           boxShadow: '-8px 0 32px rgba(0,0,0,0.25)',
           display: 'flex',
           flexDirection: 'column',
@@ -396,7 +389,7 @@ export function ModelCastingDrawer({
             <button
               type="button"
               onClick={onClose}
-              style={{ background: '#f5f5f5', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              style={{ background: 'var(--bg-elevated)', border: 'none', borderRadius: '50%', width: '32px', height: '32px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
             >
               <X size={16} />
             </button>
@@ -405,10 +398,10 @@ export function ModelCastingDrawer({
 
         {/* Gender Filter Tabs */}
         <div style={{ marginBottom: '12px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: '#888', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
             GENDER / DEMOGRAPHIC
           </span>
-          <div style={{ display: 'flex', background: '#f5f2eb', borderRadius: '8px', padding: '3px', gap: '3px' }}>
+          <div style={{ display: 'flex', background: 'var(--bg-elevated)', borderRadius: '8px', padding: '3px', gap: '3px' }}>
             {[
               { id: 'ALL', label: 'All Genders' },
               { id: 'WOMEN', label: "Women's" },
@@ -419,14 +412,14 @@ export function ModelCastingDrawer({
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => handleGenderTabClick(tab.id as any)}
+                onClick={() => handleGenderTabClick(tab.id as ModelGender | 'ALL')}
                 style={{
                   flex: 1,
                   fontSize: '11px',
                   padding: '6px 4px',
                   borderRadius: '6px',
                   border: 'none',
-                  background: filterGender === tab.id ? '#1b4d3e' : 'transparent',
+                  background: filterGender === tab.id ? 'var(--accent-gold)' : 'transparent',
                   color: filterGender === tab.id ? '#fff' : '#444',
                   fontWeight: filterGender === tab.id ? 600 : 400,
                   cursor: 'pointer',
@@ -495,7 +488,7 @@ export function ModelCastingDrawer({
                         position: 'absolute',
                         top: '8px',
                         right: '8px',
-                        background: '#1b4d3e',
+                        background: 'var(--accent-gold)',
                         color: '#fff',
                         borderRadius: '50%',
                         width: '24px',
@@ -542,11 +535,11 @@ export function ModelCastingDrawer({
                   </div>
                 </div>
 
-                <div style={{ padding: '10px', background: '#fff', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <p style={{ margin: '0 0 8px', fontSize: '11px', color: '#666', lineHeight: 1.3 }}>
+                <div style={{ padding: '10px', background: 'var(--bg-surface)', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                  <p style={{ margin: '0 0 8px', fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.3 }}>
                     {persona.specialty}
                   </p>
-                  <div style={{ fontSize: '10px', color: '#999', display: 'flex', justifyContent: 'space-between' }}>
+                  <div style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between' }}>
                     <span>Build: {persona.bodyType}</span>
                     <span>Tone: {persona.skinTone}</span>
                   </div>
@@ -574,7 +567,7 @@ export function ModelCastingDrawer({
           >
             <div
               style={{
-                background: '#fff',
+                background: 'var(--bg-surface)',
                 borderRadius: '14px',
                 padding: '26px',
                 maxWidth: '520px',
@@ -593,7 +586,7 @@ export function ModelCastingDrawer({
                 <button
                   type="button"
                   onClick={() => setIsCustomizing(false)}
-                  style={{ background: '#f5f5f5', border: 'none', borderRadius: '50%', width: '30px', height: '30px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                  style={{ background: 'var(--bg-elevated)', border: 'none', borderRadius: '50%', width: '30px', height: '30px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
                 >
                   <X size={15} />
                 </button>
@@ -617,7 +610,7 @@ export function ModelCastingDrawer({
                     Gender / Demographic
                     <select
                       value={customGender}
-                      onChange={(e) => setCustomGender(e.target.value as any)}
+                      onChange={(e) => setCustomGender(e.target.value as ModelGender)}
                       style={{ width: '100%', height: '38px', borderRadius: '6px', border: '1px solid #d4cebe', padding: '0 8px', marginTop: '4px' }}
                     >
                       <option value="WOMEN">Women's Fashion</option>
@@ -632,7 +625,7 @@ export function ModelCastingDrawer({
                     Heritage / Ethnicity
                     <select
                       value={customEthnicity}
-                      onChange={(e) => setCustomEthnicity(e.target.value as any)}
+                      onChange={(e) => setCustomEthnicity(e.target.value as ModelPersona['ethnicity'])}
                       style={{ width: '100%', height: '38px', borderRadius: '6px', border: '1px solid #d4cebe', padding: '0 8px', marginTop: '4px' }}
                     >
                       <option value="Indian">Indian Subcontinent</option>
@@ -650,7 +643,7 @@ export function ModelCastingDrawer({
                     Age Category
                     <select
                       value={customAgeGroup}
-                      onChange={(e) => setCustomAgeGroup(e.target.value as any)}
+                      onChange={(e) => setCustomAgeGroup(e.target.value as ModelPersona['ageGroup'])}
                       style={{ width: '100%', height: '38px', borderRadius: '6px', border: '1px solid #d4cebe', padding: '0 8px', marginTop: '4px' }}
                     >
                       <option value="Kids (4-8)">Kids (4-8 years)</option>
@@ -665,7 +658,7 @@ export function ModelCastingDrawer({
                     Body Silhouette
                     <select
                       value={customBodyType}
-                      onChange={(e) => setCustomBodyType(e.target.value as any)}
+                      onChange={(e) => setCustomBodyType(e.target.value as ModelPersona['bodyType'])}
                       style={{ width: '100%', height: '38px', borderRadius: '6px', border: '1px solid #d4cebe', padding: '0 8px', marginTop: '4px' }}
                     >
                       <option value="Slim Editorial">Slim Editorial Runway</option>

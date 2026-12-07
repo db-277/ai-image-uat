@@ -2,29 +2,17 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState, useMemo } from 'react'
 import { toast } from 'sonner'
 import {
-  BookImage,
-  CloudUpload,
   Plus,
   Search,
-  SlidersHorizontal,
   X,
-  Sparkles,
-  Layers,
   ShieldCheck,
   Check,
-  ArrowRight,
   ArrowUpRight,
   Eye,
-  Camera,
   Palette,
-  FileCheck2,
-  Copy,
-  Download,
-  Filter,
 } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Status } from '../../components/ui'
-import { useStudioStore } from '../../stores/useStudioStore'
 
 export const Route = createFileRoute('/app/catalog')({ component: CollectionDnaStudio })
 
@@ -146,9 +134,8 @@ const INITIAL_SKUS: CollectionSkuItem[] = [
 
 export function CollectionDnaStudio() {
   const navigate = useNavigate()
-  const setSelectedModelId = useStudioStore((s) => s.setSelectedModelId)
 
-  const [collectionName, setCollectionName] = useState('Autumn / Winter 26 — Sovereign Draperies')
+  const [collectionName] = useState('Autumn / Winter 26 — Sovereign Draperies')
   const [collectionSeason] = useState('Fall/Winter 2026 Haute Couture')
   const [skus, setSkus] = useState<CollectionSkuItem[]>(INITIAL_SKUS)
   const [selectedCategory, setSelectedCategory] = useState<string>('All')
@@ -638,7 +625,7 @@ export function CollectionDnaStudio() {
                     <label className="block text-xs font-mono text-zinc-400 mb-1">CATEGORY</label>
                     <select
                       value={newCategory}
-                      onChange={(e) => setNewCategory(e.target.value as any)}
+                      onChange={(e) => setNewCategory(e.target.value as CollectionSkuItem['category'])}
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141c] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
                     >
                       <option value="Ethnic Bridal">Ethnic Bridal</option>

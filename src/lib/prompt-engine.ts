@@ -1,4 +1,4 @@
-import { ClothingType, DemographicsCategory, Framing } from './api/types';
+import { ClothingType, Framing } from './api/types';
 import { APPAREL_ITEMS } from './apparel-taxonomy';
 import { ModelPersona } from '../components/studio/ModelCastingDrawer';
 

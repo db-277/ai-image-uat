@@ -1,0 +1,702 @@
+import { createServerFn } from '@tanstack/react-start';
+import type { ProviderAttemptRecord } from '../admin/gemini-adapter';
+import {
+  getAllowedAdminEmails,
+  getSupabaseServerConfig,
+  isAllowedAdminEmail,
+  requireAdminSession,
+  supabaseRest,
+  verifySupabaseAccessToken,
+} from './core/supabase-admin';
+import {
+  appendServerAuditLog,
+  appendServerGeneration,
+  appendServerLedgerEntry,
+  readServerTelemetry,
+  readServerUserBalance,
+  setServerProviderSettings,
+  setServerUserBalance,
+  upsertServerUser,
+  type ServerProviderSettings,
+} from './telemetry-store';
+import type {
+  AdminAuditRecord,
+  AdminGenerationRecord,
+  AdminLedgerRecord,
+  AdminUserRecord,
+} from '../../stores/useAdminTelemetryStore';
+
+const DEFAULT_TENANT_UUID = '00000000-0000-0000-0000-000000000001';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isUuid(value?: string | null): value is string {
+  return Boolean(value && UUID_RE.test(value.trim()));
+}
+
+async function fetchSupabaseAuthUsers(): Promise<AdminUserRecord[]> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg || !cfg.isServiceRole) return [];
+  const allUsers: AdminUserRecord[] = [];
+  const perPage = 100;
+
+  try {
+    for (let page = 1; page <= 10; page++) {
+      const resp = await fetch(
+        `${cfg.url}/auth/v1/admin/users?page=${page}&per_page=${perPage}`,
+        {
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+          },
+        }
+      );
+      if (!resp.ok) break;
+      const json = (await resp.json()) as {
+        users?: Array<{
+          id: string;
+          email?: string;
+          created_at?: string;
+          user_metadata?: { full_name?: string; name?: string; brand_name?: string };
+        }>;
+      };
+      const batch = json.users || [];
+      for (const u of batch) {
+        allUsers.push({
+          id: u.id,
+          email: u.email || 'unknown',
+          fullName:
+            u.user_metadata?.full_name ||
+            u.user_metadata?.name ||
+            u.email?.split('@')[0] ||
+            'User',
+          brandName: u.user_metadata?.brand_name || 'ATELIER Studio',
+          status: 'active',
+          plan: 'Studio',
+          createdAt: u.created_at || new Date().toISOString(),
+        });
+      }
+      if (batch.length < perPage) break;
+    }
+    return allUsers;
+  } catch {
+    return allUsers;
+  }
+}
+
+export async function persistGenerationToSupabase(params: {
+  id: string;
+  traceId: string;
+  userId?: string;
+  userEmail?: string;
+  modelId: string;
+  modelName?: string;
+  promptRedacted: string;
+  resolution: '1K' | '2K' | '4K';
+  aspectRatio: string;
+  status: 'succeeded' | 'failed';
+  creditsChargedMicros?: number;
+  providerCostUsdMicros?: number;
+  latencyMs?: number;
+  attempts: ProviderAttemptRecord[];
+}): Promise<{ persisted: boolean; error?: string }> {
+  // Always persist to server-side telemetry store so /admin has real-time cross-session visibility
+  await appendServerGeneration({
+    id: params.id,
+    traceId: params.traceId,
+    userId: params.userId || 'anonymous',
+    userEmail: params.userEmail || 'studio-user',
+    modelId: params.modelId,
+    modelName: params.modelName || params.modelId,
+    resolution: params.resolution,
+    aspectRatio: params.aspectRatio,
+    promptRedacted: params.promptRedacted,
+    status: params.status,
+    creditsChargedMicros: params.creditsChargedMicros ?? 0,
+    providerCostUsdMicros: params.providerCostUsdMicros ?? 0,
+    latencyMs: params.latencyMs ?? 0,
+    attempts: params.attempts,
+    createdAt: new Date().toISOString(),
+  });
+
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return { persisted: false, error: 'SUPABASE_NOT_CONFIGURED' };
+
+  const reqInsert = await supabaseRest<Array<{ id: string }>>('generation_requests', {
+    method: 'POST',
+    body: JSON.stringify({
+      tenant_id: DEFAULT_TENANT_UUID,
+      org_id: DEFAULT_TENANT_UUID,
+      user_id: isUuid(params.userId) ? params.userId : DEFAULT_TENANT_UUID,
+      prompt_redacted: params.promptRedacted,
+      params: {
+        jobId: params.id,
+        modelId: params.modelId,
+        rawUserId: params.userId || 'anonymous',
+      },
+      resolution: params.resolution,
+      aspect_ratio: params.aspectRatio,
+      n: 1,
+      idempotency_key: params.id,
+      trace_id: params.traceId,
+      status: params.status,
+    }),
+  });
+
+  if (!reqInsert.ok) {
+    return { persisted: false, error: reqInsert.error };
+  }
+
+  const insertedRequestId = Array.isArray(reqInsert.data) ? reqInsert.data[0]?.id : undefined;
+  if (insertedRequestId && params.attempts.length > 0) {
+    const providerRes = await supabaseRest<Array<{ id: string }>>(
+      'providers?select=id&slug=eq.google-gemini&limit=1'
+    );
+    const providerId =
+      providerRes.ok && Array.isArray(providerRes.data) ? providerRes.data[0]?.id : undefined;
+    if (providerId) {
+      await supabaseRest('generation_attempts', {
+        method: 'POST',
+        body: JSON.stringify(
+          params.attempts.map((a, idx) => ({
+            generation_request_id: insertedRequestId,
+            provider_id: providerId,
+            attempt_number: idx + 1,
+            http_status: a.httpStatus,
+            latency_ms: a.latencyMs,
+            provider_request_id: a.providerRequestId || null,
+            provider_cost_usd_micros: a.providerCostUsdMicros,
+            error_class: a.errorClass || null,
+          }))
+        ),
+      }).catch(() => undefined);
+    }
+  }
+
+  return { persisted: true };
+}
+
+export const verifyAdminOwnerServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => {
+    const email =
+      data && typeof data === 'object' && 'email' in data
+        ? String((data as { email: unknown }).email || '').trim().toLowerCase()
+        : '';
+    const accessToken =
+      data && typeof data === 'object' && 'accessToken' in data
+        ? String((data as { accessToken?: unknown }).accessToken || '').trim() || undefined
+        : undefined;
+    return { email, accessToken };
+  })
+  .handler(async ({ data }) => {
+    const allowedEmails = getAllowedAdminEmails();
+    if (allowedEmails.length === 0) {
+      return {
+        authorized: false,
+        configured: false,
+        reason: 'OWNER_ALLOWLIST_NOT_CONFIGURED',
+      };
+    }
+
+    const cfg = getSupabaseServerConfig();
+    if (cfg && data.accessToken) {
+      const verified = await verifySupabaseAccessToken(data.accessToken);
+      const matched =
+        Boolean(verified) &&
+        verified!.email === data.email &&
+        isAllowedAdminEmail(verified!.email);
+      return {
+        authorized: matched,
+        configured: true,
+        reason: matched ? 'OWNER_VERIFIED' : 'NOT_OWNER',
+      };
+    }
+
+    const matched = Boolean(data.email) && isAllowedAdminEmail(data.email);
+    return {
+      authorized: matched,
+      configured: true,
+      reason: matched ? 'OWNER_VERIFIED' : 'NOT_OWNER',
+    };
+  });
+
+export const recordTelemetryEventServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => data as {
+    kind: 'user' | 'ledger' | 'audit' | 'generation' | 'provider_controls';
+    payload: unknown;
+    accessToken?: string;
+  })
+  .handler(async ({ data }) => {
+    const cfg = getSupabaseServerConfig();
+    if (cfg) {
+      const verified = await verifySupabaseAccessToken(data.accessToken);
+      if (!verified) {
+        return { ok: false as const, error: 'Unauthorized telemetry event' };
+      }
+      if (
+        (data.kind === 'ledger' || data.kind === 'user' || data.kind === 'provider_controls') &&
+        !isAllowedAdminEmail(verified.email)
+      ) {
+        return { ok: false as const, error: 'Admin privileges required' };
+      }
+    }
+
+    if (data.kind === 'user') {
+      await upsertServerUser(data.payload as AdminUserRecord);
+    } else if (data.kind === 'ledger') {
+      await appendServerLedgerEntry(data.payload as AdminLedgerRecord);
+    } else if (data.kind === 'audit') {
+      await appendServerAuditLog(data.payload as AdminAuditRecord);
+    } else if (data.kind === 'generation') {
+      await appendServerGeneration(data.payload as AdminGenerationRecord);
+    } else if (data.kind === 'provider_controls') {
+      await setServerProviderSettings(data.payload as ServerProviderSettings);
+    }
+    return { ok: true as const };
+  });
+
+export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => ({
+    adminEmail:
+      data && typeof data === 'object' && 'adminEmail' in data
+        ? String((data as { adminEmail?: unknown }).adminEmail || '').trim().toLowerCase()
+        : '',
+    accessToken:
+      data && typeof data === 'object' && 'accessToken' in data
+        ? String((data as { accessToken?: unknown }).accessToken || '').trim() || undefined
+        : undefined,
+  }))
+  .handler(async ({ data }) => {
+    const auth = await requireAdminSession(data);
+    if (!auth.ok) {
+      return {
+        users: [],
+        generations: [],
+        ledgerEntries: [],
+        auditLogs: [],
+      };
+    }
+    const [serverSnap, authUsers, sbGenRes, sbLedgerRes, sbAuditRes] = await Promise.all([
+      readServerTelemetry(),
+      fetchSupabaseAuthUsers(),
+      supabaseRest(
+        'generation_requests?select=id,trace_id,user_id,prompt_redacted,params,resolution,aspect_ratio,status,created_at&order=created_at.desc&limit=100'
+      ),
+      supabaseRest<
+        Array<{
+          id: string;
+          account_id: string;
+          type: AdminLedgerRecord['type'];
+          amount_micros: number;
+          balance_after_micros: number;
+          reference_id: string;
+          reason: string;
+          created_by?: string;
+          created_at: string;
+        }>
+      >(
+        'credit_ledger_entries?select=id,account_id,type,amount_micros,balance_after_micros,reference_id,reason,created_by,created_at&order=created_at.desc&limit=100'
+      ),
+      supabaseRest<
+        Array<{
+          id: string;
+          actor_id: string;
+          action: string;
+          entity_type: string;
+          entity_id: string;
+          reason: string;
+          trace_id: string;
+          prev_hash: string;
+          hash: string;
+          created_at: string;
+        }>
+      >(
+        'audit_logs?select=id,actor_id,action,entity_type,entity_id,reason,trace_id,prev_hash,hash,created_at&order=created_at.desc&limit=100'
+      ),
+    ]);
+
+    const mergedUsers = [...serverSnap.users];
+    for (const au of authUsers) {
+      if (!mergedUsers.some((u) => u.id === au.id || u.email === au.email)) {
+        mergedUsers.push(au);
+      }
+    }
+
+    const mergedGenerations = [...serverSnap.generations];
+    if (sbGenRes.ok && Array.isArray(sbGenRes.data)) {
+      for (const row of sbGenRes.data as Array<{
+        id: string;
+        trace_id: string;
+        user_id: string;
+        prompt_redacted: string;
+        params?: { jobId?: string; modelId?: string };
+        resolution?: '1K' | '2K' | '4K';
+        aspect_ratio?: string;
+        status?: 'succeeded' | 'failed' | 'refunded';
+        created_at: string;
+      }>) {
+        const jobId = row.params?.jobId || row.id;
+        if (!mergedGenerations.some((g) => g.id === jobId || g.traceId === row.trace_id)) {
+          const matchedUser = mergedUsers.find((u) => u.id === row.user_id);
+          mergedGenerations.push({
+            id: jobId,
+            traceId: row.trace_id,
+            userId: row.user_id,
+            userEmail: matchedUser?.email || 'studio-user',
+            modelId: row.params?.modelId || 'gemini-2.5-flash-image',
+            modelName: row.params?.modelId || 'Gemini Image',
+            resolution: row.resolution || '2K',
+            aspectRatio: row.aspect_ratio || '3:4',
+            promptRedacted: row.prompt_redacted,
+            status: row.status || 'succeeded',
+            creditsChargedMicros: 0,
+            providerCostUsdMicros: 0,
+            latencyMs: 0,
+            attempts: [],
+            createdAt: row.created_at,
+          });
+        }
+      }
+    }
+
+    const mergedLedger = [...serverSnap.ledgerEntries];
+    if (sbLedgerRes.ok && Array.isArray(sbLedgerRes.data)) {
+      for (const row of sbLedgerRes.data) {
+        if (!mergedLedger.some((e) => e.id === row.id || e.referenceId === row.reference_id)) {
+          mergedLedger.push({
+            id: row.id,
+            accountId: row.account_id,
+            userEmail: row.created_by || 'studio-user',
+            type: row.type,
+            amountMicros: Number(row.amount_micros) || 0,
+            balanceAfterMicros: Number(row.balance_after_micros) || 0,
+            referenceId: row.reference_id,
+            reason: row.reason,
+            traceId: row.reference_id,
+            createdAt: row.created_at,
+          });
+        }
+      }
+    }
+
+    const mergedAudits = [...serverSnap.auditLogs];
+    if (sbAuditRes.ok && Array.isArray(sbAuditRes.data)) {
+      for (const row of sbAuditRes.data) {
+        if (!mergedAudits.some((a) => a.id === row.id)) {
+          mergedAudits.push({
+            id: row.id,
+            actorId: row.actor_id,
+            action: row.action,
+            entityType: row.entity_type,
+            entityId: row.entity_id,
+            reason: row.reason,
+            traceId: row.trace_id,
+            prevHash: row.prev_hash,
+            hash: row.hash,
+            createdAt: row.created_at,
+          });
+        }
+      }
+    }
+
+    return {
+      users: mergedUsers,
+      generations: mergedGenerations,
+      ledgerEntries: mergedLedger,
+      auditLogs: mergedAudits,
+    };
+  }
+);
+
+export const fetchGlobalAdminStatusServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => ({
+    adminEmail:
+      data && typeof data === 'object' && 'adminEmail' in data
+        ? String((data as { adminEmail?: unknown }).adminEmail || '').trim().toLowerCase()
+        : '',
+    accessToken:
+      data && typeof data === 'object' && 'accessToken' in data
+        ? String((data as { accessToken?: unknown }).accessToken || '').trim() || undefined
+        : undefined,
+  }))
+  .handler(async ({ data }) => {
+    const auth = await requireAdminSession(data);
+    if (!auth.ok) {
+      return {
+        supabaseConfigured: false,
+        supabaseServiceRole: false,
+        supabaseTablesReady: false,
+        supabaseError: auth.error,
+        generationCount: 0,
+        ledgerCount: 0,
+        auditCount: 0,
+        gcpConfigured: false,
+        gcpMonitoringReady: false,
+        gcpQuotaSeriesCount: 0,
+        gcpError: undefined,
+      };
+    }
+    const cfg = getSupabaseServerConfig();
+    const gcpProjectId = process.env.GCP_PROJECT_ID?.trim();
+    const gcpAccessToken = process.env.GCP_ACCESS_TOKEN?.trim();
+
+    let supabaseTablesReady = false;
+    let supabaseError: string | undefined;
+    let generationCount = 0;
+    let ledgerCount = 0;
+    let auditCount = 0;
+
+    if (cfg) {
+      const genRes = await supabaseRest(
+        'generation_requests?select=id&order=created_at.desc&limit=50'
+      );
+      if (genRes.ok && Array.isArray(genRes.data)) {
+        supabaseTablesReady = true;
+        generationCount = genRes.data.length;
+        const [ledRes, audRes] = await Promise.all([
+          supabaseRest('credit_ledger_entries?select=id&order=created_at.desc&limit=50'),
+          supabaseRest('audit_logs?select=id&order=created_at.desc&limit=50'),
+        ]);
+        if (ledRes.ok && Array.isArray(ledRes.data)) ledgerCount = ledRes.data.length;
+        if (audRes.ok && Array.isArray(audRes.data)) auditCount = audRes.data.length;
+      } else {
+        supabaseError = genRes.error;
+      }
+    }
+
+    let gcpMonitoringReady = false;
+    let gcpQuotaSeriesCount = 0;
+    let gcpError: string | undefined;
+
+    if (gcpProjectId && gcpAccessToken) {
+      try {
+        const end = new Date().toISOString();
+        const start = new Date(Date.now() - 3600_000).toISOString();
+        const url =
+          `https://monitoring.googleapis.com/v3/projects/${encodeURIComponent(gcpProjectId)}/timeSeries` +
+          `?filter=${encodeURIComponent('metric.type="serviceruntime.googleapis.com/api/request_count"')}` +
+          `&interval.startTime=${encodeURIComponent(start)}&interval.endTime=${encodeURIComponent(end)}`;
+        const resp = await fetch(url, {
+          headers: { Authorization: `Bearer ${gcpAccessToken}` },
+        });
+        if (resp.ok) {
+          const json = (await resp.json()) as { timeSeries?: unknown[] };
+          gcpMonitoringReady = true;
+          gcpQuotaSeriesCount = (json.timeSeries || []).length;
+        } else {
+          gcpError = `GCP Monitoring HTTP ${resp.status}`;
+        }
+      } catch (err) {
+        gcpError = err instanceof Error ? err.message : 'GCP Monitoring fetch failed';
+      }
+    }
+
+    return {
+      supabaseConfigured: Boolean(cfg),
+      supabaseServiceRole: Boolean(cfg?.isServiceRole),
+      supabaseTablesReady,
+      supabaseError,
+      generationCount,
+      ledgerCount,
+      auditCount,
+      gcpConfigured: Boolean(gcpProjectId && gcpAccessToken),
+      gcpMonitoringReady,
+      gcpQuotaSeriesCount,
+      gcpError,
+    };
+  }
+);
+
+export const grantUserCreditsServerFn = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      adminEmail: string;
+      accessToken?: string;
+      targetUserId: string;
+      targetUserEmail: string;
+      amountCredits: number;
+      purpose: 'PROMO' | 'TESTING' | 'ADJUSTMENT_ADMIN';
+      reason: string;
+      currentClientCredits?: number;
+    }) => data
+  )
+  .handler(async ({ data }) => {
+    const auth = await requireAdminSession(data);
+    if (!auth.ok) {
+      return { ok: false as const, error: auth.error };
+    }
+
+    const delta = Math.round(Number(data.amountCredits) || 0);
+    if (delta === 0) {
+      return { ok: false as const, error: 'Credit amount must be non-zero.' };
+    }
+    const reason = (data.reason || '').trim();
+    if (reason.length < 3) {
+      return { ok: false as const, error: 'Please provide a brief reason (min 3 chars).' };
+    }
+
+    const MICRO = 1_000_000;
+    let supabaseAccountId: string | undefined;
+    let sbCurrentCredits: number | null = null;
+
+    if (isUuid(data.targetUserId) && getSupabaseServerConfig()) {
+      const acctRes = await supabaseRest<Array<{ id: string; available_micros: number }>>(
+        `credit_accounts?select=id,available_micros&user_id=eq.${encodeURIComponent(data.targetUserId)}&currency=eq.CREDITS&limit=1`
+      );
+      if (acctRes.ok && Array.isArray(acctRes.data) && acctRes.data[0]) {
+        supabaseAccountId = acctRes.data[0].id;
+        sbCurrentCredits = Math.round(Number(acctRes.data[0].available_micros || 0) / MICRO);
+      }
+    }
+
+    const existingServerBal = await readServerUserBalance(data.targetUserId);
+    const baseBalance =
+      sbCurrentCredits !== null
+        ? sbCurrentCredits
+        : existingServerBal !== null
+          ? existingServerBal
+          : Math.max(0, data.currentClientCredits ?? 0);
+    const nextBalance = Math.max(0, baseBalance + delta);
+    await setServerUserBalance(data.targetUserId, nextBalance);
+
+    const nowIso = new Date().toISOString();
+    const traceId = `tr_${Date.now().toString(36)}`;
+    const entryId = `led_${Date.now().toString(36)}`;
+    const purposeTag =
+      data.purpose === 'PROMO'
+        ? '[Promotional]'
+        : data.purpose === 'TESTING'
+          ? '[Testing]'
+          : '[Adjustment]';
+    const ledgerType =
+      data.purpose === 'PROMO'
+        ? 'PROMO_GRANT'
+        : data.purpose === 'ADJUSTMENT_ADMIN'
+          ? 'ADJUSTMENT_ADMIN'
+          : 'PURCHASE';
+    const referenceId = `${data.purpose.toLowerCase()}_${Date.now().toString(36)}`;
+
+    if (isUuid(data.targetUserId) && getSupabaseServerConfig()) {
+      const upsertAcct = await supabaseRest<Array<{ id: string }>>('credit_accounts', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
+        body: JSON.stringify({
+          ...(supabaseAccountId ? { id: supabaseAccountId } : {}),
+          tenant_id: DEFAULT_TENANT_UUID,
+          org_id: DEFAULT_TENANT_UUID,
+          user_id: data.targetUserId,
+          currency: 'CREDITS',
+          available_micros: nextBalance * MICRO,
+          held_micros: 0,
+          updated_at: nowIso,
+        }),
+      });
+      const resolvedAccountId =
+        (upsertAcct.ok && Array.isArray(upsertAcct.data) ? upsertAcct.data[0]?.id : undefined) ||
+        supabaseAccountId;
+
+      if (resolvedAccountId) {
+        await supabaseRest('credit_ledger_entries', {
+          method: 'POST',
+          body: JSON.stringify({
+            account_id: resolvedAccountId,
+            tenant_id: DEFAULT_TENANT_UUID,
+            type: ledgerType,
+            amount_micros: delta * MICRO,
+            balance_after_micros: nextBalance * MICRO,
+            held_after_micros: 0,
+            reference_type: 'admin_grant',
+            reference_id: referenceId,
+            idempotency_key: entryId,
+            created_by: data.targetUserEmail,
+            reason: `${purposeTag} ${reason}`,
+            prev_hash: 'server',
+            hash: `h_${entryId}`,
+          }),
+        }).catch(() => undefined);
+      }
+
+      await supabaseRest('audit_logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          actor_id: auth.email,
+          action: 'ledger.credits.granted',
+          entity_type: 'credit_account',
+          entity_id: data.targetUserId,
+          reason: `${purposeTag} ${delta >= 0 ? '+' : ''}${delta} Cr to ${data.targetUserEmail}: ${reason}`,
+          trace_id: traceId,
+          prev_hash: 'server',
+          hash: `h_${entryId}`,
+        }),
+      }).catch(() => undefined);
+    }
+
+    const ledgerEntry: AdminLedgerRecord = {
+      id: entryId,
+      accountId: data.targetUserId,
+      userEmail: data.targetUserEmail,
+      type: data.purpose === 'ADJUSTMENT_ADMIN' ? 'ADJUSTMENT_ADMIN' : 'PURCHASE',
+      amountMicros: delta * MICRO,
+      balanceAfterMicros: nextBalance * MICRO,
+      referenceId,
+      reason: `${purposeTag} ${reason}`,
+      traceId,
+      createdAt: nowIso,
+    };
+
+    await appendServerLedgerEntry(ledgerEntry);
+    await appendServerAuditLog({
+      id: `aud_${Date.now().toString(36)}`,
+      actorId: data.adminEmail.trim().toLowerCase(),
+      action: 'ledger.credits.granted',
+      entityType: 'credit_account',
+      entityId: data.targetUserId,
+      reason: `${purposeTag} ${delta >= 0 ? '+' : ''}${delta} Cr to ${data.targetUserEmail}: ${reason}`,
+      traceId,
+      prevHash: 'server',
+      hash: `h_${entryId}`,
+      createdAt: nowIso,
+    });
+
+    return {
+      ok: true as const,
+      newBalanceCredits: nextBalance,
+      ledgerEntry,
+    };
+  });
+
+export const fetchUserCreditsServerFn = createServerFn({ method: 'POST' })
+  .validator((data: { userId: string; accessToken?: string }) => ({
+    userId: String(data?.userId || '').trim(),
+    accessToken: data?.accessToken ? String(data.accessToken).trim() : undefined,
+  }))
+  .handler(async ({ data }) => {
+    if (!data.userId) return { hasServerBalance: false as const, credits: 0 };
+
+    if (getSupabaseServerConfig() && data.accessToken) {
+      const verified = await verifySupabaseAccessToken(data.accessToken);
+      if (
+        !verified ||
+        (verified.id !== data.userId && !isAllowedAdminEmail(verified.email))
+      ) {
+        return { hasServerBalance: false as const, credits: 0 };
+      }
+    }
+
+    if (isUuid(data.userId) && getSupabaseServerConfig()) {
+      const acctRes = await supabaseRest<Array<{ available_micros: number }>>(
+        `credit_accounts?select=available_micros&user_id=eq.${encodeURIComponent(data.userId)}&currency=eq.CREDITS&limit=1`
+      );
+      if (acctRes.ok && Array.isArray(acctRes.data) && acctRes.data[0]) {
+        const credits = Math.max(
+          0,
+          Math.round(Number(acctRes.data[0].available_micros || 0) / 1_000_000)
+        );
+        await setServerUserBalance(data.userId, credits);
+        return { hasServerBalance: true as const, credits };
+      }
+    }
+
+    const bal = await readServerUserBalance(data.userId);
+    if (bal === null) return { hasServerBalance: false as const, credits: 0 };
+    return { hasServerBalance: true as const, credits: bal };
+  });

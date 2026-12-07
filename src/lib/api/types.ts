@@ -42,6 +42,7 @@ export interface User {
   creditBalance: number;
   emailVerified: boolean;
   createdAt: string;
+  loginSessionId?: string;
 }
 
 export interface AuthResponse {

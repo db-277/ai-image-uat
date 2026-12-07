@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { HelpCircle, ChevronDown, Sparkles, Shield, Cpu, RefreshCw, Search, CheckCircle2 } from 'lucide-react';
+import { ChevronDown, Search, CheckCircle2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 export interface FaqItem {
@@ -14,9 +14,9 @@ export const FAQ_DATA: FaqItem[] = [
   {
     id: 'faq-fidelity',
     category: 'Fidelity',
-    question: 'Does ATELIER alter intricate embroidery, gold zari, or micro-prints?',
+    question: 'Does ATELIER alter intricate embroidery, lace trim, or micro-prints?',
     answer:
-      'Never. ATELIER utilizes an isolated dual-stream reference pipeline that locks the raw garment texture, thread weave, and pattern geometry. Unlike generic diffusion models that hallucinate or melt fabric details, our prompt engine strictly enforces zero pattern transfer between garment zones (e.g. saree pallu to body fabric, or suit lapel to trousers).',
+      'Never. ATELIER utilizes an isolated dual-stream reference pipeline that locks the raw garment texture, thread weave, and pattern geometry. Unlike generic diffusion models that hallucinate or melt fabric details, our prompt engine strictly enforces zero pattern transfer between garment zones (e.g. suit lapel to trousers, or lace trim to silk body).',
     highlight: 'Strict Weave & Color Isolation Lock',
   },
   {
@@ -91,21 +91,17 @@ export const FaqSection: React.FC = () => {
   });
 
   return (
-    <section className="py-24 border-t border-white/[0.08] bg-[#0a0a0e] text-[#f4f4f7] relative" id="faq">
-      {/* Background ambient lighting */}
-      <div className="absolute top-0 right-1/4 w-96 h-96 bg-[#d4af37]/5 blur-3xl rounded-full pointer-events-none" />
-
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 relative z-10">
+    <section className="py-24 border-t border-zinc-200/70 bg-white text-zinc-950 relative" id="faq">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 relative z-10">
         {/* Header */}
-        <div className="text-center max-w-2xl mx-auto mb-14">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[10px] font-mono tracking-widest uppercase text-[#d4af37] mb-3">
-            <HelpCircle size={13} />
-            <span>05 // Enterprise Fashion & Technical FAQs</span>
-          </div>
-          <h2 className="text-3xl sm:text-5xl font-light tracking-tight text-white">
-            Answers for <em>directors, buyers & engineers.</em>
+        <div className="text-center max-w-2xl mx-auto mb-12">
+          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500 block mb-2">
+            Frequently Asked Questions
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-zinc-950">
+            Answers for <em className="italic text-zinc-600">directors & buyers.</em>
           </h2>
-          <p className="mt-3 text-sm text-zinc-400">
+          <p className="mt-3 text-sm text-zinc-600">
             Everything you need to know about garment weave preservation, commercial rights, color consistency, and production scale.
           </p>
         </div>
@@ -113,15 +109,15 @@ export const FaqSection: React.FC = () => {
         {/* Search & Filter Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mb-8">
           {/* Category Filter Pills */}
-          <div className="flex items-center gap-1.5 p-1 rounded-full bg-white/[0.03] border border-white/[0.08] overflow-x-auto max-w-full">
+          <div className="flex flex-wrap items-center justify-center gap-1 p-1 rounded-2xl sm:rounded-full bg-zinc-100 border border-zinc-200/80 max-w-full">
             {(['All', 'Fidelity', 'Licensing', 'Workflow', 'Integration'] as const).map((cat) => (
               <button
                 key={cat}
                 onClick={() => setActiveCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-all ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
                   activeCategory === cat
-                    ? 'bg-[#d4af37] text-black font-semibold shadow-md'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-zinc-950 text-white shadow-sm'
+                    : 'text-zinc-600 hover:text-zinc-950'
                 }`}
               >
                 {cat}
@@ -131,21 +127,21 @@ export const FaqSection: React.FC = () => {
 
           {/* Search Input */}
           <div className="relative w-full sm:w-64">
-            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500" />
+            <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
             <input
               type="text"
               placeholder="Search questions..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-white/[0.03] border border-white/[0.08] rounded-full text-white placeholder-zinc-500 focus:outline-none focus:border-[#d4af37] transition-colors"
+              className="w-full pl-9 pr-3 py-2 text-xs bg-[#FAF9F6] border border-zinc-200 rounded-full text-zinc-950 placeholder-zinc-400 focus:outline-none focus:border-zinc-950 transition-colors"
             />
           </div>
         </div>
 
-        {/* FAQ Accordion List */}
-        <div className="space-y-3">
+        {/* FAQ Accordion List inside Soft Rounded Container */}
+        <div className="p-3 sm:p-5 rounded-3xl bg-[#F7F6F3] border border-zinc-200/80 space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="p-12 text-center rounded-2xl bg-white/[0.02] border border-white/[0.08] text-zinc-500 font-mono text-xs">
+            <div className="p-12 text-center rounded-2xl bg-white border border-zinc-200 text-zinc-500 font-mono text-xs">
               No matching questions found for "{searchQuery}". Contact our studio directors for custom enterprise inquiries.
             </div>
           ) : (
@@ -154,32 +150,32 @@ export const FaqSection: React.FC = () => {
               return (
                 <div
                   key={item.id}
-                  className={`rounded-2xl border transition-all overflow-hidden ${
+                  className={`rounded-2xl border transition-all overflow-hidden bg-white ${
                     isOpen
-                      ? 'border-[#d4af37]/40 bg-white/[0.03] shadow-[0_4px_24px_rgba(0,0,0,0.5)]'
-                      : 'border-white/[0.06] bg-white/[0.015] hover:border-white/[0.12] hover:bg-white/[0.025]'
+                      ? 'border-zinc-950/30 shadow-sm'
+                      : 'border-zinc-200/70 hover:border-zinc-300'
                   }`}
                 >
                   <button
                     onClick={() => setOpenId(isOpen ? null : item.id)}
-                    className="w-full py-5 px-6 flex items-center justify-between text-left gap-4 cursor-pointer focus:outline-none"
+                    className="w-full py-4 px-5 flex items-center justify-between text-left gap-4 cursor-pointer focus:outline-none"
                     aria-expanded={isOpen}
                   >
                     <div className="flex items-center gap-3">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]" />
-                      <span className="text-base font-medium text-white tracking-tight">
+                      <span className="w-1.5 h-1.5 rounded-full bg-zinc-950 shrink-0" />
+                      <span className="text-sm sm:text-base font-medium text-zinc-950 tracking-tight">
                         {item.question}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       {item.highlight && (
-                        <span className="hidden md:inline-block text-[9px] font-mono px-2 py-0.5 rounded-full bg-[#d4af37]/15 text-[#e5c992] border border-[#d4af37]/30">
+                        <span className="hidden md:inline-block text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200">
                           {item.highlight}
                         </span>
                       )}
                       <ChevronDown
                         size={16}
-                        className={`text-zinc-400 transition-transform duration-300 ${isOpen ? 'rotate-180 text-[#d4af37]' : ''}`}
+                        className={`text-zinc-500 transition-transform duration-300 ${isOpen ? 'rotate-180 text-zinc-950' : ''}`}
                       />
                     </div>
                   </button>
@@ -192,7 +188,7 @@ export const FaqSection: React.FC = () => {
                         exit={{ height: 0, opacity: 0 }}
                         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                       >
-                        <div className="px-6 pb-6 pt-1 text-sm leading-relaxed text-zinc-300 border-t border-white/[0.05] mt-1 font-normal">
+                        <div className="px-5 pb-5 pt-1 text-sm leading-relaxed text-zinc-600 border-t border-zinc-100 mt-1 font-normal">
                           {item.answer}
                         </div>
                       </motion.div>
@@ -205,19 +201,19 @@ export const FaqSection: React.FC = () => {
         </div>
 
         {/* Support Callout */}
-        <div className="mt-12 p-6 rounded-2xl bg-gradient-to-r from-white/[0.03] to-white/[0.01] border border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+        <div className="mt-8 p-6 rounded-2xl border border-zinc-950/15 bg-white flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-full bg-[#d4af37]/15 border border-[#d4af37]/30 flex items-center justify-center text-[#d4af37] shrink-0">
+            <div className="w-10 h-10 rounded-full bg-zinc-100 flex items-center justify-center text-zinc-950 shrink-0">
               <CheckCircle2 size={18} />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">Have bespoke enterprise requirements?</div>
-              <div className="text-xs text-zinc-400">Custom model fine-tuning, on-premise deployments, or catalog SLAs over 10,000 SKUs.</div>
+              <div className="text-sm font-semibold text-zinc-950">Have bespoke enterprise requirements?</div>
+              <div className="text-xs text-zinc-600">Custom model fine-tuning, on-premise deployments, or catalog SLAs over 10,000 SKUs.</div>
             </div>
           </div>
           <a
             href="mailto:directors@atelier.fashion"
-            className="px-4 py-2 rounded-full text-xs font-mono font-semibold bg-white text-black hover:bg-[#e5c992] transition-colors shrink-0"
+            className="px-5 py-2.5 rounded-full text-xs font-medium bg-zinc-950 text-white hover:bg-zinc-800 transition-colors shrink-0"
           >
             Speak With Visual Directors →
           </a>

@@ -1,11 +1,802 @@
-import { createServerFn } from '@tanstack/react-start'
-import { photoshootBriefSchema } from '../schemas'
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import {
+  buildRedactedAttemptRecord,
+  type GeminiUsageMetadata,
+  type ProviderAttemptRecord,
+} from '../admin/gemini-adapter';
+import { createTraceId, redactPayload } from '../admin/trace';
+import { resolveEnvironmentPrompt } from '../environments';
+import { persistGenerationToSupabase } from './admin-db';
+import {
+  getSupabaseServerConfig,
+  isAllowedAdminEmail,
+  supabaseRest,
+  verifySupabaseAccessToken,
+} from './core/supabase-admin';
+import {
+  cancelAuthorizedJob,
+  createOrGetIdempotentJob,
+  getAuthorizedJob,
+  transitionJob,
+} from './core/job-queue';
+import {
+  assertSafeUpstreamUrl,
+  checkRateLimit,
+  parseValidatedImageDataUrl,
+  validateProviderImageOutput,
+  withConcurrencyLimit,
+} from './core/security';
+import {
+  readServerProviderSettings,
+  readServerUserBalance,
+  setServerUserBalance,
+} from './telemetry-store';
 
-// Server boundary: connect the authenticated image-generation orchestrator here.
-export const prepareGenerationBrief = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => photoshootBriefSchema.parse(data))
-  .handler(async ({ data }) => ({
-    accepted: false as const,
-    reason: 'GENERATION_BACKEND_NOT_CONFIGURED',
-    brief: data,
-  }))
+const GEMINI_TIMEOUT_MS = 45_000;
+const MAX_RETRYABLE_ATTEMPTS = 2;
+
+function mapSafeProviderError(status: number): string {
+  if (status === 429) return 'AI provider is temporarily rate-limited. Please retry in a moment.';
+  if (status === 401 || status === 403) return 'AI provider authentication failed.';
+  if (status >= 500) return 'AI provider is temporarily unavailable. Please try again.';
+  return `AI generation failed (HTTP ${status}).`;
+}
+
+const NANO_BANANA_MODEL_ID = 'gemini-nano-banana-2.1';
+const NANO_BANANA_LABEL = 'Google Gemini Nano Banana 2.1';
+const GEMINI_API_MODEL_ID = (process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim();
+
+function resolveGeminiModel(): { modelId: string; apiModelId: string; label: string } {
+  return {
+    modelId: NANO_BANANA_MODEL_ID,
+    apiModelId: GEMINI_API_MODEL_ID,
+    label: NANO_BANANA_LABEL,
+  };
+}
+
+async function resolveGenerationActor(data: {
+  accessToken?: string;
+  userId?: string;
+  userEmail?: string;
+}): Promise<{ userId?: string; userEmail?: string }> {
+  if (data.accessToken) {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (verified) {
+      return { userId: verified.id, userEmail: verified.email };
+    }
+  }
+  return {
+    userId: data.userId?.trim() || undefined,
+    userEmail: data.userEmail?.trim().toLowerCase() || undefined,
+  };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+async function checkAndDeductServerCredits(
+  userId: string | undefined,
+  costCredits: number,
+  execute: () => Promise<{ ok: boolean }>,
+  jobId?: string,
+  idempotencyKey?: string
+): Promise<{ allowed: boolean; error?: string }> {
+  if (!userId) return { allowed: true };
+
+  const cfg = getSupabaseServerConfig();
+  const isUuidUser = UUID_RE.test(userId);
+  let sbBalanceCredits: number | null = null;
+
+  if (cfg?.isServiceRole && isUuidUser) {
+    const acct = await supabaseRest<Array<{ available_micros: number }>>(
+      `credit_accounts?select=available_micros&user_id=eq.${encodeURIComponent(userId)}&currency=eq.CREDITS&limit=1`
+    );
+    if (acct.ok && Array.isArray(acct.data) && acct.data[0]) {
+      sbBalanceCredits = Math.round(Number(acct.data[0].available_micros || 0) / 1_000_000);
+    }
+  }
+
+  const bal = sbBalanceCredits !== null ? sbBalanceCredits : await readServerUserBalance(userId);
+  if (bal !== null && bal < costCredits) {
+    return {
+      allowed: false,
+      error: `Insufficient credits (${bal} Cr available, ${costCredits} Cr required).`,
+    };
+  }
+
+  const result = await execute();
+  if (result.ok && bal !== null) {
+    if (cfg?.isServiceRole && isUuidUser && sbBalanceCredits !== null) {
+      const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/capture_generation_credits`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_user_id: userId,
+          p_cost_micros: costCredits * 1_000_000,
+          p_job_id: jobId || `job_${Date.now().toString(36)}`,
+          p_idempotency_key: idempotencyKey || `${jobId || 'job'}_${Date.now().toString(36)}`,
+          p_reason: `AI generation capture (${costCredits} Cr)`,
+        }),
+      }).catch(() => null);
+
+      if (rpcResp?.ok) {
+        const rpcJson = (await rpcResp.json()) as {
+          ok?: boolean;
+          balance_after_micros?: number;
+        };
+        if (rpcJson.ok && typeof rpcJson.balance_after_micros === 'number') {
+          await setServerUserBalance(
+            userId,
+            Math.max(0, Math.round(rpcJson.balance_after_micros / 1_000_000))
+          );
+          return { allowed: true };
+        }
+      }
+    }
+    await setServerUserBalance(userId, Math.max(0, bal - costCredits));
+  }
+  return { allowed: true };
+}
+
+async function callLiveImageApi(
+  prompt: string,
+  preferredProvider?: string,
+  inputImage?: { mimeType: string; data: string },
+  resolution: '1K' | '2K' | '4K' = '2K',
+  strictApiKeyOnly = false
+): Promise<{
+  imageUrl: string | null;
+  providerUsed: string;
+  modelId: string;
+  configured: boolean;
+  attempts: ProviderAttemptRecord[];
+  providerCostUsdMicros: number;
+  error?: string;
+}> {
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const attempts: ProviderAttemptRecord[] = [];
+  let lastGeminiError: string | undefined;
+
+  const providerSettings = await readServerProviderSettings();
+  const primary = resolveGeminiModel();
+  if (
+    providerSettings.geminiKillSwitch ||
+    providerSettings.disabledModelIds.includes(primary.modelId)
+  ) {
+    return {
+      configured: Boolean(geminiKey),
+      imageUrl: null,
+      providerUsed: primary.label,
+      modelId: primary.modelId,
+      attempts,
+      providerCostUsdMicros: 0,
+      error: 'Google Gemini generation is currently paused by the administrator.',
+    };
+  }
+
+  if (strictApiKeyOnly && !geminiKey) {
+    return {
+      configured: false,
+      imageUrl: null,
+      providerUsed: preferredProvider || 'Google Gemini',
+      modelId: primary.modelId,
+      attempts,
+      providerCostUsdMicros: 0,
+      error: 'GEMINI_API_KEY is not configured on the server.',
+    };
+  }
+
+  // Google Gemini Image Models (via Google AI Studio GEMINI_API_KEY)
+  if (geminiKey) {
+    const parts: Array<
+      | { text: string }
+      | { inlineData: { mimeType: string; data: string } }
+    > = [{ text: prompt }];
+
+    if (inputImage) {
+      parts.push({
+        inlineData: {
+          mimeType: inputImage.mimeType,
+          data: inputImage.data,
+        },
+      });
+    }
+
+    const candidatesToTry = [primary];
+
+    for (const candidate of candidatesToTry) {
+      const endpointUrl = assertSafeUpstreamUrl(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate.apiModelId)}:generateContent`
+      ).toString();
+
+      for (let attemptIdx = 0; attemptIdx < MAX_RETRYABLE_ATTEMPTS; attemptIdx++) {
+        const attStart = Date.now();
+        let resp: Response;
+        try {
+          resp = await fetch(endpointUrl, {
+            method: 'POST',
+            signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': geminiKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts }],
+              generationConfig: {
+                responseModalities: ['TEXT', 'IMAGE'],
+              },
+            }),
+          });
+        } catch (err) {
+          const latencyMs = Date.now() - attStart;
+          const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+          lastGeminiError = isTimeout
+            ? 'AI provider request timed out. Please try again.'
+            : 'Failed to reach AI provider.';
+          attempts.push(
+            buildRedactedAttemptRecord({
+              modelId: candidate.modelId,
+              httpStatus: isTimeout ? 504 : 502,
+              latencyMs,
+              resolution,
+              requestMeta: { modelId: candidate.modelId, resolution },
+              responseMeta: { error: lastGeminiError },
+              errorMessage: lastGeminiError,
+            })
+          );
+          if (attemptIdx + 1 < MAX_RETRYABLE_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, 400 * (attemptIdx + 1)));
+            continue;
+          }
+          break;
+        }
+
+        const latencyMs = Date.now() - attStart;
+        const reqId = resp.headers.get('x-goog-request-id') || undefined;
+
+        if (resp.ok) {
+          const json = (await resp.json()) as {
+            responseId?: string;
+            usageMetadata?: GeminiUsageMetadata;
+            candidates?: Array<{
+              content?: {
+                parts?: Array<{ inlineData?: { data?: string; mimeType?: string } }>;
+              };
+            }>;
+          };
+          const imgPart = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+          const mime = imgPart?.inlineData?.mimeType || 'image/png';
+          const imageUrl = validateProviderImageOutput(mime, imgPart?.inlineData?.data);
+
+          const attempt = buildRedactedAttemptRecord({
+            modelId: candidate.modelId,
+            httpStatus: resp.status,
+            latencyMs,
+            providerRequestId: json.responseId || reqId,
+            resolution,
+            usageMetadata: json.usageMetadata,
+            requestMeta: { modelId: candidate.modelId, resolution, hasInputImage: Boolean(inputImage) },
+            responseMeta: { responseId: json.responseId, usageMetadata: json.usageMetadata, hasImage: Boolean(imageUrl) },
+          });
+          attempts.push(attempt);
+
+          if (imageUrl) {
+            return {
+              configured: true,
+              imageUrl,
+              providerUsed: candidate.label,
+              modelId: candidate.modelId,
+              attempts,
+              providerCostUsdMicros: attempt.providerCostUsdMicros,
+            };
+          }
+          lastGeminiError = 'AI provider returned an empty or unsupported image payload.';
+          break;
+        } else {
+          const errBody = await resp.text().catch(() => '');
+          lastGeminiError = mapSafeProviderError(resp.status);
+          attempts.push(
+            buildRedactedAttemptRecord({
+              modelId: candidate.modelId,
+              httpStatus: resp.status,
+              latencyMs,
+              providerRequestId: reqId,
+              resolution,
+              requestMeta: { modelId: candidate.modelId, resolution },
+              responseMeta: { status: resp.status, body: errBody.slice(0, 400) },
+              errorMessage: errBody,
+            })
+          );
+          const isRetryable = resp.status === 429 || resp.status >= 500;
+          if (isRetryable && attemptIdx + 1 < MAX_RETRYABLE_ATTEMPTS) {
+            await new Promise((r) => setTimeout(r, 400 * (attemptIdx + 1)));
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return {
+    configured: Boolean(geminiKey),
+    imageUrl: null,
+    providerUsed: preferredProvider || 'Google Gemini',
+    modelId: resolveGeminiModel().modelId,
+    attempts,
+    providerCostUsdMicros: 0,
+    error: lastGeminiError || 'Gemini image generation failed. Please try again.',
+  };
+}
+
+const createModelInputSchema = z.object({
+  aiModel: z.string().min(1),
+  gender: z.string().min(1),
+  skinTone: z.string().min(1),
+  height: z.string().min(1),
+  ageRange: z.string().min(1),
+  build: z.string().min(1),
+  additionalDetails: z.string().optional().default(''),
+  uniqueSeed: z.number().optional(),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+  userEmail: z.string().optional(),
+});
+
+function buildSimplifiedModelAvatarPrompt(data: {
+  gender: string;
+  skinTone: string;
+  height: string;
+  ageRange: string;
+  build: string;
+  additionalDetails?: string;
+  seedTag: number;
+}): string {
+  const isSet = (val?: string) => Boolean(val && val.trim() && val.trim().toLowerCase() !== 'any');
+
+  const genderLabel =
+    data.gender === 'Kids — Boys'
+      ? 'young boy fashion model'
+      : data.gender === 'Kids — Girls'
+        ? 'young girl fashion model'
+        : data.gender === 'Men'
+          ? 'adult male fashion model'
+          : 'adult female fashion model';
+
+  const traits: string[] = [genderLabel];
+  if (isSet(data.ageRange)) traits.push(`age ${data.ageRange.trim()}`);
+  if (isSet(data.height)) traits.push(`height ${data.height.trim()}`);
+  if (isSet(data.build)) traits.push(`${data.build.trim().toLowerCase()} body build`);
+  if (isSet(data.skinTone)) traits.push(`${data.skinTone.trim().toLowerCase()} skin tone`);
+
+  const bodysuitTone = isSet(data.skinTone)
+    ? `${data.skinTone.trim().toLowerCase()} skin-tone`
+    : 'neutral matte beige skin-tone';
+
+  const cleanDetails = (data.additionalDetails || '').replace(/\s+/g, ' ').trim();
+
+  return [
+    `Studio fashion casting portrait (#${data.seedTag}), upper body three-quarter view.`,
+    `Subject: ${traits.join(', ')}.`,
+    cleanDetails ? `Appearance details: ${cleanDetails}.` : '',
+    `Attire: plain seamless matte ${bodysuitTone} fitted studio bodysuit, zero logos, zero patterns, no jewelry or extra clothing.`,
+    `Background & Lighting: neutral minimalist light-gray studio backdrop, soft diffused daylight, natural skin texture, sharp focus.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+export const createModelServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => createModelInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const seedTag = data.uniqueSeed ?? Math.floor(Math.random() * 1_000_000);
+    const prompt = buildSimplifiedModelAvatarPrompt({
+      ...data,
+      seedTag,
+    });
+
+    const traceId = createTraceId();
+    const modelJobId = `mdl_${Date.now().toString(36)}`;
+    const actor = await resolveGenerationActor(data);
+    let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
+    const creditGate = await checkAndDeductServerCredits(actor.userId, 5, async () => {
+      apiResult = await callLiveImageApi(prompt, data.aiModel, undefined, '2K', true);
+      return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
+    });
+    if (!creditGate.allowed) {
+      return {
+        modelId: modelJobId,
+        provider: data.aiModel,
+        configured: true,
+        error: creditGate.error,
+        prompt,
+        previewImage: null,
+      };
+    }
+
+    await persistGenerationToSupabase({
+      id: modelJobId,
+      traceId,
+      userId: actor.userId,
+      userEmail: actor.userEmail,
+      modelId: apiResult.modelId,
+      modelName: data.aiModel,
+      promptRedacted: String(redactPayload(prompt)),
+      resolution: '2K',
+      aspectRatio: '3:4',
+      status: apiResult.imageUrl && !apiResult.error ? 'succeeded' : 'failed',
+      creditsChargedMicros: apiResult.imageUrl && !apiResult.error ? 5_000_000 : 0,
+      providerCostUsdMicros: apiResult.providerCostUsdMicros,
+      latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+      attempts: apiResult.attempts,
+    }).catch(() => undefined);
+
+    return {
+      modelId: modelJobId,
+      provider: apiResult.providerUsed,
+      configured: apiResult.configured,
+      error: apiResult.error,
+      prompt,
+      previewImage: apiResult.imageUrl,
+    };
+  });
+
+const generateLocationInputSchema = z.object({
+  aiModel: z.string().min(1),
+  resolution: z.enum(['1K', '2K', '4K']),
+  aspectRatio: z.string().min(1),
+  description: z.string().min(3),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+  userEmail: z.string().optional(),
+});
+
+export const generateLocationServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => generateLocationInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const prompt = [
+      `Architectural fashion photography location backdrop (${data.resolution}, ${data.aspectRatio}).`,
+      `Environment: ${data.description.trim()}.`,
+      `Natural directional lighting, clean floor plane for full-body model placement, no people in frame.`,
+    ].join(' ');
+
+    const traceId = createTraceId();
+    const locJobId = `loc_${Date.now().toString(36)}`;
+    const actor = await resolveGenerationActor(data);
+    let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
+    const creditGate = await checkAndDeductServerCredits(actor.userId, 5, async () => {
+      apiResult = await callLiveImageApi(prompt, data.aiModel, undefined, data.resolution, true);
+      return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
+    });
+    if (!creditGate.allowed) {
+      return {
+        locationId: locJobId,
+        provider: data.aiModel,
+        configured: true,
+        error: creditGate.error,
+        prompt,
+        previewImage: null,
+      };
+    }
+
+    await persistGenerationToSupabase({
+      id: locJobId,
+      traceId,
+      userId: actor.userId,
+      userEmail: actor.userEmail,
+      modelId: apiResult.modelId,
+      modelName: data.aiModel,
+      promptRedacted: String(redactPayload(prompt)),
+      resolution: data.resolution,
+      aspectRatio: data.aspectRatio,
+      status: apiResult.imageUrl && !apiResult.error ? 'succeeded' : 'failed',
+      creditsChargedMicros: apiResult.imageUrl && !apiResult.error ? 5_000_000 : 0,
+      providerCostUsdMicros: apiResult.providerCostUsdMicros,
+      latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+      attempts: apiResult.attempts,
+    }).catch(() => undefined);
+
+    return {
+      locationId: locJobId,
+      provider: apiResult.providerUsed,
+      configured: apiResult.configured,
+      error: apiResult.error,
+      prompt,
+      previewImage: apiResult.imageUrl,
+    };
+  });
+
+const generateCatalogInputSchema = z.object({
+  productName: z.string().min(1),
+  category: z.string().min(1),
+  aiModel: z.string().min(1),
+  gender: z.string().min(1),
+  modelName: z.string().min(1),
+  modelTag: z.string().optional().default(''),
+  modelBuild: z.string().optional().default(''),
+  backdrop: z.string().min(1),
+  aspectRatio: z.string().min(1),
+  resolution: z.enum(['1K', '2K', '4K']),
+  additionalPrompt: z.string().optional().default(''),
+  garmentDataUrl: z.string().optional(),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+  userEmail: z.string().optional(),
+  idempotencyKey: z.string().optional(),
+});
+
+function parseDataUrl(dataUrl?: string): { mimeType: string; data: string } | undefined {
+  return parseValidatedImageDataUrl(dataUrl);
+}
+
+function buildBackendEnhancedShootPrompt(data: {
+  resolution: '1K' | '2K' | '4K';
+  aspectRatio: string;
+  productName: string;
+  category: string;
+  modelName: string;
+  modelTag?: string;
+  modelBuild?: string;
+  gender: string;
+  backdrop: string;
+  additionalPrompt?: string;
+}): string {
+  const extra = (data.additionalPrompt || '').trim();
+  const modelDescriptor = [
+    data.modelName,
+    data.gender,
+    data.modelTag?.trim(),
+    data.modelBuild ? `${data.modelBuild} build` : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+
+  return [
+    `High-fashion commercial e-commerce catalog photoshoot (${data.resolution} resolution, ${data.aspectRatio} framing).`,
+    `Subject: ${modelDescriptor}, natural relaxed editorial pose, photorealistic skin texture, accurate anatomy and proportions.`,
+    `Apparel Category & Garment: ${data.category} — "${data.productName}".`,
+    `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress the model 100% exclusively in the uploaded ${data.category} garment ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
+    `Fidelity: Preserve exact ${data.category} silhouette, fabric weave, embroidery, print, trim, buttons, neckline, sleeve/hem length, drape physics, and true color of the uploaded garment.`,
+    `Environment & Lighting: ${resolveEnvironmentPrompt(data.backdrop)}.`,
+    extra ? `Creative direction: ${extra}.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+const nanoBananaDirectSchema = z.object({
+  prompt: z.string().min(1),
+  resolution: z.enum(['1K', '2K', '4K']).optional().default('2K'),
+  imageDataUrl: z.string().optional(),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+  userEmail: z.string().optional(),
+});
+
+/**
+ * Dedicated endpoint calling Google Gemini `gemini-nano-banana-2.1` exclusively via GEMINI_API_KEY.
+ */
+export const generateNanoBananaImageServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => nanoBananaDirectSchema.parse(data))
+  .handler(async ({ data }) => {
+    const traceId = createTraceId();
+    const jobId = `NB-${Date.now().toString(36).toUpperCase()}`;
+    const actor = await resolveGenerationActor(data);
+    let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
+    const creditGate = await checkAndDeductServerCredits(actor.userId, 4, async () => {
+      apiResult = await callLiveImageApi(
+        data.prompt,
+        NANO_BANANA_MODEL_ID,
+        parseDataUrl(data.imageDataUrl),
+        data.resolution,
+        true
+      );
+      return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
+    });
+    if (!creditGate.allowed) {
+      return {
+        jobId,
+        traceId,
+        modelId: NANO_BANANA_MODEL_ID,
+        provider: NANO_BANANA_LABEL,
+        configured: true,
+        imageUrl: null,
+        attempts: [] as ProviderAttemptRecord[],
+        error: creditGate.error,
+      };
+    }
+
+    await persistGenerationToSupabase({
+      id: jobId,
+      traceId,
+      userId: actor.userId,
+      userEmail: actor.userEmail,
+      modelId: NANO_BANANA_MODEL_ID,
+      modelName: NANO_BANANA_LABEL,
+      promptRedacted: String(redactPayload(data.prompt)),
+      resolution: data.resolution,
+      aspectRatio: '3:4',
+      status: apiResult.imageUrl && !apiResult.error ? 'succeeded' : 'failed',
+      creditsChargedMicros: apiResult.imageUrl && !apiResult.error ? 4_000_000 : 0,
+      providerCostUsdMicros: apiResult.providerCostUsdMicros,
+      latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+      attempts: apiResult.attempts,
+    }).catch(() => undefined);
+
+    return {
+      jobId,
+      traceId,
+      modelId: NANO_BANANA_MODEL_ID,
+      provider: NANO_BANANA_LABEL,
+      configured: apiResult.configured,
+      imageUrl: apiResult.imageUrl,
+      attempts: apiResult.attempts,
+      error: apiResult.error,
+    };
+  });
+
+/**
+ * Durable async job submission for catalog photoshoots.
+ * Transitions queued -> running -> succeeded/failed independently of the client HTTP connection.
+ */
+export const submitCatalogShootJobServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => generateCatalogInputSchema.parse(data))
+  .handler(async ({ data }) => {
+    const prompt = buildBackendEnhancedShootPrompt(data);
+    const traceId = createTraceId();
+    const jobId = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
+    const actor = await resolveGenerationActor(data);
+    const ownerKey = actor.userId || 'anonymous';
+    const rateKey = `gen:${ownerKey}`;
+
+    const rateCheck = checkRateLimit(rateKey, 15, 60_000);
+    if (!rateCheck.allowed) {
+      return {
+        accepted: false as const,
+        jobId,
+        traceId,
+        status: 'failed' as const,
+        error: `Rate limit exceeded. Retry in ${rateCheck.retryAfterSeconds}s.`,
+      };
+    }
+
+    let parsedGarment: { mimeType: string; data: string } | undefined;
+    try {
+      parsedGarment = parseDataUrl(data.garmentDataUrl);
+    } catch (err) {
+      return {
+        accepted: false as const,
+        jobId,
+        traceId,
+        status: 'failed' as const,
+        error: err instanceof Error ? err.message : 'Invalid garment image.',
+      };
+    }
+
+    const { job, deduplicated } = await createOrGetIdempotentJob({
+      jobId,
+      traceId,
+      userId: ownerKey,
+      userEmail: actor.userEmail,
+      idempotencyKey: data.idempotencyKey,
+      modelId: NANO_BANANA_MODEL_ID,
+      provider: data.aiModel,
+      configured: true,
+      prompt,
+      renderImage: null,
+      attempts: [],
+      providerCostUsdMicros: 0,
+    });
+
+    if (deduplicated) {
+      return {
+        accepted: true as const,
+        jobId: job.jobId,
+        traceId: job.traceId,
+        status: job.status,
+        deduplicated: true,
+      };
+    }
+
+    // Detached background execution
+    void (async () => {
+      try {
+        await transitionJob(job.jobId, 'running');
+        let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
+        const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
+          checkAndDeductServerCredits(
+            actor.userId,
+            4,
+            async () => {
+              apiResult = await callLiveImageApi(
+                prompt,
+                data.aiModel,
+                parsedGarment,
+                data.resolution,
+                true
+              );
+              return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
+            },
+            job.jobId,
+            data.idempotencyKey
+          )
+        );
+
+        if (!creditGate.allowed) {
+          await transitionJob(job.jobId, 'failed', { error: creditGate.error });
+          return;
+        }
+
+        const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
+        await transitionJob(job.jobId, succeeded ? 'succeeded' : 'failed', {
+          provider: apiResult.configured ? apiResult.providerUsed : data.aiModel,
+          configured: apiResult.configured,
+          renderImage: apiResult.imageUrl,
+          attempts: apiResult.attempts,
+          providerCostUsdMicros: apiResult.providerCostUsdMicros,
+          error: apiResult.error,
+        });
+
+        await persistGenerationToSupabase({
+          id: job.jobId,
+          traceId: job.traceId,
+          userId: actor.userId,
+          userEmail: actor.userEmail,
+          modelId: apiResult.modelId,
+          modelName: data.aiModel,
+          promptRedacted: String(redactPayload(prompt)),
+          resolution: data.resolution,
+          aspectRatio: data.aspectRatio,
+          status: succeeded ? 'succeeded' : 'failed',
+          creditsChargedMicros: succeeded ? 4_000_000 : 0,
+          providerCostUsdMicros: apiResult.providerCostUsdMicros,
+          latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+          attempts: apiResult.attempts,
+        }).catch(() => undefined);
+      } catch (err) {
+        await transitionJob(job.jobId, 'failed', {
+          error: err instanceof Error ? err.message : 'Background job execution failed.',
+        });
+      }
+    })();
+
+    return {
+      accepted: true as const,
+      jobId: job.jobId,
+      traceId: job.traceId,
+      status: job.status,
+      deduplicated: false,
+    };
+  });
+
+const jobLookupSchema = z.object({
+  jobId: z.string().min(1),
+  accessToken: z.string().optional(),
+  userId: z.string().optional(),
+});
+
+export const getGenerationJobStatusServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => jobLookupSchema.parse(data))
+  .handler(async ({ data }) => {
+    const verified = data.accessToken
+      ? await verifySupabaseAccessToken(data.accessToken)
+      : null;
+    const requesterId = verified?.id || data.userId;
+    const isAdmin = Boolean(verified && isAllowedAdminEmail(verified.email));
+    return getAuthorizedJob(data.jobId, requesterId, isAdmin);
+  });
+
+export const cancelGenerationJobServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => jobLookupSchema.parse(data))
+  .handler(async ({ data }) => {
+    const verified = data.accessToken
+      ? await verifySupabaseAccessToken(data.accessToken)
+      : null;
+    const requesterId = verified?.id || data.userId;
+    const isAdmin = Boolean(verified && isAllowedAdminEmail(verified.email));
+    return cancelAuthorizedJob(data.jobId, requesterId, isAdmin);
+  });

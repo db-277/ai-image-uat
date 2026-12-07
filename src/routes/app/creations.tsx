@@ -1,119 +1,30 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
 import {
-  Archive,
-  ArrowRight,
-  ArrowUpRight,
   Check,
   Download,
-  Eye,
   FileArchive,
-  Filter,
-  Grid,
-  Info,
-  Layers,
   LayoutGrid,
   List,
   Loader2,
-  Maximize2,
   Search,
-  Sliders,
-  Sparkles,
-  SplitSquareVertical,
-  Trash2,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { zipSync, strToU8 } from 'fflate';
+import {
+  INITIAL_ARCHIVE_ITEMS,
+  useCatalogHistoryStore,
+  type CreationItem,
+} from '../../stores/useCatalogHistoryStore';
 
 export const Route = createFileRoute('/app/creations')({ component: Creations });
 
-export interface CreationItem {
-  id: string;
-  title: string;
-  category: string;
-  sourceImage: string;
-  renderImage: string;
-  engine: string;
-  resolution: string;
-  aspectRatio: string;
-  creditsUsed: number;
-  date: string;
-  prompt: string;
-}
-
-export const ARCHIVE_ITEMS: CreationItem[] = [
-  {
-    id: 'AT-8831',
-    title: 'Crimson Banarasi Silk Drape',
-    category: 'Ethnic Saree',
-    sourceImage: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=85',
-    renderImage: 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=800&q=85',
-    engine: 'Seedream 5.5',
-    resolution: '4K',
-    aspectRatio: '3:4',
-    creditsUsed: 4,
-    date: '2026-11-25',
-    prompt: 'Editorial morning sunlight, soft natural drape, high-fashion silk texture, subtle golden hour reflections.',
-  },
-  {
-    id: 'AT-8830',
-    title: 'Structured Charcoal Double-Breasted Suit',
-    category: 'Western Couture',
-    sourceImage: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=800&q=85',
-    renderImage: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=800&q=85',
-    engine: 'Google Gemini 2.1',
-    resolution: '4K',
-    aspectRatio: '3:4',
-    creditsUsed: 4,
-    date: '2026-11-25',
-    prompt: 'Milanese atelier architectural lighting, high contrast lapel shadow, crisp wool crepe texture.',
-  },
-  {
-    id: 'AT-8829',
-    title: 'Emerald Raw Silk Anarkali Gown',
-    category: 'Ethnic Couture',
-    sourceImage: 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=800&q=85',
-    renderImage: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=800&q=85',
-    engine: 'Seedream 5.5',
-    resolution: '2K',
-    aspectRatio: '3:4',
-    creditsUsed: 2,
-    date: '2026-11-24',
-    prompt: 'Volumetric drape flare, royal heritage backdrop, soft wind movement in dupatta.',
-  },
-  {
-    id: 'AT-8828',
-    title: 'Ivory Minimalist Streetwear Set',
-    category: 'Streetwear',
-    sourceImage: 'https://images.unsplash.com/photo-1556905055-8f358a7a47b2?auto=format&fit=crop&w=800&q=85',
-    renderImage: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=800&q=85',
-    engine: 'GPT Image 2.5',
-    resolution: '2K',
-    aspectRatio: '1:1',
-    creditsUsed: 2,
-    date: '2026-11-23',
-    prompt: 'Tokyo Shibuya daylight overcast, brutalist concrete wall, relaxed draping.',
-  },
-  {
-    id: 'AT-8827',
-    title: 'Pastel Floral Organza Saree',
-    category: 'Ethnic Saree',
-    sourceImage: 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=800&q=85',
-    renderImage: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=800&q=85',
-    engine: 'Fal.ai Flux Pro',
-    resolution: '1K',
-    aspectRatio: '3:4',
-    creditsUsed: 1,
-    date: '2026-11-22',
-    prompt: 'Sheer translucent organza weave, gentle summer garden breeze, pastel floral hues.',
-  },
-];
+export const ARCHIVE_ITEMS = INITIAL_ARCHIVE_ITEMS;
 
 export function Creations() {
-  const [items] = useState<CreationItem[]>(ARCHIVE_ITEMS);
+  const items = useCatalogHistoryStore((s) => s.items);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterCategory, setFilterCategory] = useState('All');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   // Selected items for batch ZIP download
@@ -126,11 +37,10 @@ export function Creations() {
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
-      if (filterCategory !== 'All' && item.category !== filterCategory) return false;
       if (searchQuery && !item.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
       return true;
     });
-  }, [items, filterCategory, searchQuery]);
+  }, [items, searchQuery]);
 
   const toggleSelectAll = () => {
     if (selectedIds.length === filtered.length) {
@@ -212,23 +122,26 @@ export function Creations() {
   };
 
   return (
-    <div className="page-stack">
+    <div className="mx-auto max-w-6xl space-y-6 pb-12">
       {/* Studio Heading */}
-      <div className="studio-heading">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <div className="eyebrow">YOUR LIBRARY / CREATIVE ARCHIVE</div>
-          <h1>
-            Everything <em>you've made.</em>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            CATALOG CREATION HISTORY
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-zinc-900">
+            Catalog Creation History
           </h1>
-          <p>Production-ready fashion assets, high-resolution 4K master files, and prompt direction history.</p>
+          <p className="mt-1.5 text-[14px] text-zinc-500">
+            Production-ready fashion assets, high-resolution 4K master files, and prompt direction history.
+          </p>
         </div>
-        <div style={{ display: 'flex', gap: '10px' }}>
+        <div className="flex gap-2.5">
           <button
             type="button"
-            className="button button-dark"
             onClick={handleBatchZipExport}
             disabled={isExportingZip}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13px] font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-60"
           >
             {isExportingZip ? (
               <>
@@ -251,44 +164,21 @@ export function Creations() {
           alignItems: 'center',
           flexWrap: 'wrap',
           gap: '12px',
-          background: '#fff',
+          background: 'var(--bg-surface)',
           padding: '14px 18px',
           borderRadius: '10px',
-          border: '1px solid #ebe6df',
+          border: '1px solid var(--border-subtle)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '220px' }}>
-          <Search size={15} color="#888" />
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '240px', flex: 1 }}>
+          <Search size={15} color="#71717a" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search looks, fabrics, tags..."
-            style={{ border: 'none', outline: 'none', fontSize: '13px', width: '100%' }}
+            placeholder="Search catalog creations..."
+            style={{ border: 'none', outline: 'none', fontSize: '13px', width: '100%', background: 'transparent', color: 'var(--text-primary)' }}
           />
-        </div>
-
-        {/* Category Filters */}
-        <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-          {['All', 'Ethnic Saree', 'Western Couture', 'Ethnic Couture', 'Streetwear'].map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setFilterCategory(cat)}
-              style={{
-                fontSize: '11px',
-                padding: '4px 10px',
-                borderRadius: '6px',
-                border: filterCategory === cat ? '1px solid #111' : '1px solid #e5dfd5',
-                background: filterCategory === cat ? '#111' : '#fff',
-                color: filterCategory === cat ? '#fff' : '#444',
-                fontWeight: filterCategory === cat ? 600 : 400,
-                cursor: 'pointer',
-              }}
-            >
-              {cat}
-            </button>
-          ))}
         </div>
 
         {/* Select All & View Toggle */}
@@ -300,7 +190,7 @@ export function Creations() {
               fontSize: '11px',
               padding: '4px 10px',
               background: '#f6f4f0',
-              border: '1px solid #e0dad0',
+              border: '1px solid var(--border-subtle)',
               borderRadius: '6px',
               cursor: 'pointer',
               fontWeight: 500,
@@ -309,7 +199,7 @@ export function Creations() {
             {selectedIds.length === filtered.length ? 'Deselect All' : 'Select All'}
           </button>
 
-          <div style={{ display: 'flex', background: '#f5f2eb', borderRadius: '6px', padding: '2px' }}>
+          <div style={{ display: 'flex', background: 'var(--bg-elevated)', borderRadius: '6px', padding: '2px' }}>
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -341,7 +231,26 @@ export function Creations() {
       </div>
 
       {/* Grid View */}
-      {viewMode === 'grid' ? (
+      {filtered.length === 0 ? (
+        <div
+          style={{
+            background: 'var(--bg-surface)',
+            border: '1px dashed var(--border-subtle)',
+            borderRadius: '12px',
+            padding: '48px 24px',
+            textAlign: 'center',
+          }}
+        >
+          <p style={{ fontSize: '15px', fontWeight: 600, margin: 0 }}>
+            {items.length === 0 ? 'No catalog creations yet' : 'No creations match your search'}
+          </p>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '6px' }}>
+            {items.length === 0
+              ? 'Generate your first catalog shoot in Creation Engine and it will appear here.'
+              : 'Try clearing your search filter.'}
+          </p>
+        </div>
+      ) : viewMode === 'grid' ? (
         <div
           style={{
             display: 'grid',
@@ -356,7 +265,7 @@ export function Creations() {
                 key={item.id}
                 onClick={() => setActiveLightboxItem(item)}
                 style={{
-                  background: '#fff',
+                  background: 'var(--bg-surface)',
                   borderRadius: '10px',
                   border: isSelected ? '2px solid #b58742' : '1px solid #ebe6df',
                   overflow: 'hidden',
@@ -415,7 +324,7 @@ export function Creations() {
 
                 <div style={{ padding: '12px 14px' }}>
                   <strong style={{ fontSize: '13px', display: 'block', margin: '0 0 2px' }}>{item.title}</strong>
-                  <span style={{ fontSize: '11px', color: '#888' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
                     {item.category} · {item.id} · {item.date}
                   </span>
                 </div>
@@ -425,10 +334,10 @@ export function Creations() {
         </div>
       ) : (
         /* List View */
-        <div style={{ background: '#fff', borderRadius: '10px', border: '1px solid #ebe6df', overflow: 'hidden' }}>
+        <div style={{ background: 'var(--bg-surface)', borderRadius: '10px', border: '1px solid var(--border-subtle)', overflow: 'hidden' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '13px' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid #eee', color: '#888', fontSize: '11px', textTransform: 'uppercase' }}>
+              <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-muted)', fontSize: '11px', textTransform: 'uppercase' }}>
                 <th style={{ padding: '12px', width: '40px' }}></th>
                 <th style={{ padding: '12px' }}>Look</th>
                 <th style={{ padding: '12px' }}>Category</th>
@@ -440,7 +349,7 @@ export function Creations() {
             </thead>
             <tbody>
               {filtered.map((item) => (
-                <tr key={item.id} style={{ borderBottom: '1px solid #f6f4f0', cursor: 'pointer' }} onClick={() => setActiveLightboxItem(item)}>
+                <tr key={item.id} style={{ borderBottom: '1px solid var(--border-subtle)', cursor: 'pointer' }} onClick={() => setActiveLightboxItem(item)}>
                   <td style={{ padding: '12px' }} onClick={(e) => toggleSelectItem(item.id, e)}>
                     <input type="checkbox" checked={selectedIds.includes(item.id)} readOnly />
                   </td>
@@ -450,14 +359,14 @@ export function Creations() {
                       <strong>{item.title}</strong>
                     </div>
                   </td>
-                  <td style={{ padding: '12px', color: '#666' }}>{item.category}</td>
+                  <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{item.category}</td>
                   <td style={{ padding: '12px' }}>{item.engine}</td>
                   <td style={{ padding: '12px', fontWeight: 600 }}>{item.resolution}</td>
-                  <td style={{ padding: '12px', color: '#888' }}>{item.date}</td>
+                  <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{item.date}</td>
                   <td style={{ padding: '12px', textAlign: 'right' }}>
                     <button
                       type="button"
-                      style={{ background: '#f5f5f5', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}
+                      style={{ background: 'var(--bg-elevated)', border: 'none', padding: '6px 10px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px' }}
                     >
                       Inspect
                     </button>
@@ -564,7 +473,7 @@ export function Creations() {
                   <div>
                     <span className="eyebrow" style={{ color: '#b58742' }}>{activeLightboxItem.category.toUpperCase()}</span>
                     <h2 style={{ fontSize: '20px', margin: '4px 0 0' }}>{activeLightboxItem.title}</h2>
-                    <small style={{ color: '#888' }}>{activeLightboxItem.id} · Created {activeLightboxItem.date}</small>
+                    <small style={{ color: 'var(--text-muted)' }}>{activeLightboxItem.id} · Created {activeLightboxItem.date}</small>
                   </div>
                   <button
                     type="button"
@@ -577,17 +486,17 @@ export function Creations() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', margin: '18px 0' }}>
                   <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '6px' }}>
-                    <span style={{ fontSize: '10px', color: '#888', display: 'block' }}>SYNTHESIS ENGINE</span>
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>SYNTHESIS ENGINE</span>
                     <strong style={{ fontSize: '12px' }}>{activeLightboxItem.engine}</strong>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '6px' }}>
-                    <span style={{ fontSize: '10px', color: '#888', display: 'block' }}>RESOLUTION</span>
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>RESOLUTION</span>
                     <strong style={{ fontSize: '12px' }}>{activeLightboxItem.resolution} ({activeLightboxItem.aspectRatio})</strong>
                   </div>
                 </div>
 
                 <div style={{ background: 'rgba(255,255,255,0.05)', padding: '12px', borderRadius: '6px', marginBottom: '18px' }}>
-                  <span style={{ fontSize: '10px', color: '#888', display: 'block', marginBottom: '4px' }}>ART DIRECTION PROMPT</span>
+                  <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block', marginBottom: '4px' }}>ART DIRECTION PROMPT</span>
                   <p style={{ margin: 0, fontSize: '12px', color: '#ccc', lineHeight: 1.4 }}>
                     "{activeLightboxItem.prompt}"
                   </p>

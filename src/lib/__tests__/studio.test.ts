@@ -1,13 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { APPAREL_ITEMS, MASTER_PRESETS, getApparelItemsByDemographic } from '../apparel-taxonomy';
-import { CASTING_ROSTER, ModelPersona } from '../../components/studio/ModelCastingDrawer';
+import { CASTING_ROSTER } from '../../components/studio/ModelCastingDrawer';
 import { AI_ENGINES } from '../../components/studio/InspectorPanel';
 import { useStudioStore } from '../../stores/useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
 import {
   buildApparelSynthesisPrompt,
-  MODEL_FACE_IDENTITY_LOCK,
-  GLOBAL_GARMENT_FIDELITY_RULES,
   getApparelDrapeInstruction,
 } from '../prompt-engine';
 

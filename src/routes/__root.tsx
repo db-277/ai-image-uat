@@ -1,5 +1,6 @@
-import { createRootRoute, HeadContent, Outlet, Scripts } from '@tanstack/react-router'
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from '@tanstack/react-router'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { MotionConfig } from 'framer-motion'
 import { useState } from 'react'
 import { Toaster } from 'sonner'
 import { makeQueryClient } from '../lib/query-client'
@@ -15,14 +16,14 @@ export const Route = createRootRoute({
       {
         name: 'description',
         content:
-          'Direct haute-couture campaigns and commercial e-commerce catalogs from raw garment cuts. Neural fabric physics for Indian ethnic wear, Western tailoring, and universal apparel. Zero physical photoshoot overhead with 100% weave fidelity.',
+          'Direct editorial campaigns and commercial e-commerce catalogs from raw garment flat-lays. AI model casting, custom body profiles, and 4K studio renders in seconds.',
       },
       {
         name: 'keywords',
         content:
-          'AI fashion photoshoot, garment drape generator, virtual model casting, saree photoshoot AI, menswear catalog production, ecommerce fashion imagery, neural fabric simulation, Banarasi silk AI, fashion tech software, generative visual studio',
+          'AI fashion photoshoot, flat-lay to model, virtual model casting, ecommerce fashion imagery, catalog production, generative fashion studio, lookbook generator',
       },
-      { name: 'theme-color', content: '#08080a' },
+      { name: 'theme-color', content: '#ffffff' },
       { name: 'robots', content: 'index, follow' },
       // OpenGraph
       { property: 'og:type', content: 'website' },
@@ -31,11 +32,11 @@ export const Route = createRootRoute({
       {
         property: 'og:description',
         content:
-          'From single flat-lays to 4K high-fashion campaigns. Direct hyper-realistic drapes with absolute fabric weave preservation and commercial likeness protection.',
+          'From single flat-lays to 4K high-fashion campaigns. Direct hyper-realistic drapes with fabric weave preservation and custom model casting.',
       },
       {
         property: 'og:image',
-        content: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1600&q=95',
+        content: '/creatives/hero-model-trench.jpg',
       },
       // Twitter Card
       { name: 'twitter:card', content: 'summary_large_image' },
@@ -43,11 +44,11 @@ export const Route = createRootRoute({
       {
         name: 'twitter:description',
         content:
-          'Neural fabric simulation for luxury fashion houses, retail catalogs, and D2C apparel brands. 4K renders in seconds.',
+          'AI fashion production studio for luxury labels, retail catalogs, and D2C apparel brands. 4K renders in seconds.',
       },
       {
         name: 'twitter:image',
-        content: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1600&q=95',
+        content: '/creatives/hero-model-trench.jpg',
       },
     ],
     scripts: [
@@ -98,17 +99,77 @@ export const Route = createRootRoute({
     ],
   }),
   component: Root,
+  notFoundComponent: RootNotFound,
+  errorComponent: RootError,
 })
+
+function RootNotFound() {
+  return (
+    <div className="min-h-screen bg-[#FAF9F6] text-zinc-950 flex items-center justify-center p-6">
+      <div className="max-w-md w-full rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-xs">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">404 · NOT FOUND</p>
+        <h1 className="mt-2 font-serif text-3xl font-normal text-zinc-950">Page not found</h1>
+        <p className="mt-2 text-sm text-zinc-500">
+          The page you are looking for does not exist or has been moved.
+        </p>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800"
+          >
+            Back to Home
+          </Link>
+          <Link
+            to="/app"
+            className="inline-flex h-10 items-center rounded-full border border-zinc-200 bg-white px-5 text-xs font-medium text-zinc-800 hover:border-zinc-400"
+          >
+            Open Studio
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function RootError({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : 'An unexpected error occurred.'
+  return (
+    <div className="min-h-screen bg-[#FAF9F6] text-zinc-950 flex items-center justify-center p-6">
+      <div className="max-w-md w-full rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-xs">
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-rose-600">STUDIO ERROR</p>
+        <h1 className="mt-2 font-serif text-3xl font-normal text-zinc-950">Something went wrong</h1>
+        <p className="mt-2 text-xs text-zinc-500 break-words">{message}</p>
+        <div className="mt-6 flex items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="inline-flex h-10 items-center rounded-full bg-zinc-950 px-5 text-xs font-semibold text-white hover:bg-zinc-800"
+          >
+            Reload Page
+          </button>
+          <Link
+            to="/"
+            className="inline-flex h-10 items-center rounded-full border border-zinc-200 bg-white px-5 text-xs font-medium text-zinc-800 hover:border-zinc-400"
+          >
+            Back to Home
+          </Link>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function Root() {
   const [queryClient] = useState(makeQueryClient)
   const isSpaMode = typeof document !== 'undefined' && Boolean(document.getElementById('root'))
 
   const content = (
-    <QueryClientProvider client={queryClient}>
-      <Outlet />
-      <Toaster position="bottom-right" richColors theme="dark" />
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        <Outlet />
+        <Toaster position="bottom-right" richColors theme="dark" />
+      </QueryClientProvider>
+    </MotionConfig>
   )
 
   if (isSpaMode) {

@@ -1,8 +1,17 @@
 import { authApi } from './api/endpoints';
 import { AuthResponse, User } from './api/types';
-import { useAuthStore } from '../stores/useAuthStore';
+import { getStoredCredits, useAuthStore } from '../stores/useAuthStore';
+import { useAdminTelemetryStore } from '../stores/useAdminTelemetryStore';
 import { tokenStorage } from './api/client';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { adminSupabase, supabase, isSupabaseConfigured } from './supabase';
+import {
+  registerServerFn,
+  verifyOtpServerFn,
+  resendOtpServerFn,
+  loginServerFn,
+  forgotPasswordServerFn,
+  issueLoginSessionIdServerFn,
+} from './server/auth';
 
 export interface DemoProfile {
   id: string;
@@ -32,56 +41,174 @@ export const DEMO_PROFILES: Record<'creator' | 'enterprise', DemoProfile> = {
   },
 };
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object') {
+    const record = err as { response?: { data?: { message?: string } }; message?: string };
+    if (record.response?.data?.message) return record.response.data.message;
+    if (record.message) return record.message;
+  }
+  return fallback;
+}
+
+function syncUserToAdmin(user: User, action: 'user.login' | 'user.signup' = 'user.login'): void {
+  const telemetry = useAdminTelemetryStore.getState();
+  const nowIso = new Date().toISOString();
+  telemetry.upsertUser({
+    id: user.id,
+    email: user.email,
+    fullName: user.fullName || 'Creator',
+    brandName: user.brandName || 'ATELIER Studio',
+    status: 'active',
+    plan: user.role === 'ADMIN' ? 'Enterprise' : 'Studio',
+    createdAt: user.createdAt || nowIso,
+    lastLoginId: user.loginSessionId,
+    lastLoginAt: nowIso,
+  });
+
+  if (typeof window !== 'undefined') {
+    void issueLoginSessionIdServerFn({
+      data: {
+        userId: user.id,
+        email: user.email,
+        fullName: user.fullName || 'Creator',
+        brandName: user.brandName || 'ATELIER Studio',
+        role: user.role === 'ADMIN' ? 'ADMIN' : 'USER',
+      },
+    })
+      .then(({ loginSessionId, issuedAt }) => {
+        useAuthStore.getState().updateUser({ loginSessionId });
+        useAdminTelemetryStore.getState().upsertUser({
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName || 'Creator',
+          brandName: user.brandName || 'ATELIER Studio',
+          status: 'active',
+          plan: user.role === 'ADMIN' ? 'Enterprise' : 'Studio',
+          createdAt: user.createdAt || issuedAt,
+          lastLoginId: loginSessionId,
+          lastLoginAt: issuedAt,
+        });
+        useAdminTelemetryStore.getState().recordAuditLog({
+          actorId: user.email,
+          action,
+          entityType: 'login_session',
+          entityId: loginSessionId,
+          reason: `${action === 'user.signup' ? 'Registered' : 'Signed in'} with backend ID ${loginSessionId}`,
+          traceId: `tr_${Date.now().toString(36)}`,
+        });
+      })
+      .catch(() => {
+        // Fallback in unit test / offline environments
+      });
+  }
+}
+
+async function hydrateSessionUser(
+  client: typeof supabase,
+  isAdmin?: boolean
+): Promise<User | null> {
+  const existing = useAuthStore.getState().user;
+  if (existing) return existing;
+  if (!isSupabaseConfigured || !client) return null;
+
+  const { data: sessionData } = await client.auth.getSession();
+  const sbUser = sessionData.session?.user;
+  if (!sbUser) return null;
+
+  const hydrated: User = {
+    id: sbUser.id,
+    email: sbUser.email ?? '',
+    fullName:
+      (sbUser.user_metadata?.full_name as string) ||
+      (sbUser.user_metadata?.name as string) ||
+      (sbUser.email ? sbUser.email.split('@')[0] : 'Creator'),
+    brandName: (sbUser.user_metadata?.brand_name as string) || 'ATELIER Studio',
+    role: isAdmin ? 'ADMIN' : 'USER',
+    creditBalance: getStoredCredits(sbUser.id),
+    emailVerified: Boolean(sbUser.email_confirmed_at),
+    createdAt: sbUser.created_at,
+  };
+  useAuthStore.getState().setAuth({
+    accessToken: sessionData.session!.access_token,
+    refreshToken: sessionData.session!.refresh_token,
+    tokenType: 'Bearer',
+    expiresIn: sessionData.session!.expires_in ?? 3600,
+    user: hydrated,
+  });
+  return hydrated;
+}
+
 export const authService = {
   /**
-   * Log in via Spring Boot backend with Supabase/Demo fallback
+   * Log in via Supabase Auth (primary), with Spring Boot / TanStack Start fallback
    */
   async login(email: string, password?: string): Promise<{ success: boolean; user?: User; error?: string }> {
+    // 1. Direct Supabase Auth when configured
+    if (isSupabaseConfigured && supabase && password) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) {
+          return { success: false, error: error.message };
+        }
+        if (data.user) {
+          const user: User = {
+            id: data.user.id,
+            email: data.user.email ?? email,
+            fullName:
+              data.user.user_metadata?.full_name ||
+              data.user.user_metadata?.name ||
+              email.split('@')[0],
+            brandName: data.user.user_metadata?.brand_name || 'ATELIER Studio',
+            role: 'USER',
+            creditBalance: getStoredCredits(data.user.id),
+            emailVerified: Boolean(data.user.email_confirmed_at),
+            createdAt: data.user.created_at,
+          };
+          const authPayload: AuthResponse = {
+            accessToken: data.session?.access_token ?? 'sb_token_' + Date.now(),
+            refreshToken: data.session?.refresh_token ?? 'sb_refresh_' + Date.now(),
+            tokenType: 'Bearer',
+            expiresIn: data.session?.expires_in ?? 3600,
+            user,
+          };
+          useAuthStore.getState().setAuth(authPayload);
+          syncUserToAdmin(user);
+          return { success: true, user };
+        }
+      } catch (err) {
+        return {
+          success: false,
+          error: extractErrorMessage(err, 'Unable to sign in with Supabase.'),
+        };
+      }
+    }
+
     try {
-      // 1. Try Spring Boot backend
+      // 2. Optional external Spring Boot backend
       const res = await authApi.login({ email, password });
       useAuthStore.getState().setAuth(res);
-      if (typeof sessionStorage !== 'undefined') {
-        sessionStorage.setItem('atelier-demo-session', 'active');
-      }
+      syncUserToAdmin(res.user);
       return { success: true, user: res.user };
-    } catch (err: any) {
-      // 2. If Supabase is configured, try Supabase auth
-      if (isSupabaseConfigured && supabase && password) {
+    } catch (err: unknown) {
+      // 3. Built-in TanStack Start Server Auth (when no external backend/Supabase is configured)
+      const hasHttpResponse = Boolean(err && typeof err === 'object' && (err as { response?: unknown }).response);
+      if (!hasHttpResponse && !isSupabaseConfigured && password) {
         try {
-          const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-          if (!error && data.user) {
-            const user: User = {
-              id: data.user.id,
-              email: data.user.email ?? email,
-              fullName: data.user.user_metadata?.full_name ?? email.split('@')[0],
-              brandName: data.user.user_metadata?.brand_name,
-              role: 'USER',
-              creditBalance: 150,
-              emailVerified: Boolean(data.user.email_confirmed_at),
-              createdAt: data.user.created_at,
-            };
-            const mockAuth: AuthResponse = {
-              accessToken: data.session?.access_token ?? 'sb_token_' + Date.now(),
-              refreshToken: data.session?.refresh_token ?? 'sb_refresh_' + Date.now(),
-              tokenType: 'Bearer',
-              expiresIn: 3600,
-              user,
-            };
-            useAuthStore.getState().setAuth(mockAuth);
-            if (typeof sessionStorage !== 'undefined') {
-              sessionStorage.setItem('atelier-demo-session', 'active');
-            }
-            return { success: true, user };
+          const localRes = await loginServerFn({ data: { email, password } });
+          if (localRes.success) {
+            useAuthStore.getState().setAuth(localRes.auth);
+            syncUserToAdmin(localRes.auth.user);
+            return { success: true, user: localRes.auth.user };
           }
+          return { success: false, error: localRes.error };
         } catch {
-          // Continue to error return
+          // Fall through
         }
       }
 
       return {
         success: false,
-        error: err?.response?.data?.message || err?.message || 'Authentication failed. Please verify your credentials.',
+        error: extractErrorMessage(err, 'Authentication failed. Please verify your credentials.'),
       };
     }
   },
@@ -127,7 +254,7 @@ export const authService = {
     fullName: string;
     brandName?: string;
     phone?: string;
-  }): Promise<{ success: boolean; requiresOtp?: boolean; message?: string; error?: string }> {
+  }): Promise<{ success: boolean; requiresOtp?: boolean; devOtp?: string; message?: string; error?: string }> {
     try {
       const res = await authApi.register({
         email: params.email,
@@ -142,7 +269,7 @@ export const authService = {
         requiresOtp: res.requiresOtp ?? true,
         message: 'A 6-digit verification code has been dispatched to your email.',
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       // If backend is unavailable, check Supabase
       if (isSupabaseConfigured && supabase) {
         try {
@@ -168,9 +295,35 @@ export const authService = {
         }
       }
 
+      // Built-in TanStack Start Server Auth
+      const hasHttpResponse = Boolean(err && typeof err === 'object' && (err as { response?: unknown }).response);
+      if (!hasHttpResponse && !isSupabaseConfigured) {
+        try {
+          const localRes = await registerServerFn({
+            data: {
+              email: params.email,
+              password: params.password,
+              fullName: params.fullName,
+              brandName: params.brandName,
+            },
+          });
+          if (localRes.success) {
+            return {
+              success: true,
+              requiresOtp: true,
+              devOtp: localRes.devOtp,
+              message: localRes.message,
+            };
+          }
+          return { success: false, error: localRes.error };
+        } catch {
+          // Fall through
+        }
+      }
+
       return {
         success: false,
-        error: err?.response?.data?.message || err?.message || 'Unable to register account. Please try again.',
+        error: extractErrorMessage(err, 'Unable to register account. Please try again.'),
       };
     }
   },
@@ -186,26 +339,239 @@ export const authService = {
         sessionStorage.setItem('atelier-demo-session', 'active');
       }
       return { success: true, user: res.user };
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const hasHttpResponse = Boolean(err && typeof err === 'object' && (err as { response?: unknown }).response);
+      if (!hasHttpResponse && !isSupabaseConfigured) {
+        try {
+          const localRes = await verifyOtpServerFn({ data: { email, otp } });
+          if (localRes.success) {
+            useAuthStore.getState().setAuth(localRes.auth);
+            if (typeof sessionStorage !== 'undefined') {
+              sessionStorage.setItem('atelier-demo-session', 'active');
+            }
+            return { success: true, user: localRes.auth.user };
+          }
+          return { success: false, error: localRes.error };
+        } catch {
+          // Fall through
+        }
+      }
+
       return {
         success: false,
-        error: err?.response?.data?.message || err?.message || 'Invalid or expired OTP code. Please try again.',
+        error: extractErrorMessage(err, 'Invalid or expired OTP code. Please try again.'),
       };
     }
+  },
+
+  async resendSignupOtp(email: string): Promise<{ success: boolean; devOtp?: string; error?: string }> {
+    try {
+      await authApi.resendSignupOtp(email);
+      return { success: true };
+    } catch (err: unknown) {
+      const hasHttpResponse = Boolean(err && typeof err === 'object' && (err as { response?: unknown }).response);
+      if (!hasHttpResponse && !isSupabaseConfigured) {
+        try {
+          const localRes = await resendOtpServerFn({ data: { email } });
+          if (localRes.success) {
+            return { success: true, devOtp: localRes.devOtp };
+          }
+          return { success: false, error: localRes.error };
+        } catch {
+          // Fall through
+        }
+      }
+      return { success: false, error: extractErrorMessage(err, 'Unable to resend verification code.') };
+    }
+  },
+
+  async forgotPassword(email: string): Promise<{ success: boolean; message?: string; error?: string }> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const redirectTo =
+          typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
+        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+        if (error) {
+          return { success: false, error: error.message };
+        }
+        return {
+          success: true,
+          message: 'Password reset link sent to your email via Supabase.',
+        };
+      } catch (err) {
+        return {
+          success: false,
+          error: extractErrorMessage(err, 'Unable to reach password recovery service.'),
+        };
+      }
+    }
+
+    try {
+      await authApi.forgotPassword(email);
+      return { success: true, message: 'Password reset instructions sent to your email.' };
+    } catch (err: unknown) {
+      const hasHttpResponse = Boolean(err && typeof err === 'object' && (err as { response?: unknown }).response);
+      if (!hasHttpResponse && !isSupabaseConfigured) {
+        try {
+          const localRes = await forgotPasswordServerFn({ data: { email } });
+          return { success: localRes.success, message: localRes.message };
+        } catch {
+          // Fall through
+        }
+      }
+      return { success: false, error: extractErrorMessage(err, 'Unable to reach password recovery service.') };
+    }
+  },
+
+  /**
+   * Update the signed-in user's profile details (fullName, brandName)
+   */
+  async updateProfile(input: {
+    fullName: string;
+    brandName: string;
+    isAdmin?: boolean;
+  }): Promise<{ success: boolean; user?: User; error?: string }> {
+    const fullName = input.fullName.trim();
+    const brandName = input.brandName.trim() || 'ATELIER Studio';
+    if (!fullName) {
+      return { success: false, error: 'Full name is required.' };
+    }
+
+    const client = input.isAdmin ? adminSupabase : supabase;
+    const currentUser = await hydrateSessionUser(client, input.isAdmin);
+    if (!currentUser) {
+      return { success: false, error: 'No active user session. Please sign in again.' };
+    }
+
+    if (isSupabaseConfigured && client) {
+      try {
+        const { data, error } = await client.auth.updateUser({
+          data: {
+            full_name: fullName,
+            brand_name: brandName,
+          },
+        });
+        if (error) {
+          return { success: false, error: error.message };
+        }
+        const updatedUser: User = {
+          ...currentUser,
+          fullName: (data.user?.user_metadata?.full_name as string) || fullName,
+          brandName: (data.user?.user_metadata?.brand_name as string) || brandName,
+        };
+        useAuthStore.getState().updateUser({ fullName: updatedUser.fullName, brandName: updatedUser.brandName });
+        useAdminTelemetryStore.getState().upsertUser({
+          id: updatedUser.id,
+          email: updatedUser.email,
+          fullName: updatedUser.fullName,
+          brandName: updatedUser.brandName || brandName,
+          status: 'active',
+          plan: updatedUser.role === 'ADMIN' ? 'Enterprise' : 'Studio',
+          createdAt: updatedUser.createdAt || new Date().toISOString(),
+        });
+        useAdminTelemetryStore.getState().recordAuditLog({
+          actorId: updatedUser.email,
+          action: 'profile.updated',
+          entityType: 'user_profile',
+          entityId: updatedUser.id,
+          reason: `Updated profile details (${updatedUser.fullName} / ${updatedUser.brandName})`,
+          traceId: `tr_${Date.now().toString(36)}`,
+        });
+        return { success: true, user: updatedUser };
+      } catch (err) {
+        return { success: false, error: extractErrorMessage(err, 'Unable to update profile.') };
+      }
+    }
+
+    useAuthStore.getState().updateUser({ fullName, brandName });
+    useAdminTelemetryStore.getState().recordAuditLog({
+      actorId: currentUser.email,
+      action: 'profile.updated',
+      entityType: 'user_profile',
+      entityId: currentUser.id,
+      reason: `Updated profile details (${fullName} / ${brandName})`,
+      traceId: `tr_${Date.now().toString(36)}`,
+    });
+    return { success: true, user: { ...currentUser, fullName, brandName } };
+  },
+
+  /**
+   * Change password for the currently signed-in user (User or Admin)
+   */
+  async changePassword(input: {
+    currentPassword?: string;
+    newPassword: string;
+    isAdmin?: boolean;
+  }): Promise<{ success: boolean; error?: string }> {
+    const newPassword = input.newPassword;
+    if (!newPassword || newPassword.length < 8) {
+      return { success: false, error: 'New password must be at least 8 characters long.' };
+    }
+
+    const client = input.isAdmin ? adminSupabase : supabase;
+    const currentUser = await hydrateSessionUser(client, input.isAdmin);
+    if (!currentUser?.email) {
+      return { success: false, error: 'No active user session. Please sign in again.' };
+    }
+
+    if (isSupabaseConfigured && client) {
+      try {
+        if (input.currentPassword && input.currentPassword.length > 0) {
+          const { error: verifyErr } = await client.auth.signInWithPassword({
+            email: currentUser.email,
+            password: input.currentPassword,
+          });
+          if (verifyErr) {
+            return { success: false, error: 'Current password is incorrect.' };
+          }
+        }
+
+        const { error } = await client.auth.updateUser({ password: newPassword });
+        if (error) {
+          return { success: false, error: error.message };
+        }
+
+        useAdminTelemetryStore.getState().recordAuditLog({
+          actorId: currentUser.email,
+          action: currentUser.role === 'ADMIN' ? 'admin.password.changed' : 'user.password.changed',
+          entityType: 'user_security',
+          entityId: currentUser.id,
+          reason: `Password updated for ${currentUser.email}`,
+          traceId: `tr_${Date.now().toString(36)}`,
+        });
+        return { success: true };
+      } catch (err) {
+        return { success: false, error: extractErrorMessage(err, 'Unable to change password.') };
+      }
+    }
+
+    return { success: false, error: 'Supabase Auth is not configured.' };
   },
 
   /**
    * Sign out globally
    */
   async logout(): Promise<void> {
-    try {
-      await authApi.logout();
-    } catch {
-      // ignore
+    const currentUser = useAuthStore.getState().user;
+    if (currentUser?.email) {
+      useAdminTelemetryStore.getState().recordAuditLog({
+        actorId: currentUser.email,
+        action: 'user.logout',
+        entityType: 'user_session',
+        entityId: currentUser.id,
+        reason: `User signed out (${currentUser.email})`,
+        traceId: `tr_${Date.now().toString(36)}`,
+      });
     }
     if (isSupabaseConfigured && supabase) {
       try {
         await supabase.auth.signOut();
+      } catch {
+        // ignore
+      }
+    } else {
+      try {
+        await authApi.logout();
       } catch {
         // ignore
       }
@@ -219,15 +585,36 @@ export const authService = {
   },
 
   /**
-   * Social OAuth login
+   * Social OAuth login (Supabase OAuth primary, Spring Boot fallback)
    */
-  async getSocialLoginUrl(provider: 'google' = 'google'): Promise<string> {
+  async getSocialLoginUrl(
+    provider: 'google' = 'google',
+    redirectPath = '/app'
+  ): Promise<string | null> {
+    if (isSupabaseConfigured && supabase) {
+      try {
+        const redirectTo =
+          typeof window !== 'undefined' ? `${window.location.origin}${redirectPath}` : undefined;
+        const { data, error } = await supabase.auth.signInWithOAuth({
+          provider,
+          options: {
+            redirectTo,
+            skipBrowserRedirect: true,
+          },
+        });
+        if (!error && data?.url) {
+          return data.url;
+        }
+      } catch {
+        // Fall through
+      }
+    }
+
     try {
       const res = await authApi.getSocialLoginUrl(provider);
-      return res.url;
+      return res.url || null;
     } catch {
-      // Fallback Google OAuth URL or mock
-      return '#social-oauth';
+      return null;
     }
   },
 };

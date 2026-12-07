@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Check, Flame, Info, Loader2, Sparkles, Wand2, Zap } from 'lucide-react';
+import { Check, Info, Loader2, Sparkles } from 'lucide-react';
 
 export interface AiEngineOption {
   id: string;
@@ -50,6 +50,7 @@ export const PROMPT_TAGS = [
 ];
 
 interface InspectorPanelProps {
+  className?: string;
   selectedEngineId: string;
   onSelectEngine: (id: string) => void;
   resolution: '1K' | '2K' | '4K';
@@ -65,6 +66,7 @@ interface InspectorPanelProps {
 }
 
 export function InspectorPanel({
+  className = '',
   selectedEngineId,
   onSelectEngine,
   resolution,
@@ -108,22 +110,12 @@ export function InspectorPanel({
   };
 
   return (
-    <div
-      className="studio-inspector-panel"
-      style={{
-        width: '360px',
-        borderLeft: '1px solid #ebe6df',
-        background: '#fff',
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-      }}
-    >
-      <div style={{ flex: 1, overflowY: 'auto', padding: '20px' }}>
+    <div className={`studio-inspector-panel ${className}`}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '18px' }}>
         {/* Header */}
         <div style={{ marginBottom: '16px' }}>
-          <span className="eyebrow" style={{ color: '#b58742' }}>RENDER PARAMETERS</span>
-          <h3 style={{ fontSize: '18px', margin: '4px 0 0' }}>AI Synthesis Engine</h3>
+          <span className="eyebrow" style={{ color: 'var(--accent-gold)' }}>RENDER PARAMETERS</span>
+          <h3 style={{ fontSize: '18px', margin: '4px 0 0', color: 'var(--text-primary)' }}>AI Synthesis Engine</h3>
         </div>
 
         {/* Engine Selector */}
@@ -131,12 +123,16 @@ export function InspectorPanel({
           {AI_ENGINES.map((engine) => {
             const isSelected = selectedEngineId === engine.id;
             return (
-              <div
+              <button
                 key={engine.id}
+                type="button"
                 onClick={() => onSelectEngine(engine.id)}
                 style={{
-                  border: isSelected ? '2px solid #1b4d3e' : '1px solid #e2ddd4',
-                  background: isSelected ? '#f7faf8' : '#fff',
+                  width: '100%',
+                  textAlign: 'left',
+                  border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                  background: isSelected ? 'rgba(212, 175, 55, 0.12)' : 'var(--bg-elevated)',
+                  color: 'var(--text-primary)',
                   borderRadius: '8px',
                   padding: '10px 12px',
                   cursor: 'pointer',
@@ -144,20 +140,20 @@ export function InspectorPanel({
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <strong style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <strong style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px', color: isSelected ? 'var(--accent-gold-hover)' : 'var(--text-primary)' }}>
                     {engine.name}
                   </strong>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ fontSize: '10px', background: '#eadecb', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
+                    <span style={{ fontSize: '10px', background: 'rgba(212, 175, 55, 0.16)', color: 'var(--accent-gold-hover)', padding: '2px 6px', borderRadius: '4px', fontWeight: 600 }}>
                       {engine.badge}
                     </span>
-                    {isSelected && <Check size={14} color="#1b4d3e" />}
+                    {isSelected && <Check size={14} color="var(--accent-gold)" />}
                   </div>
                 </div>
-                <p style={{ margin: 0, fontSize: '11px', color: '#666', lineHeight: 1.3 }}>
+                <p style={{ margin: 0, fontSize: '11px', color: 'var(--text-muted)', lineHeight: 1.35 }}>
                   {engine.description}
                 </p>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -165,8 +161,8 @@ export function InspectorPanel({
         {/* Resolution / Quality Tier */}
         <div style={{ marginBottom: '20px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#333' }}>OUTPUT RESOLUTION</span>
-            <span style={{ fontSize: '11px', color: '#b58742', fontWeight: 600 }}>{estimatedCost} Credit(s)</span>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>OUTPUT RESOLUTION</span>
+            <span style={{ fontSize: '11px', color: 'var(--accent-gold-hover)', fontWeight: 600 }}>{estimatedCost} Credit(s)</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
@@ -180,9 +176,9 @@ export function InspectorPanel({
                   style={{
                     padding: '8px 4px',
                     borderRadius: '6px',
-                    border: isSelected ? '2px solid #1b4d3e' : '1px solid #d4cebe',
-                    background: isSelected ? '#1b4d3e' : '#fff',
-                    color: isSelected ? '#fff' : '#111',
+                    border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                    background: isSelected ? 'var(--accent-gold)' : 'var(--bg-elevated)',
+                    color: isSelected ? '#08080a' : 'var(--text-primary)',
                     fontSize: '12px',
                     fontWeight: 600,
                     cursor: 'pointer',
@@ -193,7 +189,7 @@ export function InspectorPanel({
                   }}
                 >
                   <span>{res}</span>
-                  <small style={{ fontSize: '10px', opacity: 0.8 }}>
+                  <small style={{ fontSize: '10px', opacity: 0.85 }}>
                     {res === '1K' ? '1 Cr' : res === '2K' ? '2 Cr' : '4 Cr'}
                   </small>
                 </button>
@@ -204,7 +200,7 @@ export function InspectorPanel({
 
         {/* Aspect Ratio */}
         <div style={{ marginBottom: '20px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#333', display: 'block', marginBottom: '8px' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)', display: 'block', marginBottom: '8px' }}>
             ASPECT RATIO
           </span>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
@@ -218,9 +214,9 @@ export function InspectorPanel({
                   style={{
                     padding: '8px 4px',
                     borderRadius: '6px',
-                    border: isSelected ? '2px solid #1b4d3e' : '1px solid #d4cebe',
-                    background: isSelected ? '#f7faf8' : '#fff',
-                    color: isSelected ? '#1b4d3e' : '#333',
+                    border: isSelected ? '1px solid var(--accent-gold)' : '1px solid var(--border-subtle)',
+                    background: isSelected ? 'rgba(212, 175, 55, 0.14)' : 'var(--bg-elevated)',
+                    color: isSelected ? 'var(--accent-gold-hover)' : 'var(--text-secondary)',
                     fontSize: '12px',
                     fontWeight: isSelected ? 600 : 500,
                     cursor: 'pointer',
@@ -236,8 +232,8 @@ export function InspectorPanel({
         {/* Art Direction Prompt */}
         <div style={{ marginBottom: '16px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 600, color: '#333' }}>ART DIRECTION PROMPT</span>
-            <span style={{ fontSize: '10px', color: '#888' }}>{prompt.length}/300</span>
+            <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>ART DIRECTION PROMPT</span>
+            <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>{prompt.length}/300</span>
           </div>
           <textarea
             value={prompt}
@@ -247,7 +243,9 @@ export function InspectorPanel({
             style={{
               width: '100%',
               borderRadius: '6px',
-              border: '1px solid #d4cebe',
+              border: '1px solid var(--border-strong)',
+              background: 'var(--bg-elevated)',
+              color: 'var(--text-primary)',
               padding: '8px 10px',
               fontSize: '12px',
               lineHeight: 1.4,
@@ -266,9 +264,9 @@ export function InspectorPanel({
                   fontSize: '10px',
                   padding: '3px 8px',
                   borderRadius: '999px',
-                  border: '1px solid #e0d8ca',
-                  background: '#fcfaf6',
-                  color: '#555',
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-elevated)',
+                  color: 'var(--text-secondary)',
                   cursor: 'pointer',
                 }}
               >
@@ -282,25 +280,25 @@ export function InspectorPanel({
       {/* Sticky Action Footer */}
       <div
         style={{
-          padding: '16px 20px',
-          borderTop: '1px solid #ebe6df',
-          background: '#faf8f5',
+          padding: '16px 18px',
+          borderTop: '1px solid var(--border-subtle)',
+          background: 'var(--bg-elevated)',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px',
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
-          <span style={{ color: '#666' }}>
-            Cost: <strong style={{ color: '#b58742' }}>{estimatedCost} Cr</strong>
+          <span style={{ color: 'var(--text-muted)' }}>
+            Cost: <strong style={{ color: 'var(--accent-gold-hover)' }}>{estimatedCost} Cr</strong>
           </span>
-          <span style={{ color: '#666' }}>
-            Balance: <strong style={{ color: hasSufficientCredits ? '#1b4d3e' : '#d9383a' }}>{creditBalance} Cr</strong>
+          <span style={{ color: 'var(--text-muted)' }}>
+            Balance: <strong style={{ color: hasSufficientCredits ? '#6ee7b7' : '#f87171' }}>{creditBalance} Cr</strong>
           </span>
         </div>
 
         {!hasSufficientCredits && (
-          <div style={{ fontSize: '11px', color: '#d9383a', display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <div style={{ fontSize: '11px', color: '#f87171', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <Info size={12} /> Insufficient credits. Please top up your wallet.
           </div>
         )}
@@ -311,10 +309,10 @@ export function InspectorPanel({
           disabled={!canSubmit || isGenerating || !hasSufficientCredits}
           style={{
             height: '44px',
-            borderRadius: '6px',
+            borderRadius: '8px',
             border: 'none',
-            background: !canSubmit || isGenerating || !hasSufficientCredits ? '#a8a299' : '#111111',
-            color: '#fff',
+            background: !canSubmit || isGenerating || !hasSufficientCredits ? 'rgba(255,255,255,0.12)' : 'var(--accent-gold)',
+            color: !canSubmit || isGenerating || !hasSufficientCredits ? 'var(--text-muted)' : '#08080a',
             fontSize: '13px',
             fontWeight: 600,
             cursor: !canSubmit || isGenerating || !hasSufficientCredits ? 'not-allowed' : 'pointer',
@@ -331,7 +329,7 @@ export function InspectorPanel({
             </>
           ) : (
             <>
-              <Sparkles size={15} color="#b58742" /> Generate Photoshoot · ⌘↵
+              <Sparkles size={15} /> Generate Photoshoot · ⌘↵
             </>
           )}
         </button>

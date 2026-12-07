@@ -10,27 +10,43 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as CatalogRouteImport } from './routes/catalog'
+import { Route as HealthRouteImport } from './routes/health'
 import { Route as JournalRouteImport } from './routes/journal'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PhotoshootRouteImport } from './routes/photoshoot'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as SignupRouteImport } from './routes/signup'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminGenerationsRouteImport } from './routes/admin/generations'
+import { Route as AdminLedgerRouteImport } from './routes/admin/ledger'
+import { Route as AdminLogsRouteImport } from './routes/admin/logs'
+import { Route as AdminModerationRouteImport } from './routes/admin/moderation'
+import { Route as AdminPlansRouteImport } from './routes/admin/plans'
+import { Route as AdminProfileRouteImport } from './routes/admin/profile'
+import { Route as AdminProvidersRouteImport } from './routes/admin/providers'
+import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppBillingRouteImport } from './routes/app/billing'
 import { Route as AppBrandKitRouteImport } from './routes/app/brand-kit'
 import { Route as AppCampaignsRouteImport } from './routes/app/campaigns'
 import { Route as AppCatalogRouteImport } from './routes/app/catalog'
+import { Route as AppCreateRouteImport } from './routes/app/create'
 import { Route as AppCreationsRouteImport } from './routes/app/creations'
-import { Route as AppEditorRouteImport } from './routes/app/editor'
-import { Route as AppModelsRouteImport } from './routes/app/models'
 import { Route as AppPhotoshootRouteImport } from './routes/app/photoshoot'
-import { Route as AppProjectsRouteImport } from './routes/app/projects'
 import { Route as AppSettingsRouteImport } from './routes/app/settings'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppRoute = AppRouteImport.update({
@@ -41,6 +57,11 @@ const AppRoute = AppRouteImport.update({
 const CatalogRoute = CatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JournalRoute = JournalRouteImport.update({
@@ -58,10 +79,65 @@ const PhotoshootRoute = PhotoshootRouteImport.update({
   path: '/photoshoot',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
   getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminGenerationsRoute = AdminGenerationsRouteImport.update({
+  id: '/generations',
+  path: '/generations',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminLedgerRoute = AdminLedgerRouteImport.update({
+  id: '/ledger',
+  path: '/ledger',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminLogsRoute = AdminLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminModerationRoute = AdminModerationRouteImport.update({
+  id: '/moderation',
+  path: '/moderation',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPlansRoute = AdminPlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminProfileRoute = AdminProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminProvidersRoute = AdminProvidersRouteImport.update({
+  id: '/providers',
+  path: '/providers',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AdminRouteRoute,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
@@ -88,29 +164,19 @@ const AppCatalogRoute = AppCatalogRouteImport.update({
   path: '/catalog',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCreateRoute = AppCreateRouteImport.update({
+  id: '/create',
+  path: '/create',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCreationsRoute = AppCreationsRouteImport.update({
   id: '/creations',
   path: '/creations',
   getParentRoute: () => AppRoute,
 } as any)
-const AppEditorRoute = AppEditorRouteImport.update({
-  id: '/editor',
-  path: '/editor',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppModelsRoute = AppModelsRouteImport.update({
-  id: '/models',
-  path: '/models',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppPhotoshootRoute = AppPhotoshootRouteImport.update({
   id: '/photoshoot',
   path: '/photoshoot',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppProjectsRoute = AppProjectsRouteImport.update({
-  id: '/projects',
-  path: '/projects',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -121,134 +187,202 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/app': typeof AppRouteWithChildren
   '/catalog': typeof CatalogRoute
+  '/health': typeof HealthRoute
   '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
+  '/admin/generations': typeof AdminGenerationsRoute
+  '/admin/ledger': typeof AdminLedgerRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/providers': typeof AdminProvidersRoute
+  '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
+  '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
-  '/app/editor': typeof AppEditorRoute
-  '/app/models': typeof AppModelsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/settings': typeof AppSettingsRoute
+  '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/catalog': typeof CatalogRoute
+  '/health': typeof HealthRoute
   '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
+  '/admin/generations': typeof AdminGenerationsRoute
+  '/admin/ledger': typeof AdminLedgerRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/providers': typeof AdminProvidersRoute
+  '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
+  '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
-  '/app/editor': typeof AppEditorRoute
-  '/app/models': typeof AppModelsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/settings': typeof AppSettingsRoute
+  '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
   '/app': typeof AppRouteWithChildren
   '/catalog': typeof CatalogRoute
+  '/health': typeof HealthRoute
   '/journal': typeof JournalRoute
   '/login': typeof LoginRoute
   '/photoshoot': typeof PhotoshootRoute
+  '/privacy': typeof PrivacyRoute
   '/signup': typeof SignupRoute
+  '/terms': typeof TermsRoute
+  '/admin/generations': typeof AdminGenerationsRoute
+  '/admin/ledger': typeof AdminLedgerRoute
+  '/admin/logs': typeof AdminLogsRoute
+  '/admin/moderation': typeof AdminModerationRoute
+  '/admin/plans': typeof AdminPlansRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/providers': typeof AdminProvidersRoute
+  '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
   '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
+  '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
-  '/app/editor': typeof AppEditorRoute
-  '/app/models': typeof AppModelsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
-  '/app/projects': typeof AppProjectsRoute
   '/app/settings': typeof AppSettingsRoute
+  '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/admin'
     | '/app'
     | '/catalog'
+    | '/health'
     | '/journal'
     | '/login'
     | '/photoshoot'
+    | '/privacy'
     | '/signup'
+    | '/terms'
+    | '/admin/generations'
+    | '/admin/ledger'
+    | '/admin/logs'
+    | '/admin/moderation'
+    | '/admin/plans'
+    | '/admin/profile'
+    | '/admin/providers'
+    | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
     | '/app/campaigns'
     | '/app/catalog'
+    | '/app/create'
     | '/app/creations'
-    | '/app/editor'
-    | '/app/models'
     | '/app/photoshoot'
-    | '/app/projects'
     | '/app/settings'
+    | '/admin/'
     | '/app/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/catalog'
+    | '/health'
     | '/journal'
     | '/login'
     | '/photoshoot'
+    | '/privacy'
     | '/signup'
+    | '/terms'
+    | '/admin/generations'
+    | '/admin/ledger'
+    | '/admin/logs'
+    | '/admin/moderation'
+    | '/admin/plans'
+    | '/admin/profile'
+    | '/admin/providers'
+    | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
     | '/app/campaigns'
     | '/app/catalog'
+    | '/app/create'
     | '/app/creations'
-    | '/app/editor'
-    | '/app/models'
     | '/app/photoshoot'
-    | '/app/projects'
     | '/app/settings'
+    | '/admin'
     | '/app'
   id:
     | '__root__'
     | '/'
+    | '/admin'
     | '/app'
     | '/catalog'
+    | '/health'
     | '/journal'
     | '/login'
     | '/photoshoot'
+    | '/privacy'
     | '/signup'
+    | '/terms'
+    | '/admin/generations'
+    | '/admin/ledger'
+    | '/admin/logs'
+    | '/admin/moderation'
+    | '/admin/plans'
+    | '/admin/profile'
+    | '/admin/providers'
+    | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
     | '/app/campaigns'
     | '/app/catalog'
+    | '/app/create'
     | '/app/creations'
-    | '/app/editor'
-    | '/app/models'
     | '/app/photoshoot'
-    | '/app/projects'
     | '/app/settings'
+    | '/admin/'
     | '/app/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   CatalogRoute: typeof CatalogRoute
+  HealthRoute: typeof HealthRoute
   JournalRoute: typeof JournalRoute
   LoginRoute: typeof LoginRoute
   PhotoshootRoute: typeof PhotoshootRoute
+  PrivacyRoute: typeof PrivacyRoute
   SignupRoute: typeof SignupRoute
+  TermsRoute: typeof TermsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -258,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app': {
@@ -272,6 +413,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/catalog'
       preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/journal': {
@@ -295,12 +443,89 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PhotoshootRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
       fullPath: '/signup'
       preLoaderRoute: typeof SignupRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/generations': {
+      id: '/admin/generations'
+      path: '/generations'
+      fullPath: '/admin/generations'
+      preLoaderRoute: typeof AdminGenerationsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ledger': {
+      id: '/admin/ledger'
+      path: '/ledger'
+      fullPath: '/admin/ledger'
+      preLoaderRoute: typeof AdminLedgerRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/logs': {
+      id: '/admin/logs'
+      path: '/logs'
+      fullPath: '/admin/logs'
+      preLoaderRoute: typeof AdminLogsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/moderation': {
+      id: '/admin/moderation'
+      path: '/moderation'
+      fullPath: '/admin/moderation'
+      preLoaderRoute: typeof AdminModerationRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/plans': {
+      id: '/admin/plans'
+      path: '/plans'
+      fullPath: '/admin/plans'
+      preLoaderRoute: typeof AdminPlansRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/profile': {
+      id: '/admin/profile'
+      path: '/profile'
+      fullPath: '/admin/profile'
+      preLoaderRoute: typeof AdminProfileRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/providers': {
+      id: '/admin/providers'
+      path: '/providers'
+      fullPath: '/admin/providers'
+      preLoaderRoute: typeof AdminProvidersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRouteRoute
     }
     '/app/': {
       id: '/app/'
@@ -337,6 +562,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCatalogRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/create': {
+      id: '/app/create'
+      path: '/create'
+      fullPath: '/app/create'
+      preLoaderRoute: typeof AppCreateRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/creations': {
       id: '/app/creations'
       path: '/creations'
@@ -344,32 +576,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppCreationsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/editor': {
-      id: '/app/editor'
-      path: '/editor'
-      fullPath: '/app/editor'
-      preLoaderRoute: typeof AppEditorRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/models': {
-      id: '/app/models'
-      path: '/models'
-      fullPath: '/app/models'
-      preLoaderRoute: typeof AppModelsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/photoshoot': {
       id: '/app/photoshoot'
       path: '/photoshoot'
       fullPath: '/app/photoshoot'
       preLoaderRoute: typeof AppPhotoshootRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/app/projects': {
-      id: '/app/projects'
-      path: '/projects'
-      fullPath: '/app/projects'
-      preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/settings': {
@@ -382,16 +593,42 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteRouteChildren {
+  AdminGenerationsRoute: typeof AdminGenerationsRoute
+  AdminLedgerRoute: typeof AdminLedgerRoute
+  AdminLogsRoute: typeof AdminLogsRoute
+  AdminModerationRoute: typeof AdminModerationRoute
+  AdminPlansRoute: typeof AdminPlansRoute
+  AdminProfileRoute: typeof AdminProfileRoute
+  AdminProvidersRoute: typeof AdminProvidersRoute
+  AdminUsersRoute: typeof AdminUsersRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminGenerationsRoute: AdminGenerationsRoute,
+  AdminLedgerRoute: AdminLedgerRoute,
+  AdminLogsRoute: AdminLogsRoute,
+  AdminModerationRoute: AdminModerationRoute,
+  AdminPlansRoute: AdminPlansRoute,
+  AdminProfileRoute: AdminProfileRoute,
+  AdminProvidersRoute: AdminProvidersRoute,
+  AdminUsersRoute: AdminUsersRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
+
 interface AppRouteChildren {
   AppBillingRoute: typeof AppBillingRoute
   AppBrandKitRoute: typeof AppBrandKitRoute
   AppCampaignsRoute: typeof AppCampaignsRoute
   AppCatalogRoute: typeof AppCatalogRoute
+  AppCreateRoute: typeof AppCreateRoute
   AppCreationsRoute: typeof AppCreationsRoute
-  AppEditorRoute: typeof AppEditorRoute
-  AppModelsRoute: typeof AppModelsRoute
   AppPhotoshootRoute: typeof AppPhotoshootRoute
-  AppProjectsRoute: typeof AppProjectsRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -401,11 +638,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppBrandKitRoute: AppBrandKitRoute,
   AppCampaignsRoute: AppCampaignsRoute,
   AppCatalogRoute: AppCatalogRoute,
+  AppCreateRoute: AppCreateRoute,
   AppCreationsRoute: AppCreationsRoute,
-  AppEditorRoute: AppEditorRoute,
-  AppModelsRoute: AppModelsRoute,
   AppPhotoshootRoute: AppPhotoshootRoute,
-  AppProjectsRoute: AppProjectsRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppIndexRoute: AppIndexRoute,
 }
@@ -414,12 +649,16 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   CatalogRoute: CatalogRoute,
+  HealthRoute: HealthRoute,
   JournalRoute: JournalRoute,
   LoginRoute: LoginRoute,
   PhotoshootRoute: PhotoshootRoute,
+  PrivacyRoute: PrivacyRoute,
   SignupRoute: SignupRoute,
+  TermsRoute: TermsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

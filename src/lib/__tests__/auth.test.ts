@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { loginSchema } from '../../routes/login';
 import { signupSchema } from '../../routes/signup';
 import { authService, DEMO_PROFILES } from '../auth-service';

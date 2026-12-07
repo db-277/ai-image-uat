@@ -74,8 +74,8 @@ describe('Step 2: Interactive Landing Page Components & Math', () => {
       LOOKBOOK_ITEMS.forEach((item) => {
         expect(item.id).toBeTruthy();
         expect(item.title).toBeTruthy();
-        expect(item.flatlayUrl).toMatch(/^https:\/\//);
-        expect(item.renderUrl).toMatch(/^https:\/\//);
+        expect(item.flatlayUrl).toMatch(/^(https:\/\/|\/creatives\/)/);
+        expect(item.renderUrl).toMatch(/^(https:\/\/|\/creatives\/)/);
         expect(item.credits).toBeGreaterThan(0);
       });
     });

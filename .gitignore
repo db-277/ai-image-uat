@@ -8,3 +8,7 @@ dist
 .env
 .env.*
 !.env.example
+.atelier-telemetry.json
+.atelier-auth-users.json
+.atelier-jobs.json
+.atelier-*.tmp

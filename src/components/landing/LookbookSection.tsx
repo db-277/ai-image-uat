@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ArrowUpRight, Camera, Sparkles, X, Check } from 'lucide-react';
+import { Camera, X } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
+import { PerspectiveCarousel } from '../ui/atelier-motion';
 
 export interface LookbookItem {
   id: string;
@@ -19,183 +20,158 @@ export interface LookbookItem {
 
 export const LOOKBOOK_ITEMS: LookbookItem[] = [
   {
-    id: 'look-saree',
-    category: 'Indian Ethnic',
-    tag: 'BANARASI SILK · AW/26',
-    title: 'Emerald Kanjivaram Zari Saree',
-    model: 'Mira K. (Mumbai)',
-    location: 'Palatial Sunlit Courtyard',
+    id: 'lb-camel-coat',
+    category: 'Womenswear',
+    tag: 'OUTERWEAR · AW/26',
+    title: 'Oversized Camel Cashmere Wrap Coat',
+    model: 'Camille D. (Paris)',
+    location: 'Sunlit European Limestone Street',
+    engine: 'Google Gemini 2.1 (Ultra Realism)',
+    renderTime: '1.1s',
+    credits: 2,
+    flatlayUrl: '/creatives/lb-camel-coat.jpg',
+    renderUrl: '/creatives/lb-camel-coat.jpg',
+    promptSnippet: '85mm street editorial motion, camel cashmere wrap coat over ivory ribbed knit.',
+  },
+  {
+    id: 'lb-linen-suit',
+    category: 'Menswear',
+    tag: 'TAILORING · SS/26',
+    title: 'Slate-Gray Double-Breasted Linen Suit',
+    model: 'Matteo B. (Milan)',
+    location: 'Mediterranean Stone Courtyard',
     engine: 'Google Gemini 2.1 (Ultra Realism)',
     renderTime: '1.2s',
     credits: 2,
-    flatlayUrl: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: 'Soft morning raking light, authentic gold zari weave reflectance, natural pleating drape.',
+    flatlayUrl: '/creatives/lb-linen-suit.jpg',
+    renderUrl: '/creatives/lb-linen-suit.jpg',
+    promptSnippet: 'Relaxed slate linen tailoring over crisp white tee, natural courtyard daylight.',
   },
   {
-    id: 'look-lehenga',
-    category: 'Indian Ethnic',
-    tag: 'BRIDAL COUTURE · 08 IMAGES',
-    title: 'Crimson Velvet Floral Embroidered Lehenga',
-    model: 'Ananya S. (Jaipur)',
-    location: 'Amber Fort Architectural Arch',
+    id: 'lb-kids-girl',
+    category: 'Kidswear',
+    tag: 'KIDS STUDIO · SS/26',
+    title: 'Cropped Denim Jacket & Ribbed Knit Dress',
+    model: 'Mia V. (London)',
+    location: 'Minimalist Daylight Studio',
     engine: 'Seedream 5.5 (Speed & Draping)',
     renderTime: '0.9s',
-    credits: 4,
-    flatlayUrl: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1583391733956-3750e0ff4e8b?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: 'Heavy flare volumetric simulation, hand-embroidery thread texture, golden hour warmth.',
-  },
-  {
-    id: 'look-menswear',
-    category: 'Western Couture',
-    tag: 'SARTORIAL · BESPOKE',
-    title: 'Double-Breasted Italian Wool Overcoat',
-    model: 'Julian V. (Milan)',
-    location: 'Brutalist Concrete Gallery',
-    engine: 'Google Gemini 2.1 (Ultra Realism)',
-    renderTime: '1.3s',
     credits: 2,
-    flatlayUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4dae35?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: 'Razor-sharp lapel roll, structured shoulder drape, high-contrast architectural lighting.',
+    flatlayUrl: '/creatives/lb-kids-girl.jpg',
+    renderUrl: '/creatives/lb-kids-girl.jpg',
+    promptSnippet: 'Light-wash cropped denim over cream ribbed knit dress, clean studio daylight.',
   },
   {
-    id: 'look-gown',
-    category: 'Western Couture',
-    tag: 'EVENINGWEAR · RED CARPET',
-    title: 'Sculptural Duchesse Satin Runway Gown',
-    model: 'Elena R. (Paris)',
-    location: 'Chiaroscuro Daylight Studio',
+    id: 'lb-ivory-blouse',
+    category: 'Womenswear',
+    tag: 'CONTEMPORARY · GALLERY',
+    title: 'Ivory Silk Asymmetric Blouse & Wool Trousers',
+    model: 'Nadia K. (Berlin)',
+    location: 'Minimalist Modern Art Gallery',
     engine: 'Fal Creative (Specular Reflection)',
-    renderTime: '1.5s',
-    credits: 4,
-    flatlayUrl: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: 'Liquid sheen gradient, architectural train flow, hour-glass couture seam fidelity.',
-  },
-  {
-    id: 'look-kurti',
-    category: 'Indian Ethnic',
-    tag: 'CASUAL LUXURY · SS/26',
-    title: 'Raw Chanderi Silk Kurti Ensemble',
-    model: 'Devi R. (Bengaluru)',
-    location: 'Minimal Modern Daylight Loft',
-    engine: 'GPT Image 2.5 (Commercial)',
     renderTime: '1.4s',
-    credits: 2,
-    flatlayUrl: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1566737236500-c8ac43014a67?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: 'Nordic diffuse window illumination, clean linen transparency, relaxed elegance.',
+    credits: 4,
+    flatlayUrl: '/creatives/lb-ivory-blouse.jpg',
+    renderUrl: '/creatives/lb-ivory-blouse.jpg',
+    promptSnippet: 'Asymmetric ivory silk sheen tucked into wide-leg black wool trousers, window light.',
   },
   {
-    id: 'look-streetwear',
-    category: 'Western Couture',
-    tag: 'AVANT-GARDE · 04 LOOKS',
-    title: 'Heavyweight Selvedge Trench & Pleated Cargo',
-    model: 'Kenji T. (Tokyo)',
-    location: 'Shibuya Neon Night Studio',
-    engine: 'Seedream 5.5 (Speed & Draping)',
-    renderTime: '0.8s',
+    id: 'lb-denim-overshirt',
+    category: 'Menswear',
+    tag: 'DENIM · STUDIO',
+    title: 'Raw Indigo Selvedge Denim Overshirt',
+    model: 'Devon R. (New York)',
+    location: 'Industrial Concrete Loft',
+    engine: 'GPT Image 2.5 (Commercial)',
+    renderTime: '1.0s',
     credits: 2,
-    flatlayUrl: 'https://images.unsplash.com/photo-1576995853123-5a10305d93c0?auto=format&fit=crop&w=800&q=90',
-    renderUrl: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1400&q=95',
-    promptSnippet: '14oz ring-spun denim crease mapping, cinematic rim lighting, structured posture.',
+    flatlayUrl: '/creatives/lb-denim-overshirt.jpg',
+    renderUrl: '/creatives/lb-denim-overshirt.jpg',
+    promptSnippet: 'Boxy raw indigo denim overshirt over heavyweight cream tee, crisp loft light.',
+  },
+  {
+    id: 'lb-kids-boy',
+    category: 'Kidswear',
+    tag: 'KIDS STUDIO · AW/26',
+    title: 'Tailored Beige Linen Overshirt & Chinos',
+    model: 'Leo T. (Amsterdam)',
+    location: 'Minimalist Concrete Studio',
+    engine: 'Seedream 5.5 (Speed & Draping)',
+    renderTime: '0.9s',
+    credits: 2,
+    flatlayUrl: '/creatives/lb-kids-boy.jpg',
+    renderUrl: '/creatives/lb-kids-boy.jpg',
+    promptSnippet: 'Relaxed beige linen overshirt over white tee and navy chinos, soft studio light.',
   },
 ];
 
 export const LookbookSection: React.FC = () => {
-  const [filter, setFilter] = useState<'All' | 'Indian Ethnic' | 'Western Couture'>('All');
+  const [activeIndex, setActiveIndex] = useState(0);
   const [activeItem, setActiveItem] = useState<LookbookItem | null>(null);
 
-  const filtered = filter === 'All'
-    ? LOOKBOOK_ITEMS
-    : LOOKBOOK_ITEMS.filter((i) => i.category === filter);
+  const filtered = LOOKBOOK_ITEMS;
+  const safeIndex = activeIndex >= filtered.length ? 0 : activeIndex;
 
   return (
-    <section className="py-20 border-t border-white/10 bg-[#0e0e11] text-white" id="lookbook">
+    <section className="py-24 bg-white text-zinc-950" id="lookbook">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
-        {/* Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-mono font-semibold text-emerald-400 uppercase tracking-widest mb-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              01 // Interactive Editorial Lookbook
-            </div>
-            <h2 className="text-3xl sm:text-5xl font-display font-light text-white tracking-tight">
-              Campaigns created in <em className="text-emerald-400 not-italic">seconds.</em>
-            </h2>
-            <p className="mt-3 text-slate-400 text-sm max-w-xl">
-              Inspect how flat-lay garment cuts are draped with photorealistic physics across ethnic couture and Western tailoring.
-            </p>
-          </div>
-
-          {/* Filter Pills */}
-          <div className="flex items-center gap-2 bg-white/5 p-1 rounded-full border border-white/10 self-start md:self-auto">
-            {(['All', 'Indian Ethnic', 'Western Couture'] as const).map((cat) => (
-              <button
-                key={cat}
-                onClick={() => setFilter(cat)}
-                className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
-                  filter === cat
-                    ? 'bg-emerald-400 text-black font-semibold shadow-md'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
+        {/* Clean Editorial Header */}
+        <div className="mb-10">
+          <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500 block mb-2">
+            Curated Lookbook
+          </span>
+          <h2 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-zinc-950">
+            Editorial <em className="italic text-zinc-600">campaigns,</em> created in seconds.
+          </h2>
         </div>
 
-        {/* Lookbook Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filtered.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => setActiveItem(item)}
-              className="group cursor-pointer rounded-2xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.05] hover:border-emerald-400/40 transition-all overflow-hidden flex flex-col justify-between"
-            >
-              <div className="relative aspect-[3/4] overflow-hidden bg-black/60">
+        {/* 3D Perspective Carousel */}
+        <div className="mb-10 rounded-3xl border border-zinc-200/80 bg-[#FAF9F6] p-4 sm:p-6">
+          <PerspectiveCarousel
+            slides={filtered.map((item) => ({
+              id: item.id,
+              title: item.title,
+              subtitle: item.model,
+              tag: item.tag,
+              image: item.renderUrl,
+              meta: `${item.engine.split(' ')[0]} · ${item.renderTime} · ${item.credits} Credits`,
+            }))}
+            activeIndex={safeIndex}
+            onSelectIndex={setActiveIndex}
+            onInspectSlide={(slide) => {
+              const found = filtered.find((f) => f.id === slide.id);
+              if (found) setActiveItem(found);
+            }}
+          />
+        </div>
+
+        {/* Pure-Visual Portrait Strip (Zero Text Clutter at Rest) */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+          {filtered.map((item, idx) => {
+            const isSelected = idx === safeIndex;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                className={`group relative aspect-[3/4] rounded-xl overflow-hidden transition-all text-left ${
+                  isSelected
+                    ? 'ring-2 ring-zinc-950 ring-offset-2 ring-offset-white shadow-lg'
+                    : 'opacity-80 hover:opacity-100'
+                }`}
+              >
                 <img
                   src={item.renderUrl}
                   alt={item.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
-
-                {/* Flatlay inset pill */}
-                <div className="absolute bottom-3 left-3 flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-black/70 backdrop-blur-md border border-white/10">
-                  <img
-                    src={item.flatlayUrl}
-                    alt="Source"
-                    className="w-6 h-6 rounded object-cover border border-white/20"
-                  />
-                  <span className="text-[10px] font-mono font-medium text-slate-300">
-                    Source Flat-Lay
-                  </span>
-                </div>
-
-                {/* Open inspection button */}
-                <div className="absolute top-3 right-3 w-8 h-8 rounded-full bg-black/70 backdrop-blur-md border border-white/10 flex items-center justify-center text-white opacity-0 group-hover:opacity-100 transition-opacity">
-                  <ArrowUpRight size={15} />
-                </div>
-              </div>
-
-              <div className="p-5">
-                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 uppercase mb-1">
-                  <span>{item.tag}</span>
-                  <span className="text-emerald-400 font-semibold">{item.renderTime}</span>
-                </div>
-                <h3 className="text-base font-semibold text-white group-hover:text-emerald-400 transition-colors">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+                <span className="absolute bottom-2.5 left-2.5 right-2.5 text-[11px] font-medium text-white truncate opacity-0 group-hover:opacity-100 transition-opacity">
                   {item.title}
-                </h3>
-                <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-slate-400">
-                  <span>{item.model}</span>
-                  <span className="font-mono text-[11px] text-slate-500">{item.engine.split(' ')[0]}</span>
-                </div>
-              </div>
-            </div>
-          ))}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

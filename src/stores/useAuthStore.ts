@@ -14,42 +14,94 @@ interface AuthState {
   initAuth: () => Promise<void>;
 }
 
+export function getStoredCredits(userId?: string): number {
+  if (!userId || typeof localStorage === 'undefined') return 0;
+  const raw = localStorage.getItem(`atelier-credits-v1:${userId}`);
+  if (!raw) return 0;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function setStoredCredits(userId: string | undefined, credits: number): void {
+  if (!userId || typeof localStorage === 'undefined') return;
+  localStorage.setItem(`atelier-credits-v1:${userId}`, String(Math.max(0, Math.floor(credits))));
+}
+
+const AUTH_USER_KEY = 'atelier-auth-user-v1';
+
+function setStoredAuthUser(user: User | null): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    if (user) {
+      sessionStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem(AUTH_USER_KEY);
+    }
+  } catch {
+    // Non-fatal
+  }
+}
+
+export function restoreStoredAuthUser(): User | null {
+  if (typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(AUTH_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as User;
+    return parsed?.id && parsed?.email ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   isAuthenticated: false,
   isInitialized: false,
-  creditBalance: 120, // Default demo/initial buffer
+  creditBalance: 0,
 
   setAuth: (auth: AuthResponse) => {
     tokenStorage.setAccessToken(auth.accessToken);
     tokenStorage.setRefreshToken(auth.refreshToken);
+    const balance = auth.user.creditBalance ?? getStoredCredits(auth.user.id);
+    setStoredCredits(auth.user.id, balance);
+    const nextUser = { ...auth.user, creditBalance: balance };
+    setStoredAuthUser(nextUser);
     set({
-      user: auth.user,
+      user: nextUser,
       isAuthenticated: true,
-      creditBalance: auth.user.creditBalance ?? 120,
+      creditBalance: balance,
     });
   },
 
   updateUser: (updatedFields: Partial<User>) => {
     const current = get().user;
     if (current) {
-      set({ user: { ...current, ...updatedFields } });
+      const nextUser = { ...current, ...updatedFields };
+      setStoredAuthUser(nextUser);
+      set({ user: nextUser });
     }
   },
 
   updateCreditBalance: (credits: number) => {
-    set({ creditBalance: credits });
+    const safeCredits = Math.max(0, Math.floor(credits));
+    set({ creditBalance: safeCredits });
     const current = get().user;
     if (current) {
-      set({ user: { ...current, creditBalance: credits } });
+      setStoredCredits(current.id, safeCredits);
+      const nextUser = { ...current, creditBalance: safeCredits };
+      setStoredAuthUser(nextUser);
+      set({ user: nextUser });
     }
   },
 
   logout: () => {
     tokenStorage.clearTokens();
+    setStoredAuthUser(null);
     set({
       user: null,
       isAuthenticated: false,
+      creditBalance: 0,
     });
   },
 
@@ -68,7 +120,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       set({
         user,
         isAuthenticated: true,
-        creditBalance: user.creditBalance ?? 120,
+        creditBalance: user.creditBalance ?? 0,
         isInitialized: true,
       });
     } catch {

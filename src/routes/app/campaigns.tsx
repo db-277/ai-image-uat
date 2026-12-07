@@ -1,27 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import * as Dialog from '@radix-ui/react-dialog'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { campaignSchema, type CampaignInput } from '../../lib/schemas'
 import {
   ArrowUpRight,
-  CalendarDays,
   Plus,
-  Sparkles,
-  Layers3,
-  Users,
-  Camera,
-  Film,
-  CheckCircle2,
-  Clock,
   Download,
-  Share2,
   Eye,
   X,
-  FileCheck2,
-  Sliders,
-  Check,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'

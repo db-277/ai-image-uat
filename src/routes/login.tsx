@@ -1,11 +1,10 @@
 import { createFileRoute, Link, useNavigate, useSearch } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Loader2, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, KeyRound, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
 import { authService } from '../lib/auth-service';
-import { authApi } from '../lib/api/endpoints';
 
 export const loginSchema = z.object({
   email: z.string().email('Please enter a valid work email address'),
@@ -82,11 +81,10 @@ export function Login() {
       if (url && url !== '#social-oauth') {
         window.location.href = url;
       } else {
-        // Fallback for evaluator/demo
-        handleDemoLogin('creator');
+        toast.error('Google Sign-In is not configured. Connect your backend or Supabase OAuth credentials.');
       }
     } catch {
-      toast.error('Google Sign-In is temporarily unavailable in demo mode.');
+      toast.error('Unable to start Google Sign-In. Please try again later.');
     }
   };
 
@@ -98,12 +96,15 @@ export function Login() {
     }
     setIsForgotSubmitting(true);
     try {
-      await authApi.forgotPassword(forgotEmail);
-      setForgotSuccess(true);
-      toast.success('Password reset instructions sent to your email.');
+      const res = await authService.forgotPassword(forgotEmail);
+      if (res.success) {
+        setForgotSuccess(true);
+        toast.success(res.message || 'Password reset instructions sent to your email.');
+      } else {
+        toast.error(res.error || 'Unable to reach the password recovery service.');
+      }
     } catch {
-      setForgotSuccess(true); // Graceful recovery for preview
-      toast.info('If that email is registered, recovery instructions have been sent.');
+      toast.error('Unable to reach the password recovery service. Please try again.');
     } finally {
       setIsForgotSubmitting(false);
     }
@@ -114,7 +115,7 @@ export function Login() {
       {/* Visual Editorial Left Rail */}
       <div className="auth-art">
         <img
-          src="https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1400&q=90"
+          src="/creatives/hero-model-trench.jpg"
           alt="Haute Couture Editorial Campaign"
         />
         <div className="auth-art-overlay">
@@ -147,25 +148,27 @@ export function Login() {
           </h1>
           <p>Sign in to orchestrate luxury fashion photoshoots in minutes.</p>
 
-          {/* Mode Switcher */}
-          <div className="auth-mode-toggle" style={{ display: 'flex', gap: '8px', margin: '16px 0 20px', background: 'rgba(0,0,0,0.04)', padding: '4px', borderRadius: '8px' }}>
-            <button
-              type="button"
-              className={`button button-small ${authMode === 'direct' ? 'button-dark' : 'button-ghost'}`}
-              style={{ flex: 1, height: '36px', fontSize: '13px' }}
-              onClick={() => setAuthMode('direct')}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              className={`button button-small ${authMode === 'quick-demo' ? 'button-dark' : 'button-ghost'}`}
-              style={{ flex: 1, height: '36px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-              onClick={() => setAuthMode('quick-demo')}
-            >
-              <Sparkles size={14} /> 1-Click Demo
-            </button>
-          </div>
+          {/* Mode Switcher (demo access gated to dev / explicit preview flag) */}
+          {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_AUTH === 'true') && (
+            <div className="auth-mode-toggle" style={{ display: 'flex', gap: '8px', margin: '16px 0 20px', background: 'rgba(0,0,0,0.04)', padding: '4px', borderRadius: '8px' }}>
+              <button
+                type="button"
+                className={`button button-small ${authMode === 'direct' ? 'button-dark' : 'button-ghost'}`}
+                style={{ flex: 1, height: '36px', fontSize: '13px' }}
+                onClick={() => setAuthMode('direct')}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={`button button-small ${authMode === 'quick-demo' ? 'button-dark' : 'button-ghost'}`}
+                style={{ flex: 1, height: '36px', fontSize: '13px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                onClick={() => setAuthMode('quick-demo')}
+              >
+                <Sparkles size={14} /> 1-Click Demo
+              </button>
+            </div>
+          )}
 
           {authMode === 'direct' ? (
             <>
@@ -185,10 +188,10 @@ export function Login() {
                 Continue with Google
               </button>
 
-              <div className="auth-divider" style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '14px 0', color: 'rgba(0,0,0,0.35)', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
-                <span style={{ flex: 1, height: '1px', background: 'rgba(0,0,0,0.1)' }} />
+              <div className="auth-divider" style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '14px 0', color: 'var(--text-muted)', fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+                <span style={{ flex: 1, height: '1px', background: 'var(--border-subtle)' }} />
                 or with email
-                <span style={{ flex: 1, height: '1px', background: 'rgba(0,0,0,0.1)' }} />
+                <span style={{ flex: 1, height: '1px', background: 'var(--border-subtle)' }} />
               </div>
 
               {/* Email + Password Form */}
@@ -206,7 +209,7 @@ export function Login() {
                     autoComplete="email"
                     required
                   />
-                  {fieldErrors.email && <span className="field-error" style={{ color: '#d9383a', fontSize: '12px', marginTop: '4px', display: 'block' }}>{fieldErrors.email}</span>}
+                  {fieldErrors.email && <span className="field-error" style={{ color: '#f87171', fontSize: '12px', marginTop: '4px', display: 'block' }}>{fieldErrors.email}</span>}
                 </label>
 
                 <label>
@@ -222,7 +225,7 @@ export function Login() {
                     autoComplete="current-password"
                     required
                   />
-                  {fieldErrors.password && <span className="field-error" style={{ color: '#d9383a', fontSize: '12px', marginTop: '4px', display: 'block' }}>{fieldErrors.password}</span>}
+                  {fieldErrors.password && <span className="field-error" style={{ color: '#f87171', fontSize: '12px', marginTop: '4px', display: 'block' }}>{fieldErrors.password}</span>}
                 </label>
 
                 <div className="form-inline" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '8px 0 16px' }}>
@@ -235,7 +238,7 @@ export function Login() {
                       setForgotEmail(email);
                       setIsForgotPasswordOpen(true);
                     }}
-                    style={{ background: 'none', border: 'none', color: '#161616', textDecoration: 'underline', fontSize: '13px', cursor: 'pointer' }}
+                    style={{ background: 'none', border: 'none', color: 'var(--accent-gold-hover)', textDecoration: 'underline', fontSize: '13px', cursor: 'pointer' }}
                   >
                     Forgot password?
                   </button>
@@ -262,14 +265,14 @@ export function Login() {
           ) : (
             /* Quick Demo Access Box */
             <div className="quick-demo-container" style={{ display: 'flex', flexDirection: 'column', gap: '12px', margin: '10px 0' }}>
-              <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid rgba(0,0,0,0.08)', background: '#fdfbf7' }}>
+              <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <strong style={{ fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Sparkles size={15} color="#b58742" /> Studio Brand Creator
+                  <strong style={{ fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-primary)' }}>
+                    <Sparkles size={15} color="var(--accent-gold)" /> Studio Brand Creator
                   </strong>
-                  <span style={{ fontSize: '11px', background: '#eadecb', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>250 CREDITS</span>
+                  <span style={{ fontSize: '11px', background: 'rgba(212, 175, 55, 0.16)', color: 'var(--accent-gold-hover)', border: '1px solid rgba(212, 175, 55, 0.35)', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>250 CREDITS</span>
                 </div>
-                <p style={{ fontSize: '12px', color: '#666', margin: '0 0 10px', lineHeight: 1.4 }}>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px', lineHeight: 1.4 }}>
                   Test-drive garment draping, virtual casting, and high-fidelity 4K renders as Amelia Reed (Studio Serein).
                 </p>
                 <button
@@ -281,14 +284,14 @@ export function Login() {
                 </button>
               </div>
 
-              <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid rgba(0,0,0,0.08)', background: '#fafafa' }}>
+              <div style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-subtle)', background: 'var(--bg-surface)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-                  <strong style={{ fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <ShieldCheck size={15} color="#1b4d3e" /> Enterprise Studio Director
+                  <strong style={{ fontSize: '14px', display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-primary)' }}>
+                    <ShieldCheck size={15} color="#6ee7b7" /> Enterprise Studio Director
                   </strong>
-                  <span style={{ fontSize: '11px', background: '#dce8e3', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>1,000 CREDITS</span>
+                  <span style={{ fontSize: '11px', background: 'rgba(52, 211, 153, 0.14)', color: '#6ee7b7', border: '1px solid rgba(52, 211, 153, 0.3)', padding: '2px 8px', borderRadius: '999px', fontWeight: 600 }}>1,000 CREDITS</span>
                 </div>
-                <p style={{ fontSize: '12px', color: '#666', margin: '0 0 10px', lineHeight: 1.4 }}>
+                <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '0 0 10px', lineHeight: 1.4 }}>
                   Full multi-brand access, batch ZIP export, custom AI persona generation, and commercial clearance ledger.
                 </p>
                 <button
@@ -315,16 +318,16 @@ export function Login() {
       {/* Forgot Password Modal */}
       {isForgotPasswordOpen && (
         <div className="modal-backdrop" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: '20px' }}>
-          <div className="modal-card" style={{ background: '#fff', borderRadius: '14px', padding: '28px', maxWidth: '440px', width: '100%', boxShadow: '0 20px 40px rgba(0,0,0,0.2)' }}>
-            <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 600 }}>Reset your password</h3>
-            <p style={{ margin: '0 0 16px', fontSize: '13px', color: '#666', lineHeight: 1.5 }}>
+          <div className="modal-card" style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-strong)', color: 'var(--text-primary)', borderRadius: '14px', padding: '28px', maxWidth: '440px', width: '100%', boxShadow: '0 20px 40px rgba(0,0,0,0.65)' }}>
+            <h3 style={{ margin: '0 0 8px', fontSize: '18px', fontWeight: 600, color: 'var(--text-primary)' }}>Reset your password</h3>
+            <p style={{ margin: '0 0 16px', fontSize: '13px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
               Enter your registered work email and we will send you secure recovery instructions.
             </p>
 
             {forgotSuccess ? (
               <div style={{ textAlign: 'center', padding: '16px 0' }}>
-                <CheckCircle2 size={36} color="#1b4d3e" style={{ margin: '0 auto 12px' }} />
-                <p style={{ fontSize: '14px', fontWeight: 500, margin: '0 0 16px' }}>Recovery link dispatched!</p>
+                <CheckCircle2 size={36} color="#6ee7b7" style={{ margin: '0 auto 12px' }} />
+                <p style={{ fontSize: '14px', fontWeight: 500, margin: '0 0 16px', color: 'var(--text-primary)' }}>Recovery link dispatched!</p>
                 <button
                   type="button"
                   className="button button-dark button-full"

@@ -1,4 +1,4 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
 // Load official Supabase credentials from environment
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
@@ -14,6 +14,22 @@ export const supabase: SupabaseClient | null =
   supabaseUrl && supabaseAnonKey
     ? createClient(supabaseUrl, supabaseAnonKey, {
         auth: {
+          persistSession: isBrowser,
+          autoRefreshToken: isBrowser,
+          detectSessionInUrl: isBrowser,
+        },
+      })
+    : null;
+
+/**
+ * Isolated Supabase Client for the Owner Admin Control Plane (/admin).
+ * Uses a dedicated storageKey so signing into /app in another tab never overwrites /admin.
+ */
+export const adminSupabase: SupabaseClient | null =
+  supabaseUrl && supabaseAnonKey
+    ? createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          storageKey: 'atelier-admin-supabase-auth',
           persistSession: isBrowser,
           autoRefreshToken: isBrowser,
           detectSessionInUrl: isBrowser,
@@ -84,7 +100,7 @@ export const supabaseAuth = {
   /**
    * Subscribes to Supabase authentication state changes
    */
-  onAuthStateChange(callback: (event: string, session: any) => void) {
+  onAuthStateChange(callback: (event: string, session: Session | null) => void) {
     if (!supabase) return { unsubscribe: () => {} };
     const {
       data: { subscription },

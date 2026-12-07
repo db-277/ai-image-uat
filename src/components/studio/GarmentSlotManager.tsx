@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Check, CloudUpload, Image as ImageIcon, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Check, CloudUpload, Image as Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { ClothingType, DemographicsCategory } from '../../lib/api/types';
 import {
@@ -71,10 +71,10 @@ export function GarmentSlotManager({
     <div className="garment-slot-manager" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
       {/* Demographic Selector Tabs */}
       <div>
-        <span style={{ fontSize: '11px', fontWeight: 600, color: '#888', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
           GENDER / DEMOGRAPHIC
         </span>
-        <div style={{ display: 'flex', background: '#f5f2eb', borderRadius: '6px', padding: '2px', gap: '2px' }}>
+        <div style={{ display: 'flex', background: 'var(--bg-elevated)', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '2px', gap: '2px' }}>
           {[
             { id: 'WOMEN', label: "Women's" },
             { id: 'MEN', label: "Men's" },
@@ -93,11 +93,11 @@ export function GarmentSlotManager({
               style={{
                 flex: 1,
                 fontSize: '11px',
-                padding: '5px 0',
+                padding: '6px 0',
                 borderRadius: '4px',
                 border: 'none',
-                background: demographic === d.id ? '#1b4d3e' : 'transparent',
-                color: demographic === d.id ? '#fff' : '#444',
+                background: demographic === d.id ? 'var(--accent-gold)' : 'transparent',
+                color: demographic === d.id ? '#08080a' : 'var(--text-secondary)',
                 fontWeight: demographic === d.id ? 600 : 400,
                 cursor: 'pointer',
               }}
@@ -109,7 +109,7 @@ export function GarmentSlotManager({
       </div>
 
       {/* Apparel Category Dropdown */}
-      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#333' }}>
+      <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px', fontWeight: 600, color: 'var(--text-secondary)' }}>
         APPAREL CATEGORY
         <select
           value={clothingType}
@@ -117,9 +117,10 @@ export function GarmentSlotManager({
           style={{
             height: '38px',
             borderRadius: '6px',
-            border: '1px solid #d4cebe',
+            border: '1px solid var(--border-strong)',
             padding: '0 10px',
-            background: '#fff',
+            background: 'var(--bg-elevated)',
+            color: 'var(--text-primary)',
             fontSize: '13px',
             fontWeight: 500,
           }}
@@ -133,10 +134,10 @@ export function GarmentSlotManager({
       </label>
 
       {/* Quick 1-Click Master Presets */}
-      <div style={{ background: '#f9f7f2', padding: '10px 12px', borderRadius: '8px', border: '1px solid #ede8de' }}>
+      <div style={{ background: 'var(--bg-elevated)', padding: '10px 12px', borderRadius: '8px', border: '1px solid var(--border-subtle)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-          <span style={{ fontSize: '11px', fontWeight: 600, color: '#888', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <Sparkles size={12} color="#b58742" /> Studio Test Presets
+          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <Sparkles size={12} color="var(--accent-gold)" /> Studio Test Presets
           </span>
         </div>
         <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
@@ -148,8 +149,9 @@ export function GarmentSlotManager({
               style={{
                 fontSize: '11px',
                 padding: '4px 8px',
-                background: '#fff',
-                border: '1px solid #e0d8ca',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-subtle)',
+                color: 'var(--text-secondary)',
                 borderRadius: '4px',
                 cursor: 'pointer',
                 fontWeight: 500,
@@ -172,27 +174,27 @@ export function GarmentSlotManager({
               key={slot.id}
               style={{
                 borderRadius: '8px',
-                border: isUploaded ? '2px solid #1b4d3e' : '1px dashed #c8c0b0',
-                background: isUploaded ? '#f6f9f7' : '#fff',
+                border: isUploaded ? '1px solid var(--accent-gold)' : '1px dashed var(--border-strong)',
+                background: isUploaded ? 'rgba(212, 175, 55, 0.08)' : 'var(--bg-elevated)',
                 padding: '12px',
                 position: 'relative',
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <span style={{ fontSize: '12px', fontWeight: 600 }}>
+                <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
                   {slot.label}{' '}
                   {slot.required ? (
-                    <span style={{ color: '#b58742', fontSize: '10px' }}>(Required)</span>
+                    <span style={{ color: 'var(--accent-gold)', fontSize: '10px' }}>(Required)</span>
                   ) : (
-                    <span style={{ color: '#888', fontSize: '10px' }}>(Optional)</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '10px' }}>(Optional)</span>
                   )}
                 </span>
                 {isUploaded ? (
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#1b4d3e', fontWeight: 600 }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: '#6ee7b7', fontWeight: 600 }}>
                     <Check size={12} /> Ready
                   </span>
                 ) : (
-                  <span style={{ fontSize: '11px', color: '#888' }}>Empty</span>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Empty</span>
                 )}
               </div>
 
@@ -206,11 +208,11 @@ export function GarmentSlotManager({
                       height: '74px',
                       objectFit: 'cover',
                       borderRadius: '6px',
-                      border: '1px solid #e0dad0',
+                      border: '1px solid var(--border-subtle)',
                     }}
                   />
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <p style={{ margin: '0 0 6px', fontSize: '12px', color: '#555', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <p style={{ margin: '0 0 6px', fontSize: '12px', color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       High-resolution drape ready
                     </p>
                     <div style={{ display: 'flex', gap: '8px' }}>
@@ -220,8 +222,9 @@ export function GarmentSlotManager({
                         style={{
                           fontSize: '11px',
                           padding: '3px 8px',
-                          background: '#fff',
-                          border: '1px solid #d4cebe',
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-strong)',
+                          color: 'var(--text-primary)',
                           borderRadius: '4px',
                           cursor: 'pointer',
                         }}
@@ -234,9 +237,9 @@ export function GarmentSlotManager({
                         style={{
                           fontSize: '11px',
                           padding: '3px 8px',
-                          background: '#fff',
-                          border: '1px solid #e8bcbc',
-                          color: '#d9383a',
+                          background: 'rgba(248, 113, 113, 0.1)',
+                          border: '1px solid rgba(248, 113, 113, 0.35)',
+                          color: '#fca5a5',
                           borderRadius: '4px',
                           cursor: 'pointer',
                           display: 'flex',
@@ -265,14 +268,14 @@ export function GarmentSlotManager({
                     padding: '16px 12px',
                     cursor: 'pointer',
                     textAlign: 'center',
-                    background: 'rgba(0,0,0,0.01)',
+                    background: 'rgba(255,255,255,0.02)',
                     borderRadius: '6px',
                   }}
                 >
-                  <CloudUpload size={20} color="#888" style={{ marginBottom: '6px' }} />
-                  <strong style={{ fontSize: '12px', color: '#333' }}>Drop flat-lay or click to upload</strong>
-                  <span style={{ fontSize: '11px', color: '#888', marginTop: '2px' }}>{slot.hint}</span>
-                  <small style={{ fontSize: '10px', color: '#aaa', marginTop: '4px' }}>PNG, JPG, WEBP up to 30MB</small>
+                  <CloudUpload size={20} color="var(--accent-gold)" style={{ marginBottom: '6px' }} />
+                  <strong style={{ fontSize: '12px', color: 'var(--text-primary)' }}>Drop flat-lay or click to upload</strong>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>{slot.hint}</span>
+                  <small style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px' }}>PNG, JPG, WEBP up to 30MB</small>
                 </div>
               )}
 

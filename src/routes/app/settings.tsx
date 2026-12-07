@@ -1,5 +1,520 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
-import { toast } from 'sonner'
-export const Route=createFileRoute('/app/settings')({component:Settings})
-function Settings(){const [email,setEmail]=useState(true);const [digest,setDigest]=useState(false);const [mode,setMode]=useState('Automatic');return <div className="page-stack"><div className="studio-heading"><div><div className="eyebrow">MANAGE / PREFERENCES</div><h1>Make the studio <em>yours.</em></h1><p>Workspace preferences and creative defaults.</p></div><button className="button button-dark" onClick={()=>toast.success('Preferences saved in this prototype session.')}>Save preferences</button></div><div className="settings-layout"><section className="settings-panel"><div className="eyebrow">NOTIFICATIONS</div><h2>Stay in the loop</h2><div className="setting-row"><div><strong>Project and review updates</strong><small>Receive updates when a project needs your attention.</small></div><button className={`toggle ${email?'toggle-on':''}`} onClick={()=>setEmail(!email)}><i/></button></div><div className="setting-row"><div><strong>Studio digest</strong><small>A weekly summary of activity and creative output.</small></div><button className={`toggle ${digest?'toggle-on':''}`} onClick={()=>setDigest(!digest)}><i/></button></div></section><section className="settings-panel"><div className="eyebrow">CREATIVE DEFAULTS</div><h2>AI provider routing</h2><p className="settings-desc">Choose how future image-generation requests should be routed. Providers are not connected in this prototype.</p><label className="field-label">Routing preference<select value={mode} onChange={e=>setMode(e.target.value)}><option>Automatic</option><option>Advanced selection</option></select></label><div className="setting-row"><div><strong>Provider availability fallback</strong><small>Planned: route to an eligible provider when one is unavailable.</small></div><span className="planned-tag">PLANNED</span></div></section></div></div>}
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  LogOut,
+  ShieldCheck,
+  Trash2,
+  User as UserIcon,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { authService } from '../../lib/auth-service';
+import { tokenStorage } from '../../lib/api/client';
+import { deleteAccountServerFn } from '../../lib/server/auth';
+import { formatIST } from '../../lib/time';
+import { SelectField } from '../../components/ui/SelectField';
+
+export const Route = createFileRoute('/app/settings')({ component: Settings });
+
+function ToggleRow({
+  title,
+  description,
+  enabled,
+  onToggle,
+}: {
+  title: string;
+  description: string;
+  enabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-3.5">
+      <div>
+        <div className="text-[13px] font-medium text-zinc-900">{title}</div>
+        <div className="text-[12px] text-zinc-500">{description}</div>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={enabled}
+        onClick={onToggle}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
+          enabled ? 'bg-zinc-900' : 'bg-zinc-300'
+        }`}
+      >
+        <span
+          className={`block h-4.5 w-4.5 rounded-full bg-white transition-transform ${
+            enabled ? 'translate-x-5.5' : 'translate-x-1'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+const SETTINGS_KEY = 'atelier-settings-v1';
+
+function Settings() {
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const creditBalance = useAuthStore((s) => s.creditBalance);
+
+  const stored =
+    typeof localStorage !== 'undefined'
+      ? (() => {
+          try {
+            return JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null') as {
+              projectUpdates?: boolean;
+              studioDigest?: boolean;
+              autoArchive?: boolean;
+              routingMode?: string;
+              defaultResolution?: string;
+            } | null;
+          } catch {
+            return null;
+          }
+        })()
+      : null;
+
+  // Profile form state
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [brandName, setBrandName] = useState(user?.brandName || '');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setFullName(user.fullName || '');
+      setBrandName(user.brandName || '');
+    }
+  }, [user]);
+
+  // Password form state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPasswords, setShowPasswords] = useState(false);
+  const [updatingPassword, setUpdatingPassword] = useState(false);
+
+  // Preferences state
+  const [projectUpdates, setProjectUpdates] = useState(stored?.projectUpdates ?? true);
+  const [studioDigest, setStudioDigest] = useState(stored?.studioDigest ?? false);
+  const [autoArchive, setAutoArchive] = useState(stored?.autoArchive ?? true);
+  const [routingMode, setRoutingMode] = useState(stored?.routingMode || 'Automatic');
+  const [defaultResolution, setDefaultResolution] = useState(
+    stored?.defaultResolution || '4K Ultra'
+  );
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingProfile(true);
+    try {
+      const res = await authService.updateProfile({ fullName, brandName });
+      if (!res.success) {
+        toast.error(res.error || 'Could not update profile.');
+        return;
+      }
+      toast.success('Profile details updated.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      toast.error('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error('New password and confirmation do not match.');
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const res = await authService.changePassword({
+        currentPassword: currentPassword || undefined,
+        newPassword,
+      });
+      if (!res.success) {
+        toast.error(res.error || 'Could not update password.');
+        return;
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success('Password updated successfully.');
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
+  const handleSavePreferences = () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify({
+          projectUpdates,
+          studioDigest,
+          autoArchive,
+          routingMode,
+          defaultResolution,
+        })
+      );
+    }
+    toast.success('Workspace preferences saved.');
+  };
+
+  const handleLogout = async () => {
+    await authService.logout();
+    void navigate({ to: '/login' });
+  };
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-8 pb-12">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            ACCOUNT &amp; WORKSPACE SETTINGS
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-zinc-900">
+            Profile, Security &amp; Preferences
+          </h1>
+          <p className="mt-1.5 text-[14px] text-zinc-500">
+            Manage your creator profile details, password, notifications, and render defaults.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleSavePreferences}
+          className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-900 px-5 text-[13px] font-semibold text-white transition-colors hover:bg-zinc-800"
+        >
+          <Check className="h-4 w-4" />
+          Save preferences
+        </button>
+      </div>
+
+      {/* Profile Details + Change Password */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <form
+          onSubmit={handleSaveProfile}
+          className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6"
+        >
+          <div className="flex items-center gap-2">
+            <UserIcon className="h-4 w-4 text-zinc-500" />
+            <div>
+              <h2 className="text-[15px] font-semibold text-zinc-900">Profile Details</h2>
+              <p className="text-[12px] text-zinc-500">
+                Your creator identity and active studio workspace.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-zinc-700">
+                Full Name
+              </label>
+              <input
+                type="text"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Your full name"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-zinc-700">
+                Brand / Studio Name
+              </label>
+              <input
+                type="text"
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                placeholder="ATELIER Studio"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  EMAIL
+                </div>
+                <div className="mt-0.5 truncate text-xs font-medium text-zinc-900">
+                  {user?.email || 'creator@atelier.studio'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  CREDITS AVAILABLE
+                </div>
+                <div className="mt-0.5 text-xs font-semibold text-zinc-900">
+                  {creditBalance} Cr
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  ACCOUNT ID
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-600">
+                  {user?.id || '—'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  LOGIN SESSION ID
+                </div>
+                <div className="mt-0.5 truncate font-mono text-[11px] font-semibold text-zinc-900">
+                  {user?.loginSessionId || '—'}
+                </div>
+              </div>
+              <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500">
+                  MEMBER SINCE (IST)
+                </div>
+                <div className="mt-0.5 text-[11px] text-zinc-700">
+                  {formatIST(user?.createdAt, { includeSeconds: false })}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button
+              type="submit"
+              disabled={savingProfile}
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {savingProfile ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+              Update Profile
+            </button>
+          </div>
+        </form>
+
+        <form
+          onSubmit={handleChangePassword}
+          className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-zinc-500" />
+              <div>
+                <h2 className="text-[15px] font-semibold text-zinc-900">Change Password</h2>
+                <p className="text-[12px] text-zinc-500">
+                  Update your login password (minimum 8 characters).
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowPasswords((v) => !v)}
+              className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+              title={showPasswords ? 'Hide passwords' : 'Show passwords'}
+            >
+              {showPasswords ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
+          </div>
+
+          <div className="space-y-3 pt-1">
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-zinc-700">
+                Current Password <span className="text-zinc-400">(leave blank if Google login)</span>
+              </label>
+              <input
+                type={showPasswords ? 'text' : 'password'}
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-zinc-700">
+                New Password
+              </label>
+              <input
+                type={showPasswords ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-zinc-700">
+                Confirm New Password
+              </label>
+              <input
+                type={showPasswords ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <button
+              type="submit"
+              disabled={updatingPassword}
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+            >
+              {updatingPassword ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="h-3.5 w-3.5" />
+              )}
+              Update Password
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-zinc-200 px-4 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+            >
+              <LogOut className="h-3.5 w-3.5" /> Sign Out
+            </button>
+          </div>
+        </form>
+      </div>
+
+      {/* Two-Column Settings */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6">
+          <div>
+            <h2 className="text-[15px] font-semibold text-zinc-900">Notifications</h2>
+            <p className="mt-0.5 text-[12px] text-zinc-500">
+              Control render alerts and weekly summaries.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <ToggleRow
+              title="Render & campaign alerts"
+              description="Notify when 4K campaign batches finish rendering."
+              enabled={projectUpdates}
+              onToggle={() => setProjectUpdates((v) => !v)}
+            />
+            <ToggleRow
+              title="Weekly studio digest"
+              description="Summary of credits used and newly archived looks."
+              enabled={studioDigest}
+              onToggle={() => setStudioDigest((v) => !v)}
+            />
+            <ToggleRow
+              title="Auto-archive final looks"
+              description="Automatically save approved renders to Catalog History."
+              enabled={autoArchive}
+              onToggle={() => setAutoArchive((v) => !v)}
+            />
+          </div>
+        </section>
+
+        <section className="space-y-5 rounded-2xl border border-zinc-200 bg-white p-6">
+          <div>
+            <h2 className="text-[15px] font-semibold text-zinc-900">Creative Defaults</h2>
+            <p className="mt-0.5 text-[12px] text-zinc-500">
+              Default quality and engine selection for new generations.
+            </p>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[12px] font-medium text-zinc-700">
+              Default render resolution
+            </label>
+            <SelectField
+              value={defaultResolution}
+              onChange={(e) => setDefaultResolution(e.target.value)}
+            >
+              <option value="4K Ultra">4K Ultra (Editorial & Print)</option>
+              <option value="2K Studio">2K Studio (E-Commerce)</option>
+              <option value="1K Preview">1K Preview (Fast Draft)</option>
+            </SelectField>
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-[12px] font-medium text-zinc-700">
+              Engine routing mode
+            </label>
+            <SelectField
+              value={routingMode}
+              onChange={(e) => setRoutingMode(e.target.value)}
+            >
+              <option value="Automatic">Automatic (Best fit per garment)</option>
+              <option value="Manual">Manual engine selection</option>
+            </SelectField>
+          </div>
+        </section>
+      </div>
+
+      <section className="flex flex-col justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/40 p-6 sm:flex-row sm:items-center">
+        <div>
+          <h2 className="text-[15px] font-semibold text-rose-950">Delete Account &amp; Data</h2>
+          <p className="mt-0.5 text-[12px] text-rose-800/80">
+            Permanently removes your profile, stored garment/render files, and Supabase Auth account.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={deletingAccount}
+          onClick={async () => {
+            if (
+              typeof window !== 'undefined' &&
+              !window.confirm('Permanently delete your ATELIER account and all stored assets? This cannot be undone.')
+            ) {
+              return;
+            }
+            const accessToken = tokenStorage.getAccessToken();
+            if (!accessToken) {
+              toast.error('Please sign in again before deleting your account.');
+              return;
+            }
+            setDeletingAccount(true);
+            try {
+              const res = await deleteAccountServerFn({ data: { accessToken } });
+              if (!res.ok) {
+                toast.error(
+                  'error' in res && res.error
+                    ? res.error
+                    : 'Could not complete full account deletion.'
+                );
+                return;
+              }
+              await authService.logout();
+              toast.success('Account deleted.');
+              void navigate({ to: '/' });
+            } catch {
+              toast.error('Failed to delete account.');
+            } finally {
+              setDeletingAccount(false);
+            }
+          }}
+          className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-rose-300 bg-white px-5 text-xs font-semibold text-rose-700 hover:bg-rose-50 disabled:opacity-60"
+        >
+          {deletingAccount ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Trash2 className="h-3.5 w-3.5" />
+          )}
+          Delete Account
+        </button>
+      </section>
+    </div>
+  );
+}

@@ -65,7 +65,10 @@ describe('Fashion-Tech Journal & Case Studies Data Integrity', () => {
       expect(article.author.name).toBeTruthy()
       expect(article.author.role).toBeTruthy()
       expect(article.author.avatar.startsWith('https://images.unsplash.com')).toBe(true)
-      expect(article.coverImage.startsWith('https://images.unsplash.com')).toBe(true)
+      expect(
+        article.coverImage.startsWith('https://images.unsplash.com') ||
+          article.coverImage.startsWith('/creatives/')
+      ).toBe(true)
       expect(article.keyStats.length).toBeGreaterThanOrEqual(3)
       expect(article.sections.length).toBeGreaterThanOrEqual(2)
       expect(article.tags.length).toBeGreaterThanOrEqual(3)
@@ -73,15 +76,15 @@ describe('Fashion-Tech Journal & Case Studies Data Integrity', () => {
     })
   })
 
-  it('validates the Kanchipuram silk saree case study metrics', () => {
-    const sareeCaseStudy = JOURNAL_ARTICLES.find(
-      (a) => a.id === 'heritage-loom-digital-runway-silk-sarees'
+  it('validates the tailored outerwear case study metrics', () => {
+    const caseStudy = JOURNAL_ARTICLES.find(
+      (a) => a.id === 'tailored-outerwear-digital-runway-48-hours'
     )
-    expect(sareeCaseStudy).toBeDefined()
-    expect(sareeCaseStudy?.badge).toBe('ENTERPRISE CASE STUDY')
-    const zariStat = sareeCaseStudy?.keyStats.find((s) => s.label.includes('Zari'))
-    expect(zariStat?.value).toBe('99.8%')
-    const turnaroundStat = sareeCaseStudy?.keyStats.find((s) => s.label.includes('Turnaround'))
+    expect(caseStudy).toBeDefined()
+    expect(caseStudy?.badge).toBe('ENTERPRISE CASE STUDY')
+    const fidelityStat = caseStudy?.keyStats.find((s) => s.label.includes('Fidelity'))
+    expect(fidelityStat?.value).toBe('99.8%')
+    const turnaroundStat = caseStudy?.keyStats.find((s) => s.label.includes('Turnaround'))
     expect(turnaroundStat?.value).toBe('48 Hours')
   })
 

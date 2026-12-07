@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowUpRight, BookOpen, Clock, Calendar, Search, ArrowLeft, X, Quote, ChevronRight, Share2, Check } from 'lucide-react'
-import { useState, useMemo } from 'react'
+import { ArrowRight, X, Quote, Share2, Check } from 'lucide-react'
+import { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { PublicNav } from '../components/public-nav'
 import { JOURNAL_ARTICLES, JournalArticle } from '../lib/journal-data'
@@ -8,27 +8,8 @@ import { JOURNAL_ARTICLES, JournalArticle } from '../lib/journal-data'
 export const Route = createFileRoute('/journal')({ component: JournalPage })
 
 function JournalPage() {
-  const [selectedCategory, setSelectedCategory] = useState<string>('All')
-  const [searchQuery, setSearchQuery] = useState<string>('')
   const [activeArticle, setActiveArticle] = useState<JournalArticle | null>(null)
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null)
-
-  const categories = ['All', 'Case Study', 'AI Engineering', 'Industry Report', 'Color Science']
-
-  const filteredArticles = useMemo(() => {
-    return JOURNAL_ARTICLES.filter((article) => {
-      const matchesCategory = selectedCategory === 'All' || article.category === selectedCategory
-      const query = searchQuery.toLowerCase().trim()
-      const matchesSearch =
-        !query ||
-        article.title.toLowerCase().includes(query) ||
-        article.subtitle.toLowerCase().includes(query) ||
-        article.summary.toLowerCase().includes(query) ||
-        article.author.name.toLowerCase().includes(query) ||
-        article.tags.some((t) => t.toLowerCase().includes(query))
-      return matchesCategory && matchesSearch
-    })
-  }, [selectedCategory, searchQuery])
 
   const handleCopyLink = (slug: string) => {
     if (typeof window !== 'undefined') {
@@ -38,13 +19,12 @@ function JournalPage() {
     }
   }
 
-  // Schema.org Article / Blog List JSON-LD
   const blogJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Blog',
-    name: 'ATELIER Fashion-Tech Journal & Case Studies',
+    name: 'ATELIER Studio Journal',
     description:
-      'Peer-reviewed case studies, photometric whitepapers, and operational benchmarks on neural fashion photography and AI garment styling.',
+      'Insights on AI-powered fashion photography, virtual try-on, and creative automation.',
     url: 'https://atelier.studio/journal',
     publisher: {
       '@type': 'Organization',
@@ -74,200 +54,73 @@ function JournalPage() {
   }
 
   return (
-    <div className="site-shell min-h-screen bg-[#08080a] text-[#f4f4f7]">
-      {/* Schema.org Blog List JSON-LD */}
+    <div className="site-shell min-h-screen bg-white text-zinc-950">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(blogJsonLd) }}
       />
 
-      {/* Navigation */}
       <PublicNav />
 
-      {/* Header / Subhero */}
-      <section className="pt-32 pb-16 px-4 sm:px-6 max-w-7xl mx-auto relative">
-        <div className="absolute top-12 left-1/3 w-96 h-96 bg-[#d4af37]/5 blur-3xl rounded-full pointer-events-none" />
+      {/* Clean Centered Blog Header (fash.studio/blog style) */}
+      <section className="pt-14 pb-12 px-4 sm:px-6 max-w-6xl mx-auto">
+        <div className="text-xs text-zinc-500 mb-8 flex items-center gap-2">
+          <Link to="/" className="hover:text-zinc-950 transition-colors">
+            Home
+          </Link>
+          <span>/</span>
+          <span className="text-zinc-950 font-medium">Blog</span>
+        </div>
 
-        <div className="relative z-10 max-w-3xl">
-          <div className="flex items-center gap-2 mb-4">
-            <Link
-              to="/"
-              className="text-xs font-mono text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
-            >
-              <ArrowLeft size={13} />
-              <span>Back to Atelier</span>
-            </Link>
-            <span className="text-zinc-600 font-mono">/</span>
-            <span className="text-[#d4af37] font-mono text-xs uppercase tracking-wider">
-              Research & Case Studies
-            </span>
-          </div>
-
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-light font-serif tracking-tight text-white leading-tight">
-            The Architecture of<br />
-            <em className="text-[#d4af37]">Neural Fashion.</em>
+        <div className="text-center max-w-2xl mx-auto">
+          <h1 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-zinc-950">
+            Blog
           </h1>
-
-          <p className="mt-4 text-base sm:text-lg text-zinc-300 font-light leading-relaxed">
-            In-depth case studies, photometric whitepapers, and operational benchmarks on scaling
-            garment-first visual production across global ateliers.
+          <p className="mt-3 text-sm sm:text-base text-zinc-600">
+            Insights on AI-powered fashion photography, virtual try-on, and creative automation.
           </p>
-
-          {/* Search bar and Filters */}
-          <div className="mt-8 flex flex-col gap-4">
-            <div className="relative w-full max-w-xl">
-              <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input
-                type="text"
-                placeholder="Search publications by topic, keyword, or author..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] focus:border-[#d4af37]/60 focus:bg-white/[0.07] text-white text-xs sm:text-sm font-mono placeholder:text-zinc-500 outline-none transition-all"
-              />
-              {searchQuery && (
-                <button
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {categories.map((cat) => {
-                const isActive = selectedCategory === cat
-                return (
-                  <button
-                    key={cat}
-                    onClick={() => setSelectedCategory(cat)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-mono transition-all ${
-                      isActive
-                        ? 'bg-[#d4af37] text-black font-semibold shadow-[0_0_12px_rgba(212,175,55,0.3)]'
-                        : 'bg-white/[0.04] text-zinc-400 hover:text-white border border-white/[0.08] hover:border-white/20'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
         </div>
       </section>
 
-      {/* Main Articles Listing */}
-      <section className="pb-28 px-4 sm:px-6 max-w-7xl mx-auto relative z-10">
-        {filteredArticles.length === 0 ? (
-          <div className="text-center py-20 rounded-2xl bg-white/[0.02] border border-white/[0.06]">
-            <BookOpen size={36} className="mx-auto text-zinc-500 mb-3" />
-            <h3 className="text-lg font-serif text-white">No publications matched your search</h3>
-            <p className="text-xs text-zinc-400 font-mono mt-1">
-              Try adjusting your search terms or selecting 'All' categories.
-            </p>
-            <button
-              onClick={() => {
-                setSelectedCategory('All')
-                setSearchQuery('')
-              }}
-              className="mt-4 px-4 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] text-xs font-mono text-[#d4af37]"
+      {/* Uniform 3-Column Blog Grid */}
+      <section className="pb-24 px-4 sm:px-6 max-w-6xl mx-auto">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {JOURNAL_ARTICLES.map((article) => (
+            <article
+              key={article.id}
+              id={article.slug}
+              onClick={() => setActiveArticle(article)}
+              className="group cursor-pointer rounded-2xl bg-white border border-zinc-200/90 hover:border-zinc-400 transition-all overflow-hidden flex flex-col"
             >
-              Reset Filters
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {filteredArticles.map((article, index) => (
-              <article
-                key={article.id}
-                id={article.slug}
-                className="group rounded-2xl bg-white/[0.02] border border-white/[0.08] hover:border-[#d4af37]/40 transition-all overflow-hidden flex flex-col justify-between hover:shadow-[0_12px_40px_rgba(0,0,0,0.6)]"
-              >
+              <div className="aspect-video w-full overflow-hidden bg-zinc-100">
+                <img
+                  src={article.coverImage}
+                  alt={article.title}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                />
+              </div>
+
+              <div className="p-6 flex-1 flex flex-col justify-between">
                 <div>
-                  {/* Cover Image */}
-                  <div className="relative h-64 sm:h-72 overflow-hidden cursor-pointer" onClick={() => setActiveArticle(article)}>
-                    <img
-                      src={article.coverImage}
-                      alt={article.title}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
-
-                    <div className="absolute top-4 left-4 flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-md border border-[#d4af37]/40 text-[#d4af37] font-mono text-[10px] uppercase font-bold tracking-wider">
-                        {article.badge}
-                      </span>
-                    </div>
-
-                    <div className="absolute bottom-4 left-4 right-4 flex items-center justify-between text-xs font-mono text-zinc-300">
-                      <div className="flex items-center gap-2">
-                        <Clock size={12} className="text-[#d4af37]" />
-                        <span>{article.readTime}</span>
-                      </div>
-                      <div className="text-zinc-400">{article.date}</div>
-                    </div>
-                  </div>
-
-                  {/* Content area */}
-                  <div className="p-6 sm:p-7">
-                    <h2
-                      onClick={() => setActiveArticle(article)}
-                      className="text-2xl font-serif text-white group-hover:text-[#e5c992] transition-colors leading-snug cursor-pointer mb-3"
-                    >
-                      {article.title}
-                    </h2>
-
-                    <p className="text-sm text-zinc-300 font-light leading-relaxed mb-6">
-                      {article.summary}
-                    </p>
-
-                    {/* Key Stats Bar */}
-                    <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] mb-6">
-                      {article.keyStats.slice(0, 2).map((stat, i) => (
-                        <div key={i}>
-                          <div className="text-lg font-mono font-bold text-[#d4af37]">{stat.value}</div>
-                          <div className="text-[11px] font-mono text-zinc-400">{stat.label}</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <time className="text-xs text-zinc-500 block mb-2">
+                    {article.date}
+                  </time>
+                  <h2 className="text-lg font-medium text-zinc-950 group-hover:text-zinc-700 transition-colors leading-snug line-clamp-2 mb-2.5">
+                    {article.title}
+                  </h2>
+                  <p className="text-sm text-zinc-600 line-clamp-3 leading-relaxed mb-5">
+                    {article.summary}
+                  </p>
                 </div>
 
-                {/* Footer bar */}
-                <div className="px-6 py-4 bg-white/[0.01] border-t border-white/[0.06] flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <img
-                      src={article.author.avatar}
-                      alt={article.author.name}
-                      className="w-7 h-7 rounded-full object-cover border border-[#d4af37]/30"
-                    />
-                    <div className="text-xs font-mono text-zinc-300 truncate max-w-[140px] sm:max-w-[180px]">
-                      {article.author.name}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleCopyLink(article.slug)}
-                      className="p-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-400 hover:text-white transition-colors"
-                      title="Copy link to article"
-                      aria-label="Share article"
-                    >
-                      {copiedSlug === article.slug ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} />}
-                    </button>
-                    <button
-                      onClick={() => setActiveArticle(article)}
-                      className="px-3.5 py-1.5 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold transition-all flex items-center gap-1 shadow-[0_0_12px_rgba(212,175,55,0.25)]"
-                    >
-                      <span>Read Publication</span>
-                      <ArrowUpRight size={13} />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-950 group-hover:gap-2.5 transition-all">
+                  <span>Read more</span>
+                  <ArrowRight size={13} />
+                </span>
+              </div>
+            </article>
+          ))}
+        </div>
       </section>
 
       {/* Full Article Reader Modal */}

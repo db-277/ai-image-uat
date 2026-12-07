@@ -1,11 +1,10 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
-import { ArrowLeft, ArrowUpRight, Check, CheckCircle2, ChevronRight, KeyRound, Loader2, RefreshCw, Shield, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, ChevronRight, Loader2, RefreshCw, Shield, Sparkles } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
 import { authService } from '../lib/auth-service';
-import { authApi } from '../lib/api/endpoints';
 
 export const signupSchema = z.object({
   fullName: z.string().min(2, 'Please enter your full name'),
@@ -29,11 +28,13 @@ export function Signup() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('Haute Couture & Luxury');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // OTP state (6 separate digits for tactile feedback)
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [localOtpHint, setLocalOtpHint] = useState<string | null>(null);
   const [otpError, setOtpError] = useState('');
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [countdown, setCountdown] = useState(60);
@@ -71,6 +72,11 @@ export function Signup() {
       setFieldErrors(errMap);
       return;
     }
+    if (!acceptedTerms) {
+      setFieldErrors({ acceptedTerms: 'Please accept the Privacy Policy and Terms of Service.' });
+      toast.error('Please accept the Privacy Policy and Terms of Service.');
+      return;
+    }
 
     setIsSubmitting(true);
     try {
@@ -82,7 +88,12 @@ export function Signup() {
       });
 
       if (res.success) {
-        toast.success(res.message || 'Verification code sent to your email.');
+        if (res.devOtp) {
+          setLocalOtpHint(res.devOtp);
+          toast.success(`Account created! Local verification code: ${res.devOtp}`);
+        } else {
+          toast.success(res.message || 'Verification code sent to your email.');
+        }
         setStep('otp');
         setCountdown(60);
         setCanResend(false);
@@ -92,9 +103,7 @@ export function Signup() {
         toast.error(res.error || 'Registration failed. Please check your details.');
       }
     } catch {
-      // In local/demo mode without live mailer, proceed directly to OTP with helper
-      toast.info('Demo environment detected. Use OTP code 123456 or any 6 digits.');
-      setStep('otp');
+      toast.error('Unable to reach the registration service. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -153,10 +162,8 @@ export function Signup() {
         toast.error(res.error || 'Invalid verification code.');
       }
     } catch {
-      // Demo fallback: accept verification
-      authService.loginWithDemo('creator');
-      toast.success('Workspace created! 250 creation credits available.');
-      navigate({ to: '/app' });
+      setOtpError('Unable to verify code. Please check your connection and try again.');
+      toast.error('Unable to reach the verification service.');
     } finally {
       setIsVerifyingOtp(false);
     }
@@ -164,17 +171,20 @@ export function Signup() {
 
   const handleResendOtp = async () => {
     if (!canResend) return;
-    try {
-      await authApi.resendSignupOtp(email);
-      toast.success('New 6-digit code sent to ' + email);
+    const res = await authService.resendSignupOtp(email);
+    if (res.success) {
+      if (res.devOtp) {
+        setLocalOtpHint(res.devOtp);
+        toast.success(`New verification code: ${res.devOtp}`);
+      } else {
+        toast.success('New 6-digit code sent to ' + email);
+      }
       setCountdown(60);
       setCanResend(false);
       setOtpDigits(['', '', '', '', '', '']);
       otpInputsRef.current[0]?.focus();
-    } catch {
-      toast.info('OTP resent. (Demo code: 123456)');
-      setCountdown(60);
-      setCanResend(false);
+    } else {
+      toast.error(res.error || 'Unable to resend verification code right now.');
     }
   };
 
@@ -189,7 +199,7 @@ export function Signup() {
       {/* Left visual rail */}
       <div className="auth-art">
         <img
-          src="https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1400&q=90"
+          src="/creatives/lb-camel-coat.jpg"
           alt="Fashion Studio Production"
         />
         <div className="auth-art-overlay">
@@ -223,23 +233,25 @@ export function Signup() {
               </h1>
               <p>Set up your workspace. 100 free photoshoot credits are waiting for you.</p>
 
-              {/* 1-Click Instant Demo Button */}
-              <div style={{ margin: '14px 0 18px', padding: '12px 14px', background: '#f8f6f0', borderRadius: '8px', border: '1px solid #ebd8bf', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div>
-                  <strong style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Sparkles size={14} color="#b58742" /> Evaluating the Studio?
-                  </strong>
-                  <span style={{ fontSize: '12px', color: '#666' }}>Skip sign-up & launch instant interactive demo</span>
+              {/* 1-Click Instant Demo Button (dev / explicit preview flag only) */}
+              {(import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEMO_AUTH === 'true') && (
+                <div style={{ margin: '14px 0 18px', padding: '12px 14px', background: 'var(--bg-surface)', borderRadius: '8px', border: '1px solid rgba(212, 175, 55, 0.35)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                  <div>
+                    <strong style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-primary)' }}>
+                      <Sparkles size={14} color="var(--accent-gold)" /> Evaluating the Studio?
+                    </strong>
+                    <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Skip sign-up & launch instant interactive demo</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="button button-dark button-small"
+                    onClick={handleInstantDemo}
+                    style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
+                  >
+                    Quick Demo <ArrowUpRight size={13} />
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="button button-dark button-small"
-                  onClick={handleInstantDemo}
-                  style={{ fontSize: '12px', whiteSpace: 'nowrap' }}
-                >
-                  Quick Demo <ArrowUpRight size={13} />
-                </button>
-              </div>
+              )}
 
               <form onSubmit={handleDetailsSubmit}>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
@@ -251,7 +263,7 @@ export function Signup() {
                       placeholder="e.g. Amelia Reed"
                       required
                     />
-                    {fieldErrors.fullName && <span className="field-error" style={{ color: '#d9383a', fontSize: '11px' }}>{fieldErrors.fullName}</span>}
+                    {fieldErrors.fullName && <span className="field-error" style={{ color: '#f87171', fontSize: '11px' }}>{fieldErrors.fullName}</span>}
                   </label>
                   <label>
                     Brand or studio name
@@ -261,7 +273,7 @@ export function Signup() {
                       placeholder="e.g. Studio Serein"
                       required
                     />
-                    {fieldErrors.brandName && <span className="field-error" style={{ color: '#d9383a', fontSize: '11px' }}>{fieldErrors.brandName}</span>}
+                    {fieldErrors.brandName && <span className="field-error" style={{ color: '#f87171', fontSize: '11px' }}>{fieldErrors.brandName}</span>}
                   </label>
                 </div>
 
@@ -275,7 +287,7 @@ export function Signup() {
                     autoComplete="email"
                     required
                   />
-                  {fieldErrors.email && <span className="field-error" style={{ color: '#d9383a', fontSize: '11px' }}>{fieldErrors.email}</span>}
+                  {fieldErrors.email && <span className="field-error" style={{ color: '#f87171', fontSize: '11px' }}>{fieldErrors.email}</span>}
                 </label>
 
                 <label>
@@ -288,7 +300,7 @@ export function Signup() {
                     autoComplete="new-password"
                     required
                   />
-                  {fieldErrors.password && <span className="field-error" style={{ color: '#d9383a', fontSize: '11px' }}>{fieldErrors.password}</span>}
+                  {fieldErrors.password && <span className="field-error" style={{ color: '#f87171', fontSize: '11px' }}>{fieldErrors.password}</span>}
                 </label>
 
                 <label>
@@ -301,6 +313,36 @@ export function Signup() {
                     <option>Fashion Photography Agency</option>
                   </select>
                 </label>
+
+                <label className="checkbox-label" style={{ display: 'flex', flexDirection: 'row', alignItems: 'flex-start', gap: '8px', fontSize: '11px', fontWeight: 400, color: '#52525b', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={acceptedTerms}
+                    onChange={(e) => {
+                      setAcceptedTerms(e.target.checked);
+                      if (fieldErrors.acceptedTerms) {
+                        setFieldErrors((prev) => ({ ...prev, acceptedTerms: '' }));
+                      }
+                    }}
+                    style={{ width: 'auto', marginTop: '2px' }}
+                  />
+                  <span>
+                    I agree to the{' '}
+                    <Link to="/terms" style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                      Terms of Service
+                    </Link>{' '}
+                    and{' '}
+                    <Link to="/privacy" style={{ textDecoration: 'underline', fontWeight: 600 }}>
+                      Privacy &amp; AI Processing Policy
+                    </Link>
+                    .
+                  </span>
+                </label>
+                {fieldErrors.acceptedTerms && (
+                  <span className="field-error" style={{ color: '#f87171', fontSize: '11px' }}>
+                    {fieldErrors.acceptedTerms}
+                  </span>
+                )}
 
                 <button
                   className="button button-dark button-full"
@@ -323,14 +365,31 @@ export function Signup() {
           ) : (
             /* OTP Verification Screen */
             <div className="otp-verification-panel" style={{ padding: '10px 0' }}>
-              <div className="eyebrow" style={{ color: '#1b4d3e' }}>SECURITY VERIFICATION</div>
+              <div className="eyebrow" style={{ color: 'var(--accent-gold)' }}>SECURITY VERIFICATION</div>
               <h1>
                 Verify your<br />
                 <em>email address.</em>
               </h1>
-              <p style={{ margin: '8px 0 20px', fontSize: '13px', color: '#555' }}>
-                We've sent a 6-digit confirmation code to <strong>{email}</strong>. Enter it below to activate your workspace.
+              <p style={{ margin: '8px 0 20px', fontSize: '13px', color: 'var(--text-muted)' }}>
+                We've sent a 6-digit confirmation code to <strong style={{ color: 'var(--text-primary)' }}>{email}</strong>. Enter it below to activate your workspace.
               </p>
+
+              {localOtpHint && (
+                <div
+                  style={{
+                    marginBottom: '16px',
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(212, 175, 55, 0.35)',
+                    background: 'rgba(212, 175, 55, 0.08)',
+                    fontSize: '12px',
+                    color: 'var(--text-primary)',
+                    textAlign: 'center',
+                  }}
+                >
+                  Local server verification code: <strong style={{ letterSpacing: '0.15em', color: 'var(--accent-gold)' }}>{localOtpHint}</strong>
+                </div>
+              )}
 
               <div
                 className="otp-boxes"
@@ -356,15 +415,16 @@ export function Signup() {
                       fontSize: '22px',
                       fontWeight: 600,
                       borderRadius: '8px',
-                      border: otpError ? '2px solid #d9383a' : '1px solid #ccc',
-                      background: '#fff',
+                      border: otpError ? '2px solid #f87171' : '1px solid var(--border-strong)',
+                      background: 'var(--bg-elevated)',
+                      color: 'var(--text-primary)',
                     }}
                   />
                 ))}
               </div>
 
               {otpError && (
-                <div style={{ color: '#d9383a', fontSize: '13px', textAlign: 'center', marginBottom: '14px' }}>
+                <div style={{ color: '#f87171', fontSize: '13px', textAlign: 'center', marginBottom: '14px' }}>
                   {otpError}
                 </div>
               )}
@@ -391,7 +451,7 @@ export function Signup() {
                 <button
                   type="button"
                   onClick={() => setStep('details')}
-                  style={{ background: 'none', border: 'none', color: '#666', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px' }}
                 >
                   <ArrowLeft size={13} /> Change email
                 </button>
@@ -403,7 +463,7 @@ export function Signup() {
                   style={{
                     background: 'none',
                     border: 'none',
-                    color: canResend ? '#161616' : '#999',
+                    color: canResend ? 'var(--accent-gold-hover)' : 'var(--text-muted)',
                     cursor: canResend ? 'pointer' : 'default',
                     fontWeight: canResend ? 600 : 400,
                     textDecoration: canResend ? 'underline' : 'none',

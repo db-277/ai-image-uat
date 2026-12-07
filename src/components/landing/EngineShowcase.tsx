@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Cpu, Zap, ShieldCheck, Sparkles, Check, ArrowRight } from 'lucide-react';
-import { Link } from '@tanstack/react-router';
+import { SpotlightCard, FadeInView } from '../ui/atelier-motion';
 
 interface AiEngineCard {
   id: string;
@@ -28,7 +27,7 @@ export const AI_ENGINES: AiEngineCard[] = [
       { resolution: '4K', credits: 4 },
     ],
     fidelityScore: 99.4,
-    highlight: 'Photorealistic embroidery zari reflections, fabric weight gravity, skin undertone fidelity.',
+    highlight: 'Photorealistic wool weave, silk sheen, and delicate lace or knitwear texture fidelity.',
   },
   {
     id: 'seedream-5-5',
@@ -43,7 +42,7 @@ export const AI_ENGINES: AiEngineCard[] = [
       { resolution: '4K', credits: 4 },
     ],
     fidelityScore: 98.1,
-    highlight: 'Specialized in multi-layered lehengas, twirl flare physics, and natural hair movement.',
+    highlight: 'Specialized in multi-layer outerwear drape, denim creases, and natural editorial movement.',
   },
   {
     id: 'gpt-image-2-5',
@@ -81,97 +80,74 @@ export const EngineShowcase: React.FC = () => {
   const [selectedEngine, setSelectedEngine] = useState<AiEngineCard>(AI_ENGINES[0]);
 
   return (
-    <section className="py-20 border-t border-white/10 bg-[#09090b] text-white" id="engines">
+    <section className="py-24 border-t border-zinc-200/70 bg-[#FAF9F6] text-zinc-950" id="engines">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         {/* Section Heading */}
-        <div className="max-w-3xl mb-12">
-          <div className="flex items-center gap-2 text-xs font-mono font-semibold text-emerald-400 uppercase tracking-widest mb-2">
-            <Cpu size={14} />
-            02 // Multi-Engine Intelligence Lab
+        <FadeInView className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+          <div className="max-w-2xl">
+            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500 block mb-2">
+              AI Fashion Engines
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-serif font-light text-zinc-950 tracking-tight">
+              The right model for <em className="italic text-zinc-600">every fabric.</em>
+            </h2>
           </div>
-          <h2 className="text-3xl sm:text-5xl font-display font-light text-white tracking-tight">
-            The right AI model for <em className="text-emerald-400 not-italic">every fabric.</em>
-          </h2>
-          <p className="mt-3 text-slate-400 text-sm">
-            Different fabrics require different neural physics. Switch between world-class generation models with unified credit pricing.
+          <p className="text-zinc-600 text-sm max-w-md leading-relaxed">
+            Different fabrics require different neural physics. Switch between specialized generation models with unified credit pricing.
           </p>
-        </div>
+        </FadeInView>
 
-        {/* Engine Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        {/* Clean 2x2 Editorial Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-5">
           {AI_ENGINES.map((engine) => {
             const isSelected = selectedEngine.id === engine.id;
             return (
-              <div
+              <SpotlightCard
                 key={engine.id}
                 onClick={() => setSelectedEngine(engine)}
-                className={`p-6 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                spotlightColor="rgba(184, 134, 11, 0.08)"
+                className={`lg:col-span-3 p-6 sm:p-7 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between bg-white ${
                   isSelected
-                    ? 'border-emerald-400 bg-emerald-400/[0.04] shadow-[0_0_25px_rgba(52,211,153,0.15)] ring-1 ring-emerald-400'
-                    : 'border-white/10 bg-white/[0.02] hover:bg-white/[0.04] hover:border-white/20'
+                    ? 'border-zinc-950 shadow-[0_12px_36px_rgba(0,0,0,0.08)] ring-1 ring-zinc-950'
+                    : 'border-zinc-200/90 hover:border-zinc-400'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center justify-between mb-4">
                     <span
-                      className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                      className={`text-[10px] font-mono font-semibold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
                         engine.tier === 'BEST_QUALITY'
-                          ? 'bg-emerald-400/20 text-emerald-400 border border-emerald-400/30'
-                          : engine.tier === 'BALANCED'
-                          ? 'bg-blue-400/20 text-blue-400 border border-blue-400/30'
-                          : 'bg-amber-400/20 text-amber-400 border border-amber-400/30'
+                          ? 'bg-zinc-950 text-white'
+                          : 'bg-zinc-100 text-zinc-700 border border-zinc-200'
                       }`}
                     >
                       {engine.tier.replace('_', ' ')}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400 tabular-nums">
+                    <span className="text-xs font-mono text-zinc-500 tabular-nums">
                       {engine.latency}
                     </span>
                   </div>
 
-                  <h3 className="text-lg font-bold text-white">{engine.name}</h3>
-                  <p className="text-[11px] text-slate-500 font-mono mt-0.5">{engine.provider}</p>
-                  <p className="text-xs text-slate-300 mt-3 leading-relaxed">{engine.tagline}</p>
+                  <h3 className="text-xl font-serif text-zinc-950">{engine.name}</h3>
+                  <p className="text-xs text-zinc-500 font-mono mt-0.5">{engine.provider}</p>
+                  <p className="text-xs text-zinc-600 mt-3 leading-relaxed">{engine.tagline}</p>
                 </div>
 
-                <div className="mt-6 pt-4 border-t border-white/10 space-y-2 text-xs">
+                <div className="mt-6 pt-4 border-t border-zinc-100 space-y-2 text-xs">
                   <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="text-slate-400">Garment Fidelity</span>
-                    <span className="text-emerald-400 font-bold">{engine.fidelityScore}%</span>
+                    <span className="text-zinc-500">Garment Fidelity</span>
+                    <span className="text-zinc-950 font-bold">{engine.fidelityScore}%</span>
                   </div>
-                  <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="text-slate-400">4K Resolution</span>
-                    <span className="text-white font-bold">4 Credits</span>
+                  <div className="w-full h-1 rounded-full bg-zinc-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-zinc-950 transition-all duration-700"
+                      style={{ width: `${engine.fidelityScore}%` }}
+                    />
                   </div>
                 </div>
-              </div>
+              </SpotlightCard>
             );
           })}
-        </div>
-
-        {/* Selected Engine Deep Dive Banner */}
-        <div className="mt-8 p-6 rounded-2xl border border-white/15 bg-[#121215] flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-xl bg-emerald-400/10 text-emerald-400 flex items-center justify-center shrink-0">
-              <Sparkles size={24} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-base font-semibold text-white">{selectedEngine.name}</h4>
-                <span className="text-[10px] font-mono text-slate-400">({selectedEngine.provider})</span>
-              </div>
-              <p className="text-xs text-slate-300 mt-1 max-w-2xl leading-relaxed">
-                {selectedEngine.highlight}
-              </p>
-            </div>
-          </div>
-
-          <Link
-            to="/app/photoshoot"
-            className="shrink-0 px-5 py-2.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-black text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors"
-          >
-            Direct in Studio <ArrowRight size={14} />
-          </Link>
         </div>
       </div>
     </section>

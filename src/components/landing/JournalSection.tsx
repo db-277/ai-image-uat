@@ -1,213 +1,77 @@
 import React, { useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { ArrowUpRight, BookOpen, Clock, Calendar, Sparkles, ChevronRight, X, Quote } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, X, Quote } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { JOURNAL_ARTICLES, JournalArticle } from '../../lib/journal-data'
 
 export const JournalSection: React.FC = () => {
-  const [selectedCategory, setSelectedCategory] = useState<string>('All')
   const [activeArticle, setActiveArticle] = useState<JournalArticle | null>(null)
 
-  const categories = ['All', 'Case Study', 'AI Engineering', 'Industry Report', 'Color Science']
-
-  const filteredArticles = selectedCategory === 'All'
-    ? JOURNAL_ARTICLES
-    : JOURNAL_ARTICLES.filter((a) => a.category === selectedCategory)
-
-  const featured = filteredArticles[0] || JOURNAL_ARTICLES[0]
-  const rest = filteredArticles.slice(1)
+  const latestPosts = JOURNAL_ARTICLES.slice(0, 3)
 
   return (
-    <section className="py-24 border-t border-white/[0.08] bg-[#070709] text-[#f4f4f7] relative" id="journal">
-      {/* Subtle ambient lighting */}
-      <div className="absolute top-1/4 left-10 w-96 h-96 bg-[#d4af37]/5 blur-3xl rounded-full pointer-events-none" />
-      <div className="absolute bottom-10 right-10 w-96 h-96 bg-blue-500/5 blur-3xl rounded-full pointer-events-none" />
-
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-10">
-        {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between mb-12 pb-8 border-b border-white/[0.06] gap-6">
+    <section className="py-24 border-t border-zinc-200/70 bg-white text-zinc-950 relative" id="journal">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
+        {/* Clean Blog Section Header */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between mb-12 gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-3">
-              <span className="w-2 h-2 rounded-full bg-[#d4af37]" />
-              <span className="font-mono text-xs uppercase tracking-widest text-[#d4af37]">
-                [ 06 — EDITORIAL JOURNAL & CASE STUDIES ]
-              </span>
-            </div>
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-light tracking-tight text-white font-serif">
-              Fashion-Tech Intelligence<br />
-              <span className="italic text-[#d4af37]">& Empirical Case Studies.</span>
+            <span className="text-[11px] font-mono uppercase tracking-[0.2em] text-zinc-500 block mb-2">
+              Daily Blog
+            </span>
+            <h2 className="text-3xl sm:text-5xl font-serif font-light tracking-tight text-zinc-950">
+              Latest from the <em className="italic text-zinc-600">studio journal.</em>
             </h2>
-            <p className="mt-3 text-zinc-400 max-w-xl text-sm sm:text-base">
-              Peer-reviewed technical whitepapers, brand transformation audits, and production economics
-              benchmarked against 45 global couture and e-commerce enterprises.
+            <p className="mt-2.5 text-zinc-600 max-w-xl text-sm">
+              Insights on AI-powered fashion photography, virtual try-on, and creative automation.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Link
-              to="/journal"
-              className="px-5 py-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.12] hover:border-[#d4af37]/40 text-xs font-mono text-zinc-200 hover:text-white transition-all flex items-center gap-2"
+          <Link
+            to="/journal"
+            className="px-5 py-2.5 rounded-full bg-zinc-100 hover:bg-zinc-200 text-xs font-medium text-zinc-950 transition-all inline-flex items-center gap-2 self-start sm:self-auto shrink-0"
+          >
+            <span>View all articles</span>
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
+
+        {/* Uniform 3-Column Daily Blog Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          {latestPosts.map((article) => (
+            <article
+              key={article.id}
+              onClick={() => setActiveArticle(article)}
+              className="group cursor-pointer rounded-2xl bg-white border border-zinc-200/90 hover:border-zinc-400 transition-all overflow-hidden flex flex-col"
             >
-              <span>Explore All Publications</span>
-              <ArrowUpRight size={14} className="text-[#d4af37]" />
-            </Link>
-          </div>
-        </div>
-
-        {/* Category Pills */}
-        <div className="flex flex-wrap gap-2 mb-10">
-          {categories.map((cat) => {
-            const isActive = selectedCategory === cat
-            return (
-              <button
-                key={cat}
-                onClick={() => setSelectedCategory(cat)}
-                className={`px-4 py-2 rounded-full text-xs font-mono transition-all ${
-                  isActive
-                    ? 'bg-[#d4af37] text-black font-semibold shadow-[0_0_15px_rgba(212,175,55,0.35)]'
-                    : 'bg-white/[0.03] text-zinc-400 hover:text-white border border-white/[0.06] hover:border-white/20'
-                }`}
-              >
-                {cat}
-              </button>
-            )
-          })}
-        </div>
-
-        {/* Featured Card */}
-        {featured && (
-          <div className="mb-12">
-            <div className="grid grid-cols-1 lg:grid-cols-12 rounded-2xl bg-white/[0.02] border border-white/[0.08] hover:border-[#d4af37]/30 transition-all overflow-hidden group">
-              {/* Image side */}
-              <div className="lg:col-span-7 relative h-72 sm:h-96 lg:h-auto overflow-hidden">
+              <div className="aspect-video w-full overflow-hidden bg-zinc-100">
                 <img
-                  src={featured.coverImage}
-                  alt={featured.title}
-                  className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  src={article.coverImage}
+                  alt={article.title}
+                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent lg:hidden" />
-                <div className="absolute top-4 left-4 z-10">
-                  <span className="px-3 py-1 rounded-full bg-black/70 backdrop-blur-md border border-[#d4af37]/40 text-[#d4af37] font-mono text-[10px] uppercase font-bold tracking-wider">
-                    {featured.badge}
-                  </span>
-                </div>
               </div>
 
-              {/* Text side */}
-              <div className="lg:col-span-5 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
+              <div className="p-6 flex-1 flex flex-col justify-between">
                 <div>
-                  <div className="hidden lg:flex items-center gap-2 mb-4">
-                    <span className="px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.1] text-[#d4af37] font-mono text-[10px] uppercase font-bold tracking-wider">
-                      {featured.badge}
-                    </span>
-                    <span className="text-zinc-500 font-mono text-xs">·</span>
-                    <span className="text-zinc-400 font-mono text-xs flex items-center gap-1">
-                      <Clock size={12} /> {featured.readTime}
-                    </span>
-                  </div>
-
-                  <h3 className="text-2xl sm:text-3xl font-light text-white font-serif leading-snug mb-3 group-hover:text-[#e5c992] transition-colors">
-                    {featured.title}
+                  <time className="text-xs text-zinc-500 block mb-2">
+                    {article.date}
+                  </time>
+                  <h3 className="text-lg font-medium text-zinc-950 group-hover:text-zinc-700 transition-colors leading-snug line-clamp-2 mb-2.5">
+                    {article.title}
                   </h3>
-
-                  <p className="text-sm text-zinc-300 leading-relaxed mb-6 font-light">
-                    {featured.summary}
+                  <p className="text-sm text-zinc-600 line-clamp-3 leading-relaxed mb-5">
+                    {article.summary}
                   </p>
-
-                  {/* Key Stats Grid */}
-                  <div className="grid grid-cols-2 gap-3 mb-6 p-4 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                    {featured.keyStats.slice(0, 2).map((stat, i) => (
-                      <div key={i} className="flex flex-col">
-                        <span className="text-lg font-mono font-bold text-[#d4af37]">{stat.value}</span>
-                        <span className="text-[11px] font-mono text-zinc-400">{stat.label}</span>
-                      </div>
-                    ))}
-                  </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/[0.06] flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <img
-                      src={featured.author.avatar}
-                      alt={featured.author.name}
-                      className="w-9 h-9 rounded-full object-cover border border-[#d4af37]/30"
-                    />
-                    <div>
-                      <div className="text-xs font-semibold text-white">{featured.author.name}</div>
-                      <div className="text-[10px] text-zinc-400 font-mono">{featured.author.role}</div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setActiveArticle(featured)}
-                    className="px-4 py-2 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(212,175,55,0.3)] whitespace-nowrap shrink-0"
-                  >
-                    <span>Read Article</span>
-                    <ArrowUpRight size={13} />
-                  </button>
-                </div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-950 group-hover:gap-2.5 transition-all">
+                  <span>Read more</span>
+                  <ArrowRight size={13} />
+                </span>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* Secondary Articles Grid */}
-        {rest.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {rest.map((article) => (
-              <div
-                key={article.id}
-                className="rounded-xl bg-white/[0.02] border border-white/[0.08] hover:border-[#d4af37]/30 transition-all flex flex-col justify-between overflow-hidden group hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]"
-              >
-                <div>
-                  <div className="relative h-48 overflow-hidden">
-                    <img
-                      src={article.coverImage}
-                      alt={article.title}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                    <div className="absolute top-3 left-3">
-                      <span className="px-2.5 py-0.5 rounded-full bg-black/70 backdrop-blur-md border border-white/10 text-[#d4af37] font-mono text-[9px] uppercase font-bold tracking-wider">
-                        {article.badge}
-                      </span>
-                    </div>
-                    <div className="absolute bottom-3 right-3 text-zinc-400 font-mono text-[10px] flex items-center gap-1 bg-black/60 px-2 py-0.5 rounded-md">
-                      <Clock size={11} /> {article.readTime}
-                    </div>
-                  </div>
-
-                  <div className="p-5">
-                    <div className="text-zinc-400 font-mono text-[10px] mb-2 uppercase tracking-wider">
-                      {article.category} · {article.date}
-                    </div>
-                    <h4 className="text-lg font-serif text-white group-hover:text-[#e5c992] transition-colors leading-snug mb-2.5">
-                      {article.title}
-                    </h4>
-                    <p className="text-xs text-zinc-400 line-clamp-3 leading-relaxed mb-4">
-                      {article.summary}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-5 pt-0 border-t border-white/[0.04] mt-auto">
-                  <div className="pt-3 flex items-center justify-between">
-                    <div className="text-[11px] text-zinc-400 font-mono truncate max-w-[150px]">
-                      {article.author.name}
-                    </div>
-                    <button
-                      onClick={() => setActiveArticle(article)}
-                      className="text-xs font-mono text-[#d4af37] hover:text-[#f4e2ab] flex items-center gap-1 transition-colors"
-                    >
-                      <span>Read</span>
-                      <ChevronRight size={13} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+            </article>
+          ))}
+        </div>
       </div>
 
       {/* Full Article Reader Modal */}

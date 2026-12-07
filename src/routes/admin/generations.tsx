@@ -1,0 +1,176 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { useMemo, useState } from 'react';
+import { Search, RotateCcw } from 'lucide-react';
+import { toast } from 'sonner';
+import {
+  useAdminTelemetryStore,
+  type AdminGenerationRecord,
+} from '../../stores/useAdminTelemetryStore';
+import { MICRO_CREDITS_PER_CREDIT } from '../../lib/admin/ledger';
+
+export const Route = createFileRoute('/admin/generations')({
+  component: AdminGenerationsPage,
+});
+
+function AdminGenerationsPage() {
+  const generations = useAdminTelemetryStore((s) => s.generations);
+  const refundGeneration = useAdminTelemetryStore((s) => s.refundGeneration);
+
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<AdminGenerationRecord | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return generations;
+    return generations.filter(
+      (g) =>
+        g.id.toLowerCase().includes(q) ||
+        g.traceId.toLowerCase().includes(q) ||
+        g.modelName.toLowerCase().includes(q) ||
+        g.userEmail.toLowerCase().includes(q) ||
+        g.promptRedacted.toLowerCase().includes(q)
+    );
+  }, [generations, query]);
+
+  const handleRefund = (gen: AdminGenerationRecord) => {
+    refundGeneration(gen.id, 'admin', 'Admin portal generation refund');
+    toast.success(`Refunded ${gen.id} and recorded audit + ledger entry.`);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+          GENERATION EXPLORER
+        </p>
+        <h1 className="mt-1 font-serif text-3xl font-normal text-zinc-900">
+          End-to-End Trace &amp; Attempts
+        </h1>
+        <p className="mt-1 text-sm text-zinc-500">
+          Search by generation ID, trace_id, model, user, or prompt. Inspect provider attempts, costs, and ledger settlement without opening Google AI Studio.
+        </p>
+      </div>
+
+      <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5">
+        <Search className="h-4 w-4 text-zinc-400" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search generation ID, trace_id, model, or prompt..."
+          className="w-full bg-transparent text-sm text-zinc-900 outline-none"
+        />
+      </div>
+
+      <div className="overflow-x-auto rounded-2xl border border-zinc-200 bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="border-b border-zinc-200 bg-zinc-50 font-mono text-[10px] uppercase text-zinc-500">
+            <tr>
+              <th className="px-4 py-3">ID / Trace</th>
+              <th className="px-4 py-3">Model</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3">Latency</th>
+              <th className="px-4 py-3">Provider Cost</th>
+              <th className="px-4 py-3">Charged</th>
+              <th className="px-4 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100">
+            {filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center text-sm text-zinc-500">
+                  No generation traces recorded yet. Run a shoot in Creation Engine to inspect its full trace here.
+                </td>
+              </tr>
+            ) : (
+              filtered.map((gen) => (
+                <tr
+                  key={gen.id}
+                  onClick={() => setSelected(gen)}
+                  className="cursor-pointer hover:bg-zinc-50"
+                >
+                  <td className="px-4 py-3">
+                    <div className="font-mono font-semibold text-zinc-900">{gen.id}</div>
+                    <div className="font-mono text-[10px] text-zinc-500">{gen.traceId}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-zinc-900">{gen.modelName}</div>
+                    <div className="text-[11px] text-zinc-500">{gen.resolution} · {gen.aspectRatio}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-zinc-800">
+                      {gen.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 font-mono">{gen.latencyMs} ms</td>
+                  <td className="px-4 py-3 font-mono">
+                    ${(gen.providerCostUsdMicros / 1_000_000).toFixed(4)}
+                  </td>
+                  <td className="px-4 py-3 font-mono">
+                    {gen.creditsChargedMicros / MICRO_CREDITS_PER_CREDIT} Cr
+                  </td>
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      type="button"
+                      disabled={gen.status === 'refunded'}
+                      onClick={() => handleRefund(gen)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-medium text-zinc-800 hover:bg-zinc-100 disabled:opacity-40"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Refund
+                    </button>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {selected && (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 space-y-4">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="font-mono text-[10px] uppercase text-zinc-500">
+                TRACE {selected.traceId}
+              </p>
+              <h2 className="text-lg font-semibold text-zinc-900">
+                Generation {selected.id} · {selected.modelName}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelected(null)}
+              className="rounded-lg border border-zinc-200 px-3 py-1 text-xs text-zinc-600 hover:bg-zinc-50"
+            >
+              Close
+            </button>
+          </div>
+          <p className="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700">
+            <strong>Prompt:</strong> {selected.promptRedacted}
+          </p>
+          {selected.attempts[0]?.usageMetadata && (
+            <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 font-mono text-[11px] text-zinc-700">
+              <span>
+                Prompt Tokens: {selected.attempts[0].usageMetadata.promptTokenCount ?? 0}
+              </span>
+              <span>
+                Output Tokens: {selected.attempts[0].usageMetadata.candidatesTokenCount ?? 0}
+              </span>
+              <span>
+                Total Tokens: {selected.attempts[0].usageMetadata.totalTokenCount ?? 0}
+              </span>
+            </div>
+          )}
+          <div>
+            <h3 className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+              Upstream Provider Attempts ({selected.attempts.length})
+            </h3>
+            <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[11px] text-zinc-200">
+              {JSON.stringify(selected.attempts, null, 2)}
+            </pre>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

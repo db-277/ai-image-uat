@@ -1,10 +1,17 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { tokenStorage, apiClient } from '../client';
 
+interface InterceptorManager {
+  handlers: Array<{
+    fulfilled: (value: unknown) => unknown;
+    rejected: (error: unknown) => unknown;
+  }>;
+}
+
 describe('API Client & Token Management', () => {
   beforeEach(() => {
     const mockStorage: Record<string, string> = {};
-    (globalThis as any).sessionStorage = {
+    (globalThis as unknown as { sessionStorage: Storage }).sessionStorage = {
       getItem: (key: string) => mockStorage[key] || null,
       setItem: (key: string, value: string) => { mockStorage[key] = value; },
       removeItem: (key: string) => { delete mockStorage[key]; },
@@ -30,24 +37,24 @@ describe('API Client & Token Management', () => {
   it('attaches Bearer token in request interceptor when authenticated', async () => {
     tokenStorage.setAccessToken('bearer-jwt-token-xyz');
 
-    const interceptor = (apiClient.interceptors.request as any).handlers[0].fulfilled;
+    const interceptor = (apiClient.interceptors.request as unknown as InterceptorManager).handlers[0].fulfilled;
     const config = await interceptor({
       headers: {},
       method: 'get',
       url: '/users/me',
-    });
+    }) as { headers: Record<string, string> };
 
     expect(config.headers.Authorization).toBe('Bearer bearer-jwt-token-xyz');
   });
 
   it('injects Idempotency-Key on /generate and /plan-purchases/order POST requests', async () => {
-    const interceptor = (apiClient.interceptors.request as any).handlers[0].fulfilled;
+    const interceptor = (apiClient.interceptors.request as unknown as InterceptorManager).handlers[0].fulfilled;
 
     const genConfig = await interceptor({
       headers: {},
       method: 'post',
       url: '/generate',
-    });
+    }) as { headers: Record<string, string> };
     expect(genConfig.headers['Idempotency-Key']).toBeDefined();
     expect(genConfig.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/i);
 
@@ -55,19 +62,19 @@ describe('API Client & Token Management', () => {
       headers: {},
       method: 'post',
       url: '/plan-purchases/order',
-    });
+    }) as { headers: Record<string, string> };
     expect(orderConfig.headers['Idempotency-Key']).toBeDefined();
 
     const getConfig = await interceptor({
       headers: {},
       method: 'get',
       url: '/poses',
-    });
+    }) as { headers: Record<string, string> };
     expect(getConfig.headers['Idempotency-Key']).toBeUndefined();
   });
 
   it('unwraps standard ApiResponse envelope in response interceptor', async () => {
-    const interceptor = (apiClient.interceptors.response as any).handlers[0].fulfilled;
+    const interceptor = (apiClient.interceptors.response as unknown as InterceptorManager).handlers[0].fulfilled;
 
     const mockResponse = {
       status: 200,
@@ -84,7 +91,7 @@ describe('API Client & Token Management', () => {
   });
 
   it('normalizes machine-readable error codes on failure', async () => {
-    const interceptor = (apiClient.interceptors.response as any).handlers[0].rejected;
+    const interceptor = (apiClient.interceptors.response as unknown as InterceptorManager).handlers[0].rejected;
 
     const error402 = {
       response: {
