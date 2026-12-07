@@ -3,6 +3,7 @@
   "name": "ai-image",
   "main": "@tanstack/react-start/server-entry",
   "compatibility_date": "2026-11-22",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
     "ADMIN_OWNER_EMAIL": "dbhatt929@gmail.com"

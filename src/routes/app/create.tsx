@@ -627,8 +627,12 @@ export function CreationEngine() {
         setGeneratedOutput({ id: res.jobId, title, image: res.renderImage });
         toast.success('Catalog photoshoot generated and saved to Catalog Creation History.');
       }
-    } catch {
-      toast.error('Failed to generate catalog photoshoot.');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Failed to generate catalog photoshoot.';
+      toast.error(msg);
     } finally {
       setIsGenerating(false);
       setStageLabel('');
