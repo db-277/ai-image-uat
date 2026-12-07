@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowUpRight, Boxes, GalleryVerticalEnd, Plus, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
+import { filterCreationsForUser, useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
 
 export const Route = createFileRoute('/app/')({ component: Dashboard });
 
@@ -29,7 +29,8 @@ function getSavedBrandName(fallback?: string): string {
 function Dashboard() {
   const user = useAuthStore((s) => s.user);
   const creditBalance = useAuthStore((s) => s.creditBalance);
-  const catalogItems = useCatalogHistoryStore((s) => s.items);
+  const rawCatalogItems = useCatalogHistoryStore((s) => s.items);
+  const catalogItems = filterCreationsForUser(rawCatalogItems, user?.id);
 
   const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Creator';
   const brandName = getSavedBrandName(user?.brandName);

@@ -13,17 +13,21 @@ import {
 import { toast } from 'sonner';
 import { zipSync, strToU8 } from 'fflate';
 import {
+  filterCreationsForUser,
   INITIAL_ARCHIVE_ITEMS,
   useCatalogHistoryStore,
   type CreationItem,
 } from '../../stores/useCatalogHistoryStore';
+import { useAuthStore } from '../../stores/useAuthStore';
 
 export const Route = createFileRoute('/app/creations')({ component: Creations });
 
 export const ARCHIVE_ITEMS = INITIAL_ARCHIVE_ITEMS;
 
 export function Creations() {
-  const items = useCatalogHistoryStore((s) => s.items);
+  const userId = useAuthStore((s) => s.user?.id);
+  const rawItems = useCatalogHistoryStore((s) => s.items);
+  const items = useMemo(() => filterCreationsForUser(rawItems, userId), [rawItems, userId]);
   const [searchQuery, setSearchQuery] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
@@ -424,46 +428,50 @@ export function Creations() {
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
 
-              {/* Source Garment Split Overlay */}
-              <div
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  width: `${lightboxSplitPos}%`,
-                  overflow: 'hidden',
-                  borderRight: '2px solid #fff',
-                }}
-              >
-                <img
-                  src={activeLightboxItem.sourceImage}
-                  alt="Source Flat-lay"
-                  style={{ width: '520px', height: '600px', maxWidth: 'none', objectFit: 'cover' }}
-                />
-                <span style={{ position: 'absolute', top: '12px', left: '12px', background: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
-                  SOURCE GARMENT
-                </span>
-              </div>
+              {/* Source Garment Split Overlay (only when source image is stored) */}
+              {activeLightboxItem.sourceImage && (
+                <>
+                  <div
+                    style={{
+                      position: 'absolute',
+                      inset: 0,
+                      width: `${lightboxSplitPos}%`,
+                      overflow: 'hidden',
+                      borderRight: '2px solid #fff',
+                    }}
+                  >
+                    <img
+                      src={activeLightboxItem.sourceImage}
+                      alt="Source Flat-lay"
+                      style={{ width: '520px', height: '600px', maxWidth: 'none', objectFit: 'cover' }}
+                    />
+                    <span style={{ position: 'absolute', top: '12px', left: '12px', background: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
+                      SOURCE GARMENT
+                    </span>
+                  </div>
+
+                  {/* Split Slider Controller */}
+                  <input
+                    type="range"
+                    min="5"
+                    max="95"
+                    value={lightboxSplitPos}
+                    onChange={(e) => setLightboxSplitPos(Number(e.target.value))}
+                    style={{
+                      position: 'absolute',
+                      bottom: '16px',
+                      left: '16px',
+                      right: '16px',
+                      cursor: 'ew-resize',
+                      accentColor: '#b58742',
+                    }}
+                  />
+                </>
+              )}
 
               <span style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(27,77,62,0.85)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
                 4K ATELIER MASTER
               </span>
-
-              {/* Split Slider Controller */}
-              <input
-                type="range"
-                min="5"
-                max="95"
-                value={lightboxSplitPos}
-                onChange={(e) => setLightboxSplitPos(Number(e.target.value))}
-                style={{
-                  position: 'absolute',
-                  bottom: '16px',
-                  left: '16px',
-                  right: '16px',
-                  cursor: 'ew-resize',
-                  accentColor: '#b58742',
-                }}
-              />
             </div>
 
             {/* Metadata & Actions Side */}

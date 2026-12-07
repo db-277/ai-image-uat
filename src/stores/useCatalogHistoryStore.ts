@@ -5,6 +5,7 @@ import type { StudioModelItem } from '../components/studio/CreateModelModal';
 
 export interface CreationItem {
   id: string;
+  userId?: string;
   title: string;
   category: string;
   sourceImage: string;
@@ -146,3 +147,8 @@ export const useCatalogHistoryStore = create<CatalogHistoryState>()(
     }
   )
 );
+
+export function filterCreationsForUser(items: CreationItem[], userId?: string): CreationItem[] {
+  if (!userId) return items.filter((item) => !item.userId);
+  return items.filter((item) => item.userId === userId);
+}

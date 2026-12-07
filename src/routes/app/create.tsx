@@ -563,9 +563,10 @@ export function CreationEngine() {
 
     addCreation({
       id: serverRes.jobId,
+      userId: authUserForShoot?.id,
       title: params.title,
       category: effectiveCategory,
-      sourceImage: params.sourceImage,
+      sourceImage: '',
       renderImage,
       engine: selectedEngine.name,
       resolution,
