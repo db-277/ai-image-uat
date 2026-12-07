@@ -4,6 +4,9 @@
   "main": "@tanstack/react-start/server-entry",
   "compatibility_date": "2026-11-22",
   "observability": { "enabled": true },
+  "vars": {
+    "ADMIN_OWNER_EMAIL": "dbhatt929@gmail.com"
+  },
   "env": {
     "staging": {
       "name": "atelier-platform-staging"
