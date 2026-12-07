@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
   Download,
@@ -15,6 +15,7 @@ import { zipSync, strToU8 } from 'fflate';
 import {
   filterCreationsForUser,
   INITIAL_ARCHIVE_ITEMS,
+  syncUserCreationsFromServer,
   useCatalogHistoryStore,
   type CreationItem,
 } from '../../stores/useCatalogHistoryStore';
@@ -37,7 +38,10 @@ export function Creations() {
 
   // Lightbox Modal state
   const [activeLightboxItem, setActiveLightboxItem] = useState<CreationItem | null>(null);
-  const [lightboxSplitPos, setLightboxSplitPos] = useState(50);
+
+  useEffect(() => {
+    void syncUserCreationsFromServer();
+  }, [userId]);
 
   const filtered = useMemo(() => {
     return items.filter((item) => {
@@ -411,7 +415,7 @@ export function Creations() {
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Split Comparison Image Side */}
+            {/* Generated Image Side */}
             <div
               style={{
                 flex: 1.2,
@@ -421,56 +425,14 @@ export function Creations() {
                 overflow: 'hidden',
               }}
             >
-              {/* Full Render Image */}
               <img
                 src={activeLightboxItem.renderImage}
                 alt={activeLightboxItem.title}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
 
-              {/* Source Garment Split Overlay (only when source image is stored) */}
-              {activeLightboxItem.sourceImage && (
-                <>
-                  <div
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: `${lightboxSplitPos}%`,
-                      overflow: 'hidden',
-                      borderRight: '2px solid #fff',
-                    }}
-                  >
-                    <img
-                      src={activeLightboxItem.sourceImage}
-                      alt="Source Flat-lay"
-                      style={{ width: '520px', height: '600px', maxWidth: 'none', objectFit: 'cover' }}
-                    />
-                    <span style={{ position: 'absolute', top: '12px', left: '12px', background: 'rgba(0,0,0,0.7)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
-                      SOURCE GARMENT
-                    </span>
-                  </div>
-
-                  {/* Split Slider Controller */}
-                  <input
-                    type="range"
-                    min="5"
-                    max="95"
-                    value={lightboxSplitPos}
-                    onChange={(e) => setLightboxSplitPos(Number(e.target.value))}
-                    style={{
-                      position: 'absolute',
-                      bottom: '16px',
-                      left: '16px',
-                      right: '16px',
-                      cursor: 'ew-resize',
-                      accentColor: '#b58742',
-                    }}
-                  />
-                </>
-              )}
-
               <span style={{ position: 'absolute', top: '12px', right: '12px', background: 'rgba(27,77,62,0.85)', color: '#fff', fontSize: '10px', padding: '3px 8px', borderRadius: '4px' }}>
-                4K ATELIER MASTER
+                GENERATED MASTER
               </span>
             </div>
 

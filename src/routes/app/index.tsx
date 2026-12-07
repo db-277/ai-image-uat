@@ -1,7 +1,12 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
+import { useEffect } from 'react';
 import { ArrowUpRight, Boxes, GalleryVerticalEnd, Plus, Sparkles } from 'lucide-react';
 import { useAuthStore } from '../../stores/useAuthStore';
-import { filterCreationsForUser, useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
+import {
+  filterCreationsForUser,
+  syncUserCreationsFromServer,
+  useCatalogHistoryStore,
+} from '../../stores/useCatalogHistoryStore';
 
 export const Route = createFileRoute('/app/')({ component: Dashboard });
 
@@ -31,6 +36,10 @@ function Dashboard() {
   const creditBalance = useAuthStore((s) => s.creditBalance);
   const rawCatalogItems = useCatalogHistoryStore((s) => s.items);
   const catalogItems = filterCreationsForUser(rawCatalogItems, user?.id);
+
+  useEffect(() => {
+    void syncUserCreationsFromServer();
+  }, [user?.id]);
 
   const firstName = user?.fullName ? user.fullName.split(' ')[0] : 'Creator';
   const brandName = getSavedBrandName(user?.brandName);

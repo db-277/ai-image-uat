@@ -100,6 +100,7 @@ interface CatalogHistoryState {
   customModels: StudioModelItem[];
   customLocations: string[];
   addCreation: (item: CreationItem) => void;
+  mergeServerCreations: (serverItems: CreationItem[]) => void;
   removeCreation: (id: string) => void;
   addTransaction: (txn: TransactionRecord) => void;
   addCustomModel: (model: StudioModelItem) => void;
@@ -116,8 +117,24 @@ export const useCatalogHistoryStore = create<CatalogHistoryState>()(
       customLocations: [],
       addCreation: (item) =>
         set((state) => ({
-          items: [item, ...state.items],
+          items: [item, ...state.items.filter((i) => i.id !== item.id)],
         })),
+      mergeServerCreations: (serverItems) =>
+        set((state) => {
+          if (serverItems.length === 0) return state;
+          const byId = new Map<string, CreationItem>();
+          for (const item of state.items) {
+            byId.set(item.id, item);
+          }
+          for (const srv of serverItems) {
+            const existing = byId.get(srv.id);
+            byId.set(srv.id, existing ? { ...existing, ...srv, sourceImage: '' } : srv);
+          }
+          const merged = Array.from(byId.values()).sort((a, b) =>
+            (b.date || '').localeCompare(a.date || '')
+          );
+          return { items: merged };
+        }),
       removeCreation: (id) =>
         set((state) => ({
           items: state.items.filter((i) => i.id !== id),
@@ -151,4 +168,22 @@ export const useCatalogHistoryStore = create<CatalogHistoryState>()(
 export function filterCreationsForUser(items: CreationItem[], userId?: string): CreationItem[] {
   if (!userId) return items.filter((item) => !item.userId);
   return items.filter((item) => item.userId === userId);
+}
+
+export async function syncUserCreationsFromServer(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const [{ fetchUserCreationsServerFn }, { tokenStorage }] = await Promise.all([
+      import('../lib/server/admin-db'),
+      import('../lib/api/client'),
+    ]);
+    const accessToken = tokenStorage.getAccessToken() || undefined;
+    if (!accessToken) return;
+    const res = await fetchUserCreationsServerFn({ data: { accessToken } });
+    if (res.ok && res.items.length > 0) {
+      useCatalogHistoryStore.getState().mergeServerCreations(res.items);
+    }
+  } catch {
+    // Keep local IndexedDB creations if offline or unauthenticated
+  }
 }

@@ -5,6 +5,7 @@ import {
   getSupabaseServerConfig,
   isAllowedAdminEmail,
   requireAdminSession,
+  signSupabaseStoragePaths,
   supabaseRest,
   verifySupabaseAccessToken,
 } from './core/supabase-admin';
@@ -97,6 +98,15 @@ export async function persistGenerationToSupabase(params: {
   creditsChargedMicros?: number;
   providerCostUsdMicros?: number;
   latencyMs?: number;
+  productName?: string;
+  category?: string;
+  gender?: string;
+  castingModelName?: string;
+  castingModelTag?: string;
+  backdrop?: string;
+  userGuidance?: string;
+  sourceImagePath?: string;
+  renderImagePath?: string;
   attempts: ProviderAttemptRecord[];
 }): Promise<{ persisted: boolean; error?: string }> {
   // Always persist to server-side telemetry store so /admin has real-time cross-session visibility
@@ -109,6 +119,13 @@ export async function persistGenerationToSupabase(params: {
     modelName: params.modelName || params.modelId,
     resolution: params.resolution,
     aspectRatio: params.aspectRatio,
+    productName: params.productName,
+    category: params.category,
+    gender: params.gender,
+    castingModelName: params.castingModelName,
+    castingModelTag: params.castingModelTag,
+    backdrop: params.backdrop,
+    userGuidance: params.userGuidance,
     promptRedacted: params.promptRedacted,
     status: params.status,
     creditsChargedMicros: params.creditsChargedMicros ?? 0,
@@ -131,7 +148,22 @@ export async function persistGenerationToSupabase(params: {
       params: {
         jobId: params.id,
         modelId: params.modelId,
+        modelName: params.modelName || params.modelId,
+        userEmail: params.userEmail,
         rawUserId: params.userId || 'anonymous',
+        productName: params.productName,
+        category: params.category,
+        gender: params.gender,
+        castingModelName: params.castingModelName,
+        castingModelTag: params.castingModelTag,
+        backdrop: params.backdrop,
+        userGuidance: params.userGuidance,
+        sourceImagePath: params.sourceImagePath,
+        renderImagePath: params.renderImagePath,
+        creditsChargedMicros: params.creditsChargedMicros ?? 0,
+        providerCostUsdMicros: params.providerCostUsdMicros ?? 0,
+        latencyMs: params.latencyMs ?? 0,
+        attempts: params.attempts,
       },
       resolution: params.resolution,
       aspect_ratio: params.aspectRatio,
@@ -323,38 +355,99 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
 
     const mergedGenerations = [...serverSnap.generations];
     if (sbGenRes.ok && Array.isArray(sbGenRes.data)) {
-      for (const row of sbGenRes.data as Array<{
+      type SbGenParams = {
+        jobId?: string;
+        modelId?: string;
+        modelName?: string;
+        userEmail?: string;
+        productName?: string;
+        category?: string;
+        gender?: string;
+        castingModelName?: string;
+        castingModelTag?: string;
+        backdrop?: string;
+        userGuidance?: string;
+        sourceImagePath?: string;
+        renderImagePath?: string;
+        creditsChargedMicros?: number;
+        providerCostUsdMicros?: number;
+        latencyMs?: number;
+        attempts?: ProviderAttemptRecord[];
+      };
+      const rows = sbGenRes.data as Array<{
         id: string;
         trace_id: string;
         user_id: string;
         prompt_redacted: string;
-        params?: { jobId?: string; modelId?: string };
+        params?: SbGenParams;
         resolution?: '1K' | '2K' | '4K';
         aspect_ratio?: string;
         status?: 'succeeded' | 'failed' | 'refunded';
         created_at: string;
-      }>) {
-        const jobId = row.params?.jobId || row.id;
-        if (!mergedGenerations.some((g) => g.id === jobId || g.traceId === row.trace_id)) {
-          const matchedUser = mergedUsers.find((u) => u.id === row.user_id);
-          mergedGenerations.push({
-            id: jobId,
-            traceId: row.trace_id,
-            userId: row.user_id,
-            userEmail: matchedUser?.email || 'studio-user',
-            modelId: row.params?.modelId || 'gemini-2.5-flash-image',
-            modelName: row.params?.modelId || 'Gemini Image',
-            resolution: row.resolution || '2K',
-            aspectRatio: row.aspect_ratio || '3:4',
-            promptRedacted: row.prompt_redacted,
-            status: row.status || 'succeeded',
-            creditsChargedMicros: 0,
-            providerCostUsdMicros: 0,
-            latencyMs: 0,
-            attempts: [],
-            createdAt: row.created_at,
-          });
+      }>;
+
+      const [signedGarments, signedRenders] = await Promise.all([
+        signSupabaseStoragePaths(
+          'garments',
+          rows.map((r) => r.params?.sourceImagePath || '').filter(Boolean)
+        ),
+        signSupabaseStoragePaths(
+          'renders',
+          rows.map((r) => r.params?.renderImagePath || '').filter(Boolean)
+        ),
+      ]);
+
+      for (const row of rows) {
+        const p = row.params || {};
+        const jobId = p.jobId || row.id;
+        const sourceUrl = p.sourceImagePath ? signedGarments[p.sourceImagePath] : undefined;
+        const renderUrl = p.renderImagePath ? signedRenders[p.renderImagePath] : undefined;
+        const existingIdx = mergedGenerations.findIndex(
+          (g) => g.id === jobId || g.traceId === row.trace_id
+        );
+        if (existingIdx >= 0) {
+          const existing = mergedGenerations[existingIdx];
+          mergedGenerations[existingIdx] = {
+            ...existing,
+            sourceImage: existing.sourceImage || sourceUrl,
+            renderImage: existing.renderImage || renderUrl,
+            productName: existing.productName || p.productName,
+            category: existing.category || p.category,
+            gender: existing.gender || p.gender,
+            castingModelName: existing.castingModelName || p.castingModelName,
+            castingModelTag: existing.castingModelTag || p.castingModelTag,
+            backdrop: existing.backdrop || p.backdrop,
+            userGuidance: existing.userGuidance ?? p.userGuidance,
+          };
+          continue;
         }
+        const matchedUser = mergedUsers.find((u) => u.id === row.user_id);
+        mergedGenerations.push({
+          id: jobId,
+          traceId: row.trace_id,
+          userId: row.user_id,
+          userEmail: p.userEmail || matchedUser?.email || 'studio-user',
+          modelId: p.modelId || 'gemini-2.5-flash-image',
+          modelName: p.modelName || p.modelId || 'Gemini Image',
+          resolution: row.resolution || '2K',
+          aspectRatio: row.aspect_ratio || '3:4',
+          productName: p.productName,
+          category: p.category,
+          gender: p.gender,
+          castingModelName: p.castingModelName,
+          castingModelTag: p.castingModelTag,
+          backdrop: p.backdrop,
+          userGuidance: p.userGuidance,
+          sourceImage: sourceUrl,
+          renderImage: renderUrl,
+          promptRedacted: row.prompt_redacted,
+          status: row.status || 'succeeded',
+          creditsChargedMicros: Number(p.creditsChargedMicros) || 0,
+          providerCostUsdMicros: Number(p.providerCostUsdMicros) || 0,
+          latencyMs: Number(p.latencyMs) || 0,
+          attempts: Array.isArray(p.attempts) ? p.attempts : [],
+          createdAt: row.created_at,
+        });
       }
     }
 
@@ -699,4 +792,82 @@ export const fetchUserCreditsServerFn = createServerFn({ method: 'POST' })
     const bal = await readServerUserBalance(data.userId);
     if (bal === null) return { hasServerBalance: false as const, credits: 0 };
     return { hasServerBalance: true as const, credits: bal };
+  });
+
+export const fetchUserCreationsServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => {
+    const accessToken =
+      data && typeof data === 'object' && 'accessToken' in data
+        ? String((data as { accessToken?: unknown }).accessToken || '').trim() || undefined
+        : undefined;
+    return { accessToken };
+  })
+  .handler(async ({ data }) => {
+    const verified = data.accessToken
+      ? await verifySupabaseAccessToken(data.accessToken)
+      : null;
+    if (!verified || !getSupabaseServerConfig()) {
+      return { ok: false as const, items: [] };
+    }
+
+    const res = await supabaseRest<
+      Array<{
+        id: string;
+        trace_id: string;
+        user_id: string;
+        prompt_redacted: string;
+        params?: {
+          jobId?: string;
+          modelName?: string;
+          productName?: string;
+          category?: string;
+          castingModelName?: string;
+          backdrop?: string;
+          renderImagePath?: string;
+          creditsChargedMicros?: number;
+          latencyMs?: number;
+        };
+        resolution?: string;
+        aspect_ratio?: string;
+        created_at: string;
+      }>
+    >(
+      `generation_requests?select=id,trace_id,user_id,prompt_redacted,params,resolution,aspect_ratio,created_at&user_id=eq.${encodeURIComponent(verified.id)}&status=eq.succeeded&order=created_at.desc&limit=50`
+    );
+
+    if (!res.ok || !Array.isArray(res.data)) {
+      return { ok: false as const, items: [] };
+    }
+
+    const signedRenders = await signSupabaseStoragePaths(
+      'renders',
+      res.data.map((r) => r.params?.renderImagePath || '').filter(Boolean)
+    );
+
+    const items = res.data
+      .map((row) => {
+        const p = row.params || {};
+        const renderImage = p.renderImagePath ? signedRenders[p.renderImagePath] || '' : '';
+        if (!renderImage) return null;
+        return {
+          id: p.jobId || row.id,
+          userId: verified.id,
+          title: p.productName || 'Catalog Photoshoot',
+          category: p.category || 'Apparel',
+          sourceImage: '',
+          renderImage,
+          engine: p.modelName || 'Gemini Nano Banana 2.1',
+          resolution: row.resolution || '2K',
+          aspectRatio: row.aspect_ratio || '3:4',
+          creditsUsed: Math.max(1, Math.round((Number(p.creditsChargedMicros) || 0) / 1_000_000)),
+          renderDurationMs: Number(p.latencyMs) || undefined,
+          date: row.created_at.slice(0, 10),
+          prompt: row.prompt_redacted,
+          modelName: p.castingModelName,
+          backdrop: p.backdrop,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    return { ok: true as const, items };
   });

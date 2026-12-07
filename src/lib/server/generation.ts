@@ -13,6 +13,7 @@ import {
   getSupabaseServerConfig,
   isAllowedAdminEmail,
   supabaseRest,
+  uploadDataUrlToSupabaseStorage,
   verifySupabaseAccessToken,
 } from './core/supabase-admin';
 import {
@@ -744,22 +745,16 @@ export const submitCatalogShootJobServerFn = createServerFn({ method: 'POST' })
           error: apiResult.error,
         });
 
-        await persistGenerationToSupabase({
-          id: job.jobId,
+        await persistCatalogShootRecord({
+          jobId: job.jobId,
           traceId: job.traceId,
-          userId: actor.userId,
-          userEmail: actor.userEmail,
-          modelId: apiResult.modelId,
-          modelName: data.aiModel,
-          promptRedacted: String(redactPayload(prompt)),
-          resolution: data.resolution,
-          aspectRatio: data.aspectRatio,
-          status: succeeded ? 'succeeded' : 'failed',
-          creditsChargedMicros: succeeded ? costCredits * 1_000_000 : 0,
-          providerCostUsdMicros: apiResult.providerCostUsdMicros,
-          latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
-          attempts: apiResult.attempts,
-        }).catch(() => undefined);
+          actor,
+          data,
+          prompt,
+          costCredits,
+          apiResult,
+          succeeded,
+        });
       } catch (err) {
         await transitionJob(job.jobId, 'failed', {
           error: err instanceof Error ? err.message : 'Background job execution failed.',
@@ -872,22 +867,16 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
     }
 
     const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
-    await persistGenerationToSupabase({
-      id: jobId,
+    await persistCatalogShootRecord({
+      jobId,
       traceId,
-      userId: actor.userId,
-      userEmail: actor.userEmail,
-      modelId: apiResult.modelId,
-      modelName: data.aiModel,
-      promptRedacted: String(redactPayload(prompt)),
-      resolution: data.resolution,
-      aspectRatio: data.aspectRatio,
-      status: succeeded ? 'succeeded' : 'failed',
-      creditsChargedMicros: succeeded ? costCredits * 1_000_000 : 0,
-      providerCostUsdMicros: apiResult.providerCostUsdMicros,
-      latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
-      attempts: apiResult.attempts,
-    }).catch(() => undefined);
+      actor,
+      data,
+      prompt,
+      costCredits,
+      apiResult,
+      succeeded,
+    });
 
     return {
       ok: true as const,
@@ -903,3 +892,58 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       prompt,
     };
   });
+
+async function persistCatalogShootRecord(params: {
+  jobId: string;
+  traceId: string;
+  actor: { userId?: string; userEmail?: string };
+  data: z.infer<typeof generateCatalogInputSchema>;
+  prompt: string;
+  costCredits: number;
+  apiResult: Awaited<ReturnType<typeof callLiveImageApi>>;
+  succeeded: boolean;
+}) {
+  const ownerFolder = (params.actor.userId || 'anonymous').replace(/[^a-zA-Z0-9_-]/g, '_');
+  const [sourceImagePath, renderImagePath] = await Promise.all([
+    params.data.garmentDataUrl
+      ? uploadDataUrlToSupabaseStorage({
+          bucket: 'garments',
+          objectPath: `${ownerFolder}/${params.jobId}.jpg`,
+          dataUrl: params.data.garmentDataUrl,
+        })
+      : Promise.resolve(null),
+    params.succeeded && params.apiResult.imageUrl?.startsWith('data:')
+      ? uploadDataUrlToSupabaseStorage({
+          bucket: 'renders',
+          objectPath: `${ownerFolder}/${params.jobId}.png`,
+          dataUrl: params.apiResult.imageUrl,
+        })
+      : Promise.resolve(null),
+  ]);
+
+  await persistGenerationToSupabase({
+    id: params.jobId,
+    traceId: params.traceId,
+    userId: params.actor.userId,
+    userEmail: params.actor.userEmail,
+    modelId: params.apiResult.modelId,
+    modelName: params.data.aiModel,
+    promptRedacted: String(redactPayload(params.prompt)),
+    resolution: params.data.resolution,
+    aspectRatio: params.data.aspectRatio,
+    status: params.succeeded ? 'succeeded' : 'failed',
+    creditsChargedMicros: params.succeeded ? params.costCredits * 1_000_000 : 0,
+    providerCostUsdMicros: params.apiResult.providerCostUsdMicros,
+    latencyMs: params.apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+    productName: params.data.productName,
+    category: params.data.category,
+    gender: params.data.gender,
+    castingModelName: params.data.modelName,
+    castingModelTag: params.data.modelTag,
+    backdrop: params.data.backdrop,
+    userGuidance: params.data.additionalPrompt,
+    sourceImagePath: sourceImagePath || undefined,
+    renderImagePath: renderImagePath || undefined,
+    attempts: params.apiResult.attempts,
+  }).catch(() => undefined);
+}

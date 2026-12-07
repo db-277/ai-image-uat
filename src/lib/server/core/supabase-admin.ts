@@ -160,3 +160,87 @@ export async function requireAdminSession(params: {
 
   return { ok: true, email };
 }
+
+function decodeBase64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+/**
+ * Uploads a data URL image into a private Supabase Storage bucket and returns the object path.
+ */
+export async function uploadDataUrlToSupabaseStorage(params: {
+  bucket: 'garments' | 'renders' | 'personas';
+  objectPath: string;
+  dataUrl: string;
+}): Promise<string | null> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return null;
+
+  const match = params.dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) return null;
+
+  const mimeType = match[1];
+  const base64 = match[2];
+  try {
+    const bytes = decodeBase64ToBytes(base64);
+    const resp = await fetch(`${cfg.url}/storage/v1/object/${params.bucket}/${params.objectPath}`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': mimeType,
+        'x-upsert': 'true',
+      },
+      body: bytes as unknown as BodyInit,
+    });
+    return resp.ok ? params.objectPath : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Batch-signs private Supabase Storage object paths into temporary HTTPS URLs.
+ */
+export async function signSupabaseStoragePaths(
+  bucket: 'garments' | 'renders' | 'personas',
+  paths: string[],
+  expiresInSeconds = 604800
+): Promise<Record<string, string>> {
+  const cfg = getSupabaseServerConfig();
+  const unique = Array.from(new Set(paths.filter(Boolean)));
+  if (!cfg || unique.length === 0) return {};
+
+  try {
+    const resp = await fetch(`${cfg.url}/storage/v1/object/sign/${bucket}`, {
+      method: 'POST',
+      headers: {
+        apikey: cfg.key,
+        Authorization: `Bearer ${cfg.key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        expiresIn: expiresInSeconds,
+        paths: unique,
+      }),
+    });
+    if (!resp.ok) return {};
+    const rows = (await resp.json()) as Array<{ path?: string; signedURL?: string | null }>;
+    const out: Record<string, string> = {};
+    for (const row of rows) {
+      if (row.path && row.signedURL) {
+        out[row.path] = row.signedURL.startsWith('http')
+          ? row.signedURL
+          : `${cfg.url}/storage/v1${row.signedURL}`;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
