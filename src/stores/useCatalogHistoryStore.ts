@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { safeLocalStorage } from '../lib/safe-storage';
+import { safeIndexedDBStorage } from '../lib/safe-storage';
 import type { StudioModelItem } from '../components/studio/CreateModelModal';
 
 export interface CreationItem {
@@ -142,7 +142,7 @@ export const useCatalogHistoryStore = create<CatalogHistoryState>()(
     }),
     {
       name: 'atelier-catalog-workspace-v2',
-      storage: createJSONStorage(() => safeLocalStorage),
+      storage: createJSONStorage(() => safeIndexedDBStorage),
     }
   )
 );
