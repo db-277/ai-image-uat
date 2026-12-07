@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { safeLocalStorage } from '../lib/safe-storage';
+import { safeIndexedDBStorage } from '../lib/safe-storage';
 import type { ProviderAttemptRecord } from '../lib/admin/gemini-adapter';
 
 export interface AdminGenerationRecord {
@@ -12,6 +12,14 @@ export interface AdminGenerationRecord {
   modelName: string;
   resolution: '1K' | '2K' | '4K';
   aspectRatio: string;
+  productName?: string;
+  category?: string;
+  gender?: string;
+  castingModelName?: string;
+  castingModelTag?: string;
+  backdrop?: string;
+  userGuidance?: string;
+  sourceImage?: string;
   promptRedacted: string;
   status: 'succeeded' | 'failed' | 'refunded';
   creditsChargedMicros: number;
@@ -349,16 +357,10 @@ export const useAdminTelemetryStore = create<AdminTelemetryState>()(
     }),
     {
       name: 'atelier-admin-telemetry-v1',
-      storage: createJSONStorage(() => safeLocalStorage),
+      storage: createJSONStorage(() => safeIndexedDBStorage),
       partialize: (state) => ({
         ...state,
-        generations: state.generations.slice(0, 100).map((g) => ({
-          ...g,
-          renderImage:
-            g.renderImage && g.renderImage.startsWith('data:') && g.renderImage.length > 100_000
-              ? undefined
-              : g.renderImage,
-        })),
+        generations: state.generations.slice(0, 50),
       }),
     }
   )

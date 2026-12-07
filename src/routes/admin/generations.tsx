@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
-import { Search, RotateCcw } from 'lucide-react';
+import { Search, RotateCcw, Image as ImageIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   useAdminTelemetryStore,
@@ -28,6 +28,9 @@ function AdminGenerationsPage() {
         g.traceId.toLowerCase().includes(q) ||
         g.modelName.toLowerCase().includes(q) ||
         g.userEmail.toLowerCase().includes(q) ||
+        (g.productName || '').toLowerCase().includes(q) ||
+        (g.category || '').toLowerCase().includes(q) ||
+        (g.userGuidance || '').toLowerCase().includes(q) ||
         g.promptRedacted.toLowerCase().includes(q)
     );
   }, [generations, query]);
@@ -44,10 +47,10 @@ function AdminGenerationsPage() {
           GENERATION EXPLORER
         </p>
         <h1 className="mt-1 font-serif text-3xl font-normal text-zinc-900">
-          End-to-End Trace &amp; Attempts
+          Full Generation Overview
         </h1>
         <p className="mt-1 text-sm text-zinc-500">
-          Search by generation ID, trace_id, model, user, or prompt. Inspect provider attempts, costs, and ledger settlement without opening Google AI Studio.
+          Click any generation to inspect the uploaded garment, user selections, custom prompt guidance, full prompt sent, and generated output.
         </p>
       </div>
 
@@ -57,7 +60,7 @@ function AdminGenerationsPage() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search generation ID, trace_id, model, or prompt..."
+          placeholder="Search generation ID, product, user email, category, or prompt..."
           className="w-full bg-transparent text-sm text-zinc-900 outline-none"
         />
       </div>
@@ -66,8 +69,8 @@ function AdminGenerationsPage() {
         <table className="w-full text-left text-xs">
           <thead className="border-b border-zinc-200 bg-zinc-50 font-mono text-[10px] uppercase text-zinc-500">
             <tr>
-              <th className="px-4 py-3">ID / Trace</th>
-              <th className="px-4 py-3">Model</th>
+              <th className="px-4 py-3">ID / User</th>
+              <th className="px-4 py-3">Product &amp; Model</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Latency</th>
               <th className="px-4 py-3">Provider Cost</th>
@@ -79,7 +82,7 @@ function AdminGenerationsPage() {
             {filtered.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-sm text-zinc-500">
-                  No generation traces recorded yet. Run a shoot in Creation Engine to inspect its full trace here.
+                  No generations recorded yet. Run a shoot in Creation Engine to inspect its full overview here.
                 </td>
               </tr>
             ) : (
@@ -87,15 +90,22 @@ function AdminGenerationsPage() {
                 <tr
                   key={gen.id}
                   onClick={() => setSelected(gen)}
-                  className="cursor-pointer hover:bg-zinc-50"
+                  className={`cursor-pointer hover:bg-zinc-50 ${
+                    selected?.id === gen.id ? 'bg-zinc-50' : ''
+                  }`}
                 >
                   <td className="px-4 py-3">
                     <div className="font-mono font-semibold text-zinc-900">{gen.id}</div>
-                    <div className="font-mono text-[10px] text-zinc-500">{gen.traceId}</div>
+                    <div className="text-[11px] text-zinc-500">{gen.userEmail}</div>
                   </td>
                   <td className="px-4 py-3">
-                    <div className="font-medium text-zinc-900">{gen.modelName}</div>
-                    <div className="text-[11px] text-zinc-500">{gen.resolution} · {gen.aspectRatio}</div>
+                    <div className="font-medium text-zinc-900">
+                      {gen.productName || gen.modelName}
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      {gen.resolution} · {gen.aspectRatio}
+                      {gen.category ? ` · ${gen.category}` : ''}
+                    </div>
                   </td>
                   <td className="px-4 py-3">
                     <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-zinc-800">
@@ -127,14 +137,14 @@ function AdminGenerationsPage() {
       </div>
 
       {selected && (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 space-y-4">
-          <div className="flex items-start justify-between">
+        <div className="space-y-5 rounded-2xl border border-zinc-200 bg-white p-6">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="font-mono text-[10px] uppercase text-zinc-500">
-                TRACE {selected.traceId}
+              <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                {selected.id} · {selected.userEmail} · {selected.createdAt}
               </p>
-              <h2 className="text-lg font-semibold text-zinc-900">
-                Generation {selected.id} · {selected.modelName}
+              <h2 className="mt-0.5 text-lg font-semibold text-zinc-900">
+                {selected.productName || `Generation ${selected.id}`}
               </h2>
             </div>
             <button
@@ -145,30 +155,121 @@ function AdminGenerationsPage() {
               Close
             </button>
           </div>
-          <p className="rounded-xl bg-zinc-50 p-3 text-xs text-zinc-700">
-            <strong>Prompt:</strong> {selected.promptRedacted}
-          </p>
-          {selected.attempts[0]?.usageMetadata && (
-            <div className="flex flex-wrap gap-3 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 font-mono text-[11px] text-zinc-700">
-              <span>
-                Prompt Tokens: {selected.attempts[0].usageMetadata.promptTokenCount ?? 0}
-              </span>
-              <span>
-                Output Tokens: {selected.attempts[0].usageMetadata.candidatesTokenCount ?? 0}
-              </span>
-              <span>
-                Total Tokens: {selected.attempts[0].usageMetadata.totalTokenCount ?? 0}
-              </span>
+
+          {/* Uploaded Input vs Generated Output */}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Uploaded Image (User Input)
+              </p>
+              {selected.sourceImage ? (
+                <img
+                  src={selected.sourceImage}
+                  alt="Uploaded garment"
+                  className="max-h-80 w-full rounded-lg border border-zinc-200 bg-white object-contain"
+                />
+              ) : (
+                <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white text-xs text-zinc-400">
+                  <ImageIcon className="mb-1.5 h-5 w-5" />
+                  No uploaded image captured
+                </div>
+              )}
             </div>
-          )}
+
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Generated Image (Output)
+              </p>
+              {selected.renderImage ? (
+                <img
+                  src={selected.renderImage}
+                  alt="Generated photoshoot"
+                  className="max-h-80 w-full rounded-lg border border-zinc-200 bg-white object-contain"
+                />
+              ) : (
+                <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white text-xs text-zinc-400">
+                  <ImageIcon className="mb-1.5 h-5 w-5" />
+                  {selected.status === 'failed' ? 'Generation failed — no output image' : 'No output image stored'}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* User Selections & Parameters */}
           <div>
             <h3 className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-              Upstream Provider Attempts ({selected.attempts.length})
+              Selections &amp; Configuration
             </h3>
-            <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[11px] text-zinc-200">
-              {JSON.stringify(selected.attempts, null, 2)}
-            </pre>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {[
+                ['Category', selected.category || '—'],
+                ['Gender', selected.gender || '—'],
+                [
+                  'Casting Model',
+                  selected.castingModelName
+                    ? `${selected.castingModelName}${selected.castingModelTag ? ` (${selected.castingModelTag})` : ''}`
+                    : '—',
+                ],
+                ['Studio Backdrop', selected.backdrop || '—'],
+                ['AI Engine', selected.modelName],
+                ['Resolution', selected.resolution],
+                ['Aspect Ratio', selected.aspectRatio],
+                [
+                  'Credits / Latency',
+                  `${selected.creditsChargedMicros / MICRO_CREDITS_PER_CREDIT} Cr · ${selected.latencyMs} ms`,
+                ],
+              ].map(([label, val]) => (
+                <div key={label} className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2">
+                  <div className="font-mono text-[9px] uppercase tracking-wider text-zinc-500">
+                    {label}
+                  </div>
+                  <div className="mt-0.5 truncate text-xs font-medium text-zinc-900" title={val}>
+                    {val}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
+
+          {/* Custom User Input & Full Prompt */}
+          <div className="space-y-3">
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Custom Prompt / User Guidance
+              </p>
+              <p className="text-xs leading-relaxed text-zinc-800">
+                {selected.userGuidance?.trim() ? selected.userGuidance : 'None provided'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                Full Prompt Sent to Model
+              </p>
+              <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-800">
+                {selected.promptRedacted}
+              </p>
+            </div>
+          </div>
+
+          {/* Collapsible Technical Trace */}
+          <details className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
+            <summary className="cursor-pointer font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+              Technical Trace &amp; Provider Attempts ({selected.attempts.length}) · Trace {selected.traceId}
+            </summary>
+            <div className="mt-3 space-y-3">
+              {selected.attempts[0]?.usageMetadata && (
+                <div className="flex flex-wrap gap-3 rounded-lg border border-zinc-200 bg-white px-3 py-2 font-mono text-[11px] text-zinc-700">
+                  <span>Prompt Tokens: {selected.attempts[0].usageMetadata.promptTokenCount ?? 0}</span>
+                  <span>Output Tokens: {selected.attempts[0].usageMetadata.candidatesTokenCount ?? 0}</span>
+                  <span>Total Tokens: {selected.attempts[0].usageMetadata.totalTokenCount ?? 0}</span>
+                </div>
+              )}
+              <pre className="overflow-x-auto rounded-xl bg-zinc-950 p-4 text-[11px] text-zinc-200">
+                {JSON.stringify(selected.attempts, null, 2)}
+              </pre>
+            </div>
+          </details>
         </div>
       )}
     </div>
