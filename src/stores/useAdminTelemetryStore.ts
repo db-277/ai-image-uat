@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
+import { safeLocalStorage } from '../lib/safe-storage';
 import type { ProviderAttemptRecord } from '../lib/admin/gemini-adapter';
 
 export interface AdminGenerationRecord {
@@ -348,6 +349,17 @@ export const useAdminTelemetryStore = create<AdminTelemetryState>()(
     }),
     {
       name: 'atelier-admin-telemetry-v1',
+      storage: createJSONStorage(() => safeLocalStorage),
+      partialize: (state) => ({
+        ...state,
+        generations: state.generations.slice(0, 100).map((g) => ({
+          ...g,
+          renderImage:
+            g.renderImage && g.renderImage.startsWith('data:') && g.renderImage.length > 100_000
+              ? undefined
+              : g.renderImage,
+        })),
+      }),
     }
   )
 );
