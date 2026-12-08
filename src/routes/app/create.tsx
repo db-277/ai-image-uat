@@ -852,12 +852,12 @@ export function CreationEngine() {
 
             {/* Clean Upload Dropzone (Sample garments removed) */}
             <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 items-center gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
                     <Upload className="h-4 w-4" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[13px] font-medium text-zinc-900">
                       {outfitPieces.length > 0
                         ? `${outfitPieces.length} of 4 Outfit Pieces Attached`
@@ -871,31 +871,31 @@ export function CreationEngine() {
                 <button
                   type="button"
                   onClick={() => setWardrobeModalOpen(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-1.5 text-[12px] font-medium text-zinc-800 hover:border-zinc-400"
+                  className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-lg border border-zinc-200 bg-white px-3.5 text-[12px] font-medium text-zinc-800 transition-colors hover:border-zinc-400"
                 >
                   {outfitPieces.length > 0 ? 'Edit Wardrobe' : 'Upload Garments'}
                 </button>
               </div>
 
               {outfitPieces.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-2 border-t border-zinc-200/80 pt-3">
+                <div className="mt-3 grid grid-cols-1 gap-2 border-t border-zinc-200/80 pt-3 sm:grid-cols-2">
                   {outfitPieces.map((piece, idx) => (
                     <button
                       key={idx}
                       type="button"
                       onClick={() => setInspectedPieceIndex(idx)}
-                      className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-1.5 pr-3 text-left transition-colors hover:border-zinc-400"
+                      className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-2 text-left transition-colors hover:border-zinc-400"
                     >
                       <img
                         src={piece.image}
                         alt={`Piece ${idx + 1}`}
-                        className="h-9 w-9 rounded object-cover"
+                        className="h-10 w-10 shrink-0 rounded object-cover"
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="font-mono text-[9px] uppercase text-zinc-500">
                           Piece {idx + 1}
                         </div>
-                        <div className="max-w-[130px] truncate text-[11px] font-medium text-zinc-800">
+                        <div className="truncate text-[11px] font-medium text-zinc-800">
                           {piece.label.trim() || 'Click to view'}
                         </div>
                       </div>
@@ -1566,27 +1566,30 @@ export function CreationEngine() {
         open={wardrobeModalOpen}
         eyebrow="OUTFIT WARDROBE"
         title={`Apparel Pieces (${outfitPieces.length}/4)`}
+        maxWidth="max-w-xl"
         onClose={() => setWardrobeModalOpen(false)}
       >
-        <div className="space-y-4">
+        <div className="flex-1 space-y-4 overflow-y-auto p-6">
           {outfitPieces.length < 4 && (
             <button
               type="button"
               onClick={() => outfitFileInputRef.current?.click()}
-              className="flex w-full items-center justify-between rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-3.5 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-100/70"
+              className="flex w-full items-center justify-between gap-4 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-4 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-100/70"
             >
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
                   <Upload className="h-4 w-4" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="text-[13px] font-medium text-zinc-900">
                     Add Apparel Image(s) ({4 - outfitPieces.length} slot{4 - outfitPieces.length === 1 ? '' : 's'} left)
                   </div>
-                  <div className="text-[11px] text-zinc-500">PNG, JPG or WEBP · select 1 or multiple files</div>
+                  <div className="text-[11px] text-zinc-500">
+                    PNG, JPG or WEBP · select 1 or multiple files
+                  </div>
                 </div>
               </div>
-              <span className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800">
+              <span className="inline-flex h-8 shrink-0 items-center rounded-lg border border-zinc-200 bg-white px-3 text-[12px] font-medium text-zinc-800">
                 Browse
               </span>
             </button>
@@ -1608,7 +1611,7 @@ export function CreationEngine() {
               {outfitPieces.map((piece, idx) => (
                 <div
                   key={idx}
-                  className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 sm:flex-row sm:items-center"
+                  className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5 sm:flex-row sm:items-start"
                 >
                   <img
                     src={piece.image}
@@ -1616,7 +1619,7 @@ export function CreationEngine() {
                     className="h-20 w-20 shrink-0 rounded-lg border border-zinc-200 bg-white object-cover"
                   />
                   <div className="min-w-0 flex-1 space-y-2">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
                         Piece {idx + 1}
                       </span>
@@ -1655,7 +1658,7 @@ export function CreationEngine() {
                                 prev.map((item, i) => (i === idx ? { ...item, label: chip } : item))
                               )
                             }
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                            className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors ${
                               piece.label === chip
                                 ? 'border-zinc-900 bg-zinc-900 text-white'
                                 : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400'
@@ -1671,16 +1674,20 @@ export function CreationEngine() {
               ))}
             </div>
           )}
-
-          <div className="flex justify-end border-t border-zinc-100 pt-3">
-            <button
-              type="button"
-              onClick={() => setWardrobeModalOpen(false)}
-              className="rounded-full bg-zinc-900 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
-            >
-              Done
-            </button>
-          </div>
+        </div>
+        <div className="flex items-center justify-between border-t border-zinc-100 bg-zinc-50/70 px-6 py-3.5">
+          <span className="text-[11px] text-zinc-500">
+            {outfitPieces.length === 0
+              ? 'Upload at least 1 piece to generate'
+              : `${outfitPieces.length} of 4 pieces ready`}
+          </span>
+          <button
+            type="button"
+            onClick={() => setWardrobeModalOpen(false)}
+            className="inline-flex h-9 items-center justify-center rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800"
+          >
+            Done
+          </button>
         </div>
       </PickerModalShell>
 
@@ -1690,35 +1697,36 @@ export function CreationEngine() {
           open={true}
           eyebrow={`PIECE ${inspectedPieceIndex + 1} OF ${outfitPieces.length}`}
           title={outfitPieces[inspectedPieceIndex].label.trim() || `Uploaded Piece ${inspectedPieceIndex + 1}`}
+          maxWidth="max-w-lg"
           onClose={() => setInspectedPieceIndex(null)}
         >
-          <div className="space-y-4">
-            <div className="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+          <div className="p-6">
+            <div className="flex max-h-[55vh] items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 p-3">
               <img
                 src={outfitPieces[inspectedPieceIndex].image}
                 alt={`Piece ${inspectedPieceIndex + 1}`}
-                className="max-h-[54vh] w-auto rounded-lg object-contain"
+                className="max-h-[50vh] w-auto rounded-lg object-contain"
               />
             </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setInspectedPieceIndex(null);
-                  setWardrobeModalOpen(true);
-                }}
-                className="rounded-full border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-800 hover:border-zinc-400"
-              >
-                Edit in Wardrobe
-              </button>
-              <button
-                type="button"
-                onClick={() => setInspectedPieceIndex(null)}
-                className="rounded-full bg-zinc-900 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
-              >
-                Close
-              </button>
-            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2.5 border-t border-zinc-100 bg-zinc-50/70 px-6 py-3.5">
+            <button
+              type="button"
+              onClick={() => {
+                setInspectedPieceIndex(null);
+                setWardrobeModalOpen(true);
+              }}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-zinc-200 bg-white px-4 text-xs font-medium text-zinc-800 hover:border-zinc-400"
+            >
+              Edit in Wardrobe
+            </button>
+            <button
+              type="button"
+              onClick={() => setInspectedPieceIndex(null)}
+              className="inline-flex h-9 items-center justify-center rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800"
+            >
+              Close
+            </button>
           </div>
         </PickerModalShell>
       )}
