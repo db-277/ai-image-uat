@@ -240,7 +240,6 @@ const APPAREL_CATEGORIES = [
 ];
 
 export function CreationEngine() {
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const creditBalance = useAuthStore((s) => s.creditBalance);
   const updateCreditBalance = useAuthStore((s) => s.updateCreditBalance);
   const addCreation = useCatalogHistoryStore((s) => s.addCreation);
@@ -254,9 +253,12 @@ export function CreationEngine() {
   const [garmentTitle, setGarmentTitle] = useState('');
   const [category, setCategory] = useState('T-Shirt');
   const [customCategory, setCustomCategory] = useState('');
-  const [garmentImage, setGarmentImage] = useState<string | null>(null);
-  const [extraGarments, setExtraGarments] = useState<Array<{ image: string; label: string }>>([]);
-  const extraFileInputRef = useRef<HTMLInputElement>(null);
+  const [outfitPieces, setOutfitPieces] = useState<Array<{ image: string; label: string }>>([]);
+  const [wardrobeModalOpen, setWardrobeModalOpen] = useState(false);
+  const outfitFileInputRef = useRef<HTMLInputElement>(null);
+
+  const garmentImage = outfitPieces[0]?.image || null;
+  const extraGarments = outfitPieces.slice(1);
 
   const selectedEngine = AI_ENGINE_OPTIONS[0];
 
@@ -390,46 +392,33 @@ export function CreationEngine() {
     setGeneratedOutput(null);
   };
 
-  const handleFileUpload = (file: File | undefined) => {
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      const dataUrl = ev.target?.result as string;
-      if (dataUrl) {
-        setGarmentImage(dataUrl);
-        if (!garmentTitle.trim()) {
-          setGarmentTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
-        }
-        setGeneratedOutput(null);
-        toast.success('Apparel uploaded.');
-      }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleExtraGarmentUpload = (files: FileList | null) => {
+  const handleOutfitUpload = (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    const remainingSlots = Math.max(0, 3 - extraGarments.length);
+    const remainingSlots = Math.max(0, 4 - outfitPieces.length);
     if (remainingSlots === 0) {
-      toast.info('You can attach up to 3 additional outfit pieces.');
+      toast.info('Maximum 4 apparel pieces allowed per shoot.');
       return;
     }
-    Array.from(files)
-      .slice(0, remainingSlots)
-      .forEach((file) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const dataUrl = ev.target?.result as string;
-          if (dataUrl) {
-            setExtraGarments((prev) =>
-              prev.length < 3 ? [...prev, { image: dataUrl, label: '' }] : prev
-            );
-            setGeneratedOutput(null);
+    const chosen = Array.from(files).slice(0, remainingSlots);
+    chosen.forEach((file, idx) => {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const dataUrl = ev.target?.result as string;
+        if (dataUrl) {
+          setOutfitPieces((prev) =>
+            prev.length < 4 ? [...prev, { image: dataUrl, label: '' }] : prev
+          );
+          if (idx === 0 && !garmentTitle.trim()) {
+            setGarmentTitle(file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '));
           }
-        };
-        reader.readAsDataURL(file);
-      });
-    toast.success('Additional outfit piece added.');
+          setGeneratedOutput(null);
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+    toast.success(
+      chosen.length > 1 ? `${chosen.length} apparel pieces added.` : 'Apparel piece added.'
+    );
   };
 
   const handleToggleBrandTwin = () => {
@@ -484,6 +473,7 @@ export function CreationEngine() {
         resolution,
         additionalPrompt: params.shotGuidance,
         garmentDataUrl: params.sourceImage.startsWith('data:') ? params.sourceImage : undefined,
+        primaryGarmentLabel: outfitPieces[0]?.label.trim() || '',
         extraGarmentDataUrls: extraGarments
           .map((g) => g.image)
           .filter((u) => u.startsWith('data:')),
@@ -799,7 +789,7 @@ export function CreationEngine() {
     ? showFlatlayCompare && garmentImage
       ? garmentImage
       : generatedOutput.image
-    : garmentImage;
+    : null;
 
   return (
     <div className="w-full space-y-6 pb-12">
@@ -860,108 +850,57 @@ export function CreationEngine() {
             </div>
 
             {/* Clean Upload Dropzone (Sample garments removed) */}
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex w-full items-center justify-between rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-4 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-100/70"
-            >
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
-                  <Upload className="h-4 w-4" />
-                </div>
-                <div>
-                  <div className="text-[13px] font-medium text-zinc-900">
-                    {garmentImage ? 'Change uploaded apparel image' : 'Upload apparel flat-lay or hanger photo'}
+            <div className="rounded-xl border border-dashed border-zinc-300 bg-zinc-50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
+                    <Upload className="h-4 w-4" />
                   </div>
-                  <div className="text-[11px] text-zinc-500">PNG, JPG or WEBP up to 20MB</div>
+                  <div>
+                    <div className="text-[13px] font-medium text-zinc-900">
+                      {outfitPieces.length > 0
+                        ? `${outfitPieces.length} of 4 Apparel Piece${outfitPieces.length > 1 ? 's' : ''} Uploaded`
+                        : 'Upload Apparel Pieces (up to 4)'}
+                    </div>
+                    <div className="text-[11px] text-zinc-500">
+                      Add 1–4 items (Top, Bottom, Outerwear, Accessories) with optional labels
+                    </div>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setWardrobeModalOpen(true)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800 hover:border-zinc-400"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  {outfitPieces.length > 0 ? `Manage (${outfitPieces.length}/4)` : 'Upload & Label'}
+                </button>
               </div>
-              <span className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800">
-                Browse
-              </span>
-            </button>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => handleFileUpload(e.target.files?.[0])}
-            />
 
-            {/* Multi-Apparel Styling: Optional extra pieces (Bottom, Outerwear, Accessories) */}
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="text-[11px] font-medium text-zinc-700">
-                    Additional Outfit Pieces ({extraGarments.length}/3)
-                  </span>
-                  <p className="text-[10px] text-zinc-500">
-                    Optional — add matching trousers, jacket, or accessories to style together
-                  </p>
-                </div>
-                {extraGarments.length < 3 && (
-                  <button
-                    type="button"
-                    onClick={() => extraFileInputRef.current?.click()}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:border-zinc-400"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Add Piece
-                  </button>
-                )}
-              </div>
-              {extraGarments.length > 0 && (
-                <div className="mt-2.5 space-y-2">
-                  {extraGarments.map((piece, idx) => (
+              {outfitPieces.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-zinc-200/80 pt-3">
+                  {outfitPieces.map((piece, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-1.5"
+                      className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white p-1.5 pr-2"
                     >
-                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-zinc-200 bg-zinc-50">
-                        <img
-                          src={piece.image}
-                          alt={`Outfit piece ${idx + 2}`}
-                          className="h-full w-full object-cover"
-                        />
-                      </div>
-                      <input
-                        type="text"
-                        value={piece.label}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          setExtraGarments((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, label: val } : item))
-                          );
-                        }}
-                        placeholder={`Optional label for piece ${idx + 2} (e.g. Trousers, Jacket, Bag)`}
-                        className="h-8 min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-[11px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
+                      <img
+                        src={piece.image}
+                        alt={`Apparel piece ${idx + 1}`}
+                        className="h-9 w-9 rounded object-cover"
                       />
-                      <button
-                        type="button"
-                        aria-label={`Remove outfit piece ${idx + 2}`}
-                        onClick={() => {
-                          setExtraGarments((prev) => prev.filter((_, i) => i !== idx));
-                          setGeneratedOutput(null);
-                        }}
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="min-w-0">
+                        <div className="font-mono text-[9px] uppercase text-zinc-500">
+                          {idx === 0 ? 'Piece 1 · Primary' : `Piece ${idx + 1}`}
+                        </div>
+                        <div className="max-w-[110px] truncate text-[11px] font-medium text-zinc-800">
+                          {piece.label.trim() || 'Auto-detected'}
+                        </div>
+                      </div>
                     </div>
                   ))}
                 </div>
               )}
-              <input
-                ref={extraFileInputRef}
-                type="file"
-                accept="image/*"
-                multiple
-                className="hidden"
-                onChange={(e) => {
-                  handleExtraGarmentUpload(e.target.files);
-                  e.target.value = '';
-                }}
-              />
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1305,7 +1244,7 @@ export function CreationEngine() {
               <div className="flex items-center gap-2">
                 <ImageIcon className="h-4 w-4 text-zinc-500" />
                 <span className="text-[13px] font-semibold text-zinc-900">
-                  {generatedOutput ? 'Catalog Result' : 'Garment Preview'}
+                  {generatedOutput ? 'Catalog Result' : 'Generated Preview'}
                 </span>
               </div>
 
@@ -1326,12 +1265,14 @@ export function CreationEngine() {
                 />
               ) : (
                 <div className="px-6 text-center">
-                  <Upload className="mx-auto h-6 w-6 text-zinc-400" />
+                  <Sparkles className="mx-auto h-6 w-6 text-zinc-400" />
                   <p className="mt-2 text-[13px] font-medium text-zinc-700">
-                    Upload an apparel photo to preview
+                    Generated preview will appear here
                   </p>
                   <p className="mt-1 text-[11px] text-zinc-400">
-                    Flat-lay, ghost mannequin, or hanger shots supported
+                    {outfitPieces.length > 0
+                      ? `${outfitPieces.length} apparel piece${outfitPieces.length > 1 ? 's' : ''} ready — click Generate Shoot to render`
+                      : 'Upload 1–4 apparel pieces and click Generate Shoot'}
                   </p>
                 </div>
               )}
@@ -1615,6 +1556,129 @@ export function CreationEngine() {
                 </button>
               );
             })}
+        </div>
+      </PickerModalShell>
+
+      {/* Apparel Pieces Popup Modal (up to 4 pieces + optional labels) */}
+      <PickerModalShell
+        open={wardrobeModalOpen}
+        eyebrow="OUTFIT WARDROBE"
+        title={`Apparel Pieces (${outfitPieces.length}/4)`}
+        onClose={() => setWardrobeModalOpen(false)}
+      >
+        <div className="space-y-4">
+          {outfitPieces.length < 4 && (
+            <button
+              type="button"
+              onClick={() => outfitFileInputRef.current?.click()}
+              className="flex w-full items-center justify-between rounded-xl border border-dashed border-zinc-300 bg-zinc-50 px-4 py-3.5 text-left transition-colors hover:border-zinc-500 hover:bg-zinc-100/70"
+            >
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-700">
+                  <Upload className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[13px] font-medium text-zinc-900">
+                    Add Apparel Image(s) ({4 - outfitPieces.length} slot{4 - outfitPieces.length === 1 ? '' : 's'} left)
+                  </div>
+                  <div className="text-[11px] text-zinc-500">PNG, JPG or WEBP · select 1 or multiple files</div>
+                </div>
+              </div>
+              <span className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800">
+                Browse
+              </span>
+            </button>
+          )}
+          <input
+            ref={outfitFileInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              handleOutfitUpload(e.target.files);
+              e.target.value = '';
+            }}
+          />
+
+          {outfitPieces.length > 0 && (
+            <div className="space-y-3">
+              {outfitPieces.map((piece, idx) => (
+                <div
+                  key={idx}
+                  className="flex flex-col gap-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 sm:flex-row sm:items-center"
+                >
+                  <img
+                    src={piece.image}
+                    alt={`Piece ${idx + 1}`}
+                    className="h-20 w-20 shrink-0 rounded-lg border border-zinc-200 bg-white object-cover"
+                  />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+                        {idx === 0 ? 'Piece 1 · Primary' : `Piece ${idx + 1}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOutfitPieces((prev) => prev.filter((_, i) => i !== idx));
+                          setGeneratedOutput(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-900"
+                      >
+                        <X className="h-3 w-3" />
+                        Remove
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      value={piece.label}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setOutfitPieces((prev) =>
+                          prev.map((item, i) => (i === idx ? { ...item, label: val } : item))
+                        );
+                      }}
+                      placeholder="Optional label (e.g. Burgundy tie-neck blouse, Cream trousers)"
+                      className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-900 outline-none focus:border-zinc-900"
+                    />
+                    <div className="flex flex-wrap gap-1.5">
+                      {['Top / Blouse', 'Bottom / Trousers', 'Dress', 'Outerwear', 'Footwear', 'Bag / Accessory'].map(
+                        (chip) => (
+                          <button
+                            key={chip}
+                            type="button"
+                            onClick={() =>
+                              setOutfitPieces((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, label: chip } : item))
+                              )
+                            }
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                              piece.label === chip
+                                ? 'border-zinc-900 bg-zinc-900 text-white'
+                                : 'border-zinc-200 bg-white text-zinc-600 hover:border-zinc-400'
+                            }`}
+                          >
+                            {chip}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex justify-end border-t border-zinc-100 pt-3">
+            <button
+              type="button"
+              onClick={() => setWardrobeModalOpen(false)}
+              className="rounded-full bg-zinc-900 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+            >
+              Done
+            </button>
+          </div>
         </div>
       </PickerModalShell>
 
