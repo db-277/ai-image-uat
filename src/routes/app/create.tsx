@@ -11,10 +11,9 @@ import {
   MapPin,
   Package,
   Plus,
-  ShoppingBag,
   Sparkles,
   Upload,
-  UploadCloud,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -36,11 +35,6 @@ import {
 import { runCatalogShootServerFn } from '../../lib/server/generation';
 import { CreateModelModal, type StudioModelItem } from '../../components/studio/CreateModelModal';
 import { GenerateLocationModal } from '../../components/studio/GenerateLocationModal';
-import { ShopifyProductModal } from '../../components/studio/ShopifyProductModal';
-import {
-  pushImageToShopifyProductServerFn,
-  type ShopifyProductSummary,
-} from '../../lib/server/shopify';
 import { SelectField } from '../../components/ui/SelectField';
 import { STUDIO_ENVIRONMENTS } from '../../lib/environments';
 import {
@@ -261,6 +255,8 @@ export function CreationEngine() {
   const [category, setCategory] = useState('T-Shirt');
   const [customCategory, setCustomCategory] = useState('');
   const [garmentImage, setGarmentImage] = useState<string | null>(null);
+  const [extraGarments, setExtraGarments] = useState<string[]>([]);
+  const extraFileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedEngine = AI_ENGINE_OPTIONS[0];
 
@@ -283,9 +279,6 @@ export function CreationEngine() {
   ];
   const [backdrop, setBackdrop] = useState(environmentItems[0].name);
   const [environmentPickerOpen, setEnvironmentPickerOpen] = useState(false);
-  const [shopifyModalMode, setShopifyModalMode] = useState<'import' | 'push' | null>(null);
-  const [linkedShopifyProduct, setLinkedShopifyProduct] = useState<ShopifyProductSummary | null>(null);
-  const [isPushingShopify, setIsPushingShopify] = useState(false);
   const [environmentCategoryFilter, setEnvironmentCategoryFilter] = useState<'All' | 'Studio' | 'Architectural' | 'Outdoor' | 'Venue' | 'Custom'>('All');
   const [generateLocationOpen, setGenerateLocationOpen] = useState(false);
   const [aspectRatio, setAspectRatio] = useState('3:4');
@@ -414,6 +407,29 @@ export function CreationEngine() {
     reader.readAsDataURL(file);
   };
 
+  const handleExtraGarmentUpload = (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remainingSlots = Math.max(0, 3 - extraGarments.length);
+    if (remainingSlots === 0) {
+      toast.info('You can attach up to 3 additional outfit pieces.');
+      return;
+    }
+    Array.from(files)
+      .slice(0, remainingSlots)
+      .forEach((file) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target?.result as string;
+          if (dataUrl) {
+            setExtraGarments((prev) => (prev.length < 3 ? [...prev, dataUrl] : prev));
+            setGeneratedOutput(null);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    toast.success('Additional outfit piece added.');
+  };
+
   const handleToggleBrandTwin = () => {
     const nextEnabled = !brandTwin.twinEnabled;
     const nextTwin: BrandTwinProfile = { ...brandTwin, twinEnabled: nextEnabled };
@@ -466,6 +482,7 @@ export function CreationEngine() {
         resolution,
         additionalPrompt: params.shotGuidance,
         garmentDataUrl: params.sourceImage.startsWith('data:') ? params.sourceImage : undefined,
+        extraGarmentDataUrls: extraGarments.filter((u) => u.startsWith('data:')),
         accessToken,
         userId: authUserForShoot?.id,
         userEmail: authUserForShoot?.email,
@@ -499,6 +516,7 @@ export function CreationEngine() {
         backdrop,
         userGuidance: params.shotGuidance,
         sourceImage: params.sourceImage,
+        extraSourceImages: extraGarments,
         promptRedacted: String(redactPayload(serverRes.prompt)),
         status: 'failed',
         creditsChargedMicros: 0,
@@ -565,6 +583,7 @@ export function CreationEngine() {
       backdrop,
       userGuidance: params.shotGuidance,
       sourceImage: params.sourceImage,
+      extraSourceImages: extraGarments,
       promptRedacted: String(redactPayload(serverRes.prompt)),
       status: 'succeeded',
       creditsChargedMicros: creditCost * MICRO_CREDITS_PER_CREDIT,
@@ -826,21 +845,11 @@ export function CreationEngine() {
         <div className="space-y-5 lg:col-span-7">
           {/* Step 1: Apparel & AI Engine */}
           <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
-                  1
-                </span>
-                <h2 className="text-[14px] font-semibold text-zinc-900">Apparel Details</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShopifyModalMode('import')}
-                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-[11px] font-medium text-zinc-800 transition-colors hover:border-zinc-900 hover:bg-white"
-              >
-                <ShoppingBag className="h-3 w-3" />
-                Import from Shopify
-              </button>
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+                1
+              </span>
+              <h2 className="text-[14px] font-semibold text-zinc-900">Apparel Details</h2>
             </div>
 
             {/* Clean Upload Dropzone (Sample garments removed) */}
@@ -871,6 +880,68 @@ export function CreationEngine() {
               className="hidden"
               onChange={(e) => handleFileUpload(e.target.files?.[0])}
             />
+
+            {/* Multi-Apparel Styling: Optional extra pieces (Bottom, Outerwear, Accessories) */}
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 px-3.5 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-medium text-zinc-700">
+                    Additional Outfit Pieces ({extraGarments.length}/3)
+                  </span>
+                  <p className="text-[10px] text-zinc-500">
+                    Optional — add matching trousers, jacket, or accessories to style together
+                  </p>
+                </div>
+                {extraGarments.length < 3 && (
+                  <button
+                    type="button"
+                    onClick={() => extraFileInputRef.current?.click()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:border-zinc-400"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Add Piece
+                  </button>
+                )}
+              </div>
+              {extraGarments.length > 0 && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  {extraGarments.map((img, idx) => (
+                    <div
+                      key={idx}
+                      className="relative h-14 w-14 overflow-hidden rounded-lg border border-zinc-200 bg-white"
+                    >
+                      <img
+                        src={img}
+                        alt={`Outfit piece ${idx + 2}`}
+                        className="h-full w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove outfit piece ${idx + 2}`}
+                        onClick={() => {
+                          setExtraGarments((prev) => prev.filter((_, i) => i !== idx));
+                          setGeneratedOutput(null);
+                        }}
+                        className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-900/80 text-white hover:bg-zinc-900"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <input
+                ref={extraFileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                className="hidden"
+                onChange={(e) => {
+                  handleExtraGarmentUpload(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+            </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -1276,46 +1347,6 @@ export function CreationEngine() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={isPushingShopify}
-                  onClick={async () => {
-                    if (!linkedShopifyProduct) {
-                      setShopifyModalMode('push');
-                      return;
-                    }
-                    setIsPushingShopify(true);
-                    try {
-                      const res = await pushImageToShopifyProductServerFn({
-                        data: {
-                          accessToken: tokenStorage.getAccessToken() || undefined,
-                          userId: useAuthStore.getState().user?.id,
-                          productId: linkedShopifyProduct.id,
-                          imageDataOrUrl: generatedOutput.image,
-                          altText: generatedOutput.title,
-                        },
-                      });
-                      if (!res.ok) {
-                        toast.error(res.error || 'Failed to push image to Shopify.');
-                        return;
-                      }
-                      toast.success(`Pushed to Shopify product "${linkedShopifyProduct.title}"!`);
-                    } finally {
-                      setIsPushingShopify(false);
-                    }
-                  }}
-                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-zinc-300 bg-white text-[12px] font-medium text-zinc-800 hover:border-zinc-900 hover:bg-zinc-50 disabled:opacity-60"
-                >
-                  {isPushingShopify ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <UploadCloud className="h-3.5 w-3.5" />
-                  )}
-                  {linkedShopifyProduct
-                    ? `Push to Shopify: ${linkedShopifyProduct.title}`
-                    : 'Push to Shopify Product'}
-                </button>
-
                 {marketplacePack.length > 0 && (
                   <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                     <div className="flex items-center justify-between">
@@ -1587,48 +1618,6 @@ export function CreationEngine() {
             });
           }
           toast.success(`Location "${locName}" added to Studio Backdrop.`);
-        }}
-      />
-
-      <ShopifyProductModal
-        open={shopifyModalMode !== null}
-        mode={shopifyModalMode || 'import'}
-        onClose={() => setShopifyModalMode(null)}
-        onSelectForImport={({ product, dataUrl }) => {
-          setGarmentImage(dataUrl);
-          setGarmentTitle(product.title);
-          const matchedCat = APPAREL_CATEGORIES.find(
-            (c) => c.toLowerCase() === product.productType.toLowerCase()
-          );
-          if (matchedCat) {
-            setCategory(matchedCat);
-          } else if (product.productType.trim()) {
-            setCategory('Custom');
-            setCustomCategory(product.productType.trim());
-          }
-          setLinkedShopifyProduct(product);
-          setGeneratedOutput(null);
-          setMarketplacePack([]);
-          setShowFlatlayCompare(false);
-          toast.success(`Imported "${product.title}" from Shopify.`);
-        }}
-        onSelectForPush={async (product) => {
-          if (!generatedOutput?.image) return;
-          const res = await pushImageToShopifyProductServerFn({
-            data: {
-              accessToken: tokenStorage.getAccessToken() || undefined,
-              userId: useAuthStore.getState().user?.id,
-              productId: product.id,
-              imageDataOrUrl: generatedOutput.image,
-              altText: generatedOutput.title,
-            },
-          });
-          if (!res.ok) {
-            toast.error(res.error || 'Failed to push image to Shopify.');
-            return;
-          }
-          setLinkedShopifyProduct(product);
-          toast.success(`Pushed to Shopify product "${product.title}"!`);
         }}
       />
     </div>

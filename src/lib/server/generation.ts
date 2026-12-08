@@ -149,7 +149,8 @@ async function callLiveImageApi(
   preferredProvider?: string,
   inputImage?: { mimeType: string; data: string },
   resolution: '1K' | '2K' | '4K' = '2K',
-  strictApiKeyOnly = false
+  strictApiKeyOnly = false,
+  extraImages: Array<{ mimeType: string; data: string }> = []
 ): Promise<{
   imageUrl: string | null;
   providerUsed: string;
@@ -204,6 +205,14 @@ async function callLiveImageApi(
         inlineData: {
           mimeType: inputImage.mimeType,
           data: inputImage.data,
+        },
+      });
+    }
+    for (const extraImg of extraImages) {
+      parts.push({
+        inlineData: {
+          mimeType: extraImg.mimeType,
+          data: extraImg.data,
         },
       });
     }
@@ -525,6 +534,7 @@ const generateCatalogInputSchema = z.object({
   resolution: z.enum(['1K', '2K', '4K']),
   additionalPrompt: z.string().optional().default(''),
   garmentDataUrl: z.string().optional(),
+  extraGarmentDataUrls: z.array(z.string()).max(3).optional().default([]),
   accessToken: z.string().optional(),
   userId: z.string().optional(),
   userEmail: z.string().optional(),
@@ -546,8 +556,12 @@ function buildBackendEnhancedShootPrompt(data: {
   gender: string;
   backdrop: string;
   additionalPrompt?: string;
+  extraGarmentDataUrls?: string[];
 }): string {
   const extra = (data.additionalPrompt || '').trim();
+  const extraPieceCount = Array.isArray(data.extraGarmentDataUrls)
+    ? data.extraGarmentDataUrls.filter(Boolean).length
+    : 0;
   const modelDescriptor = [
     data.modelName,
     data.gender,
@@ -563,6 +577,9 @@ function buildBackendEnhancedShootPrompt(data: {
     `Apparel Category & Garment: ${data.category} — "${data.productName}".`,
     `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress the model 100% exclusively in the uploaded ${data.category} garment ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
     `Fidelity: Preserve exact ${data.category} silhouette, fabric weave, embroidery, print, trim, buttons, neckline, sleeve/hem length, drape physics, and true color of the uploaded garment.`,
+    extraPieceCount > 0
+      ? `Multi-Piece Outfit Rule: Style and layer all ${1 + extraPieceCount} uploaded apparel/accessory pieces together coherently on the same model, preserving the exact color, fabric, pattern, and cut of every uploaded piece.`
+      : '',
     `Environment & Lighting: ${resolveEnvironmentPrompt(data.backdrop)}.`,
     extra ? `Creative direction: ${extra}.` : '',
   ]
@@ -825,8 +842,12 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
     }
 
     let parsedGarment: { mimeType: string; data: string } | undefined;
+    let parsedExtraGarments: Array<{ mimeType: string; data: string }> = [];
     try {
       parsedGarment = parseDataUrl(data.garmentDataUrl);
+      parsedExtraGarments = (data.extraGarmentDataUrls || [])
+        .map((url) => parseDataUrl(url))
+        .filter((x): x is { mimeType: string; data: string } => Boolean(x));
     } catch (err) {
       return {
         ok: false as const,
@@ -848,7 +869,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
             data.aiModel,
             parsedGarment,
             data.resolution,
-            true
+            true,
+            parsedExtraGarments
           );
           return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
         },
@@ -904,7 +926,8 @@ async function persistCatalogShootRecord(params: {
   succeeded: boolean;
 }) {
   const ownerFolder = (params.actor.userId || 'anonymous').replace(/[^a-zA-Z0-9_-]/g, '_');
-  const [sourceImagePath, renderImagePath] = await Promise.all([
+  const extraUrls = (params.data.extraGarmentDataUrls || []).filter((u) => u.startsWith('data:'));
+  const [sourceImagePath, renderImagePath, ...extraSourceImagePaths] = await Promise.all([
     params.data.garmentDataUrl
       ? uploadDataUrlToSupabaseStorage({
           bucket: 'garments',
@@ -919,6 +942,13 @@ async function persistCatalogShootRecord(params: {
           dataUrl: params.apiResult.imageUrl,
         })
       : Promise.resolve(null),
+    ...extraUrls.map((url, idx) =>
+      uploadDataUrlToSupabaseStorage({
+        bucket: 'garments',
+        objectPath: `${ownerFolder}/${params.jobId}_extra_${idx + 1}.jpg`,
+        dataUrl: url,
+      })
+    ),
   ]);
 
   await persistGenerationToSupabase({
@@ -943,6 +973,7 @@ async function persistCatalogShootRecord(params: {
     backdrop: params.data.backdrop,
     userGuidance: params.data.additionalPrompt,
     sourceImagePath: sourceImagePath || undefined,
+    extraSourceImagePaths: extraSourceImagePaths.filter((p): p is string => Boolean(p)),
     renderImagePath: renderImagePath || undefined,
     attempts: params.apiResult.attempts,
   }).catch(() => undefined);

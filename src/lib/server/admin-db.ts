@@ -106,6 +106,7 @@ export async function persistGenerationToSupabase(params: {
   backdrop?: string;
   userGuidance?: string;
   sourceImagePath?: string;
+  extraSourceImagePaths?: string[];
   renderImagePath?: string;
   attempts: ProviderAttemptRecord[];
 }): Promise<{ persisted: boolean; error?: string }> {
@@ -159,6 +160,7 @@ export async function persistGenerationToSupabase(params: {
         backdrop: params.backdrop,
         userGuidance: params.userGuidance,
         sourceImagePath: params.sourceImagePath,
+        extraSourceImagePaths: params.extraSourceImagePaths,
         renderImagePath: params.renderImagePath,
         creditsChargedMicros: params.creditsChargedMicros ?? 0,
         providerCostUsdMicros: params.providerCostUsdMicros ?? 0,
@@ -368,6 +370,7 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
         backdrop?: string;
         userGuidance?: string;
         sourceImagePath?: string;
+        extraSourceImagePaths?: string[];
         renderImagePath?: string;
         creditsChargedMicros?: number;
         providerCostUsdMicros?: number;
@@ -389,7 +392,14 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
       const [signedGarments, signedRenders] = await Promise.all([
         signSupabaseStoragePaths(
           'garments',
-          rows.map((r) => r.params?.sourceImagePath || '').filter(Boolean)
+          rows
+            .flatMap((r) => [
+              r.params?.sourceImagePath || '',
+              ...(Array.isArray(r.params?.extraSourceImagePaths)
+                ? r.params.extraSourceImagePaths
+                : []),
+            ])
+            .filter(Boolean)
         ),
         signSupabaseStoragePaths(
           'renders',
@@ -401,6 +411,11 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
         const p = row.params || {};
         const jobId = p.jobId || row.id;
         const sourceUrl = p.sourceImagePath ? signedGarments[p.sourceImagePath] : undefined;
+        const extraSourceUrls = Array.isArray(p.extraSourceImagePaths)
+          ? p.extraSourceImagePaths
+              .map((path) => signedGarments[path])
+              .filter((u): u is string => Boolean(u))
+          : undefined;
         const renderUrl = p.renderImagePath ? signedRenders[p.renderImagePath] : undefined;
         const existingIdx = mergedGenerations.findIndex(
           (g) => g.id === jobId || g.traceId === row.trace_id
@@ -410,6 +425,9 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
           mergedGenerations[existingIdx] = {
             ...existing,
             sourceImage: existing.sourceImage || sourceUrl,
+            extraSourceImages: existing.extraSourceImages?.length
+              ? existing.extraSourceImages
+              : extraSourceUrls,
             renderImage: existing.renderImage || renderUrl,
             productName: existing.productName || p.productName,
             category: existing.category || p.category,
@@ -439,6 +457,7 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
           backdrop: p.backdrop,
           userGuidance: p.userGuidance,
           sourceImage: sourceUrl,
+          extraSourceImages: extraSourceUrls,
           renderImage: renderUrl,
           promptRedacted: row.prompt_redacted,
           status: row.status || 'succeeded',

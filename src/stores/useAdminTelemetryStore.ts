@@ -20,6 +20,7 @@ export interface AdminGenerationRecord {
   backdrop?: string;
   userGuidance?: string;
   sourceImage?: string;
+  extraSourceImages?: string[];
   promptRedacted: string;
   status: 'succeeded' | 'failed' | 'refunded';
   creditsChargedMicros: number;

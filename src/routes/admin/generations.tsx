@@ -184,11 +184,25 @@ function AdminGenerationsPage() {
                 Uploaded Image (User Input)
               </p>
               {selected.sourceImage ? (
-                <img
-                  src={selected.sourceImage}
-                  alt="Uploaded garment"
-                  className="max-h-80 w-full rounded-lg border border-zinc-200 bg-white object-contain"
-                />
+                <div className="space-y-2">
+                  <img
+                    src={selected.sourceImage}
+                    alt="Uploaded garment"
+                    className="max-h-80 w-full rounded-lg border border-zinc-200 bg-white object-contain"
+                  />
+                  {selected.extraSourceImages && selected.extraSourceImages.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2">
+                      {selected.extraSourceImages.map((img, i) => (
+                        <img
+                          key={i}
+                          src={img}
+                          alt={`Extra garment ${i + 1}`}
+                          className="h-20 w-full rounded-lg border border-zinc-200 bg-white object-cover"
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="flex h-48 flex-col items-center justify-center rounded-lg border border-dashed border-zinc-300 bg-white text-xs text-zinc-400">
                   <ImageIcon className="mb-1.5 h-5 w-5" />
