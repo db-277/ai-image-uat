@@ -7,6 +7,7 @@ export interface StoredShopifyConnection {
   adminAccessToken: string;
   shopName: string;
   connectedAt: string;
+  isDemo?: boolean;
 }
 
 export interface PublicShopifyConnection {
@@ -15,6 +16,7 @@ export interface PublicShopifyConnection {
   shopName?: string;
   tokenMasked?: string;
   connectedAt?: string;
+  isDemo?: boolean;
 }
 
 export interface ShopifyProductSummary {
@@ -60,14 +62,56 @@ function maskToken(token: string): string {
   return `${trimmed.slice(0, 6)}••••${trimmed.slice(-4)}`;
 }
 
+export const DEMO_SHOPIFY_DOMAIN = 'atelier-demo-house.myshopify.com';
+
+export const DEMO_SHOPIFY_PRODUCTS: ShopifyProductSummary[] = [
+  {
+    id: 900101,
+    title: 'Olive Structured Bomber Jacket',
+    productType: 'Outerwear',
+    status: 'active',
+    handle: 'olive-structured-bomber-jacket',
+    imageUrl: '/creatives/turnthis-olive-bomber.jpg',
+    images: [{ id: 1, src: '/creatives/turnthis-olive-bomber.jpg', alt: 'Olive Bomber' }],
+  },
+  {
+    id: 900102,
+    title: 'Tailored Wool Menswear Overcoat',
+    productType: 'Outerwear',
+    status: 'active',
+    handle: 'tailored-wool-menswear-overcoat',
+    imageUrl: '/creatives/turnthis-menswear-coat.jpg',
+    images: [{ id: 2, src: '/creatives/turnthis-menswear-coat.jpg', alt: 'Menswear Overcoat' }],
+  },
+  {
+    id: 900103,
+    title: 'Double-Breasted Heritage Trench',
+    productType: 'Outerwear',
+    status: 'active',
+    handle: 'double-breasted-heritage-trench',
+    imageUrl: '/creatives/hero-flatlay-trench.jpg',
+    images: [{ id: 3, src: '/creatives/hero-flatlay-trench.jpg', alt: 'Heritage Trench' }],
+  },
+  {
+    id: 900104,
+    title: 'Atelier Tailored Studio Blazer',
+    productType: 'Blazer',
+    status: 'active',
+    handle: 'atelier-tailored-studio-blazer',
+    imageUrl: '/creatives/step1-garment-blazer.jpg',
+    images: [{ id: 4, src: '/creatives/step1-garment-blazer.jpg', alt: 'Studio Blazer' }],
+  },
+];
+
 function toPublicConnection(conn: StoredShopifyConnection | null): PublicShopifyConnection {
   if (!conn) return { connected: false };
   return {
     connected: true,
     shopDomain: conn.shopDomain,
     shopName: conn.shopName,
-    tokenMasked: maskToken(conn.adminAccessToken),
+    tokenMasked: conn.isDemo ? 'DEMO SANDBOX' : maskToken(conn.adminAccessToken),
     connectedAt: conn.connectedAt,
+    isDemo: Boolean(conn.isDemo),
   };
 }
 
@@ -279,6 +323,24 @@ export const disconnectShopifyStoreServerFn = createServerFn({ method: 'POST' })
     return { ok: true as const };
   });
 
+export const connectDemoShopifyStoreServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => authContextSchema.parse(data))
+  .handler(async ({ data }) => {
+    const uid = await resolveUserKey(data.accessToken, data.userId);
+    if (!uid) {
+      return { ok: false as const, error: 'Please sign in before connecting Demo Shopify.' };
+    }
+    const demoConn: StoredShopifyConnection = {
+      shopDomain: DEMO_SHOPIFY_DOMAIN,
+      adminAccessToken: 'shpat_demo_sandbox',
+      shopName: 'ATELIER Demo Store (Sandbox)',
+      connectedAt: new Date().toISOString(),
+      isDemo: true,
+    };
+    await writeUserShopifyConnection(uid, demoConn);
+    return { ok: true as const, connection: toPublicConnection(demoConn) };
+  });
+
 export const listShopifyProductsServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) =>
     authContextSchema
@@ -301,6 +363,14 @@ export const listShopifyProductsServerFn = createServerFn({ method: 'POST' })
       };
     }
 
+    const q = (data.query || '').trim().toLowerCase();
+    if (conn.isDemo || conn.shopDomain === DEMO_SHOPIFY_DOMAIN) {
+      const demoProducts = DEMO_SHOPIFY_PRODUCTS.filter((p) =>
+        !q ? true : p.title.toLowerCase().includes(q) || p.productType.toLowerCase().includes(q)
+      );
+      return { ok: true as const, products: demoProducts };
+    }
+
     const res = await shopifyAdminFetch<{
       products?: Array<{
         id: number;
@@ -321,7 +391,6 @@ export const listShopifyProductsServerFn = createServerFn({ method: 'POST' })
       };
     }
 
-    const q = (data.query || '').trim().toLowerCase();
     const products: ShopifyProductSummary[] = (res.data?.products || [])
       .map((p) => ({
         id: p.id,
@@ -400,6 +469,15 @@ export const pushImageToShopifyProductServerFn = createServerFn({ method: 'POST'
     const conn = await readUserShopifyConnection(uid);
     if (!conn) {
       return { ok: false as const, error: 'No Shopify store connected.' };
+    }
+
+    if (conn.isDemo || conn.shopDomain === DEMO_SHOPIFY_DOMAIN) {
+      return {
+        ok: true as const,
+        imageId: Date.now(),
+        src: data.imageDataOrUrl.startsWith('https://') ? data.imageDataOrUrl : undefined,
+        demo: true as const,
+      };
     }
 
     const imagePayload: Record<string, unknown> = {

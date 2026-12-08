@@ -19,6 +19,7 @@ import { authService } from '../../lib/auth-service';
 import { tokenStorage } from '../../lib/api/client';
 import { deleteAccountServerFn } from '../../lib/server/auth';
 import {
+  connectDemoShopifyStoreServerFn,
   connectShopifyStoreServerFn,
   disconnectShopifyStoreServerFn,
   getShopifyConnectionServerFn,
@@ -626,14 +627,42 @@ function Settings() {
                 In Shopify Admin: <strong>Settings → Apps → Develop apps</strong> → enable{' '}
                 <code>read_products</code> &amp; <code>write_products</code>.
               </p>
-              <button
-                type="submit"
-                disabled={shopifyBusy}
-                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-              >
-                {shopifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-                Verify &amp; Connect
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={shopifyBusy}
+                  onClick={async () => {
+                    setShopifyBusy(true);
+                    try {
+                      const res = await connectDemoShopifyStoreServerFn({
+                        data: {
+                          accessToken: tokenStorage.getAccessToken() || undefined,
+                          userId: user?.id,
+                        },
+                      });
+                      if (!res.ok) {
+                        toast.error(res.error || 'Could not connect Demo Shopify store.');
+                        return;
+                      }
+                      setShopifyConn(res.connection);
+                      toast.success('Connected to ATELIER Demo Shopify Store (Sandbox)!');
+                    } finally {
+                      setShopifyBusy(false);
+                    }
+                  }}
+                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60"
+                >
+                  Connect Demo Store
+                </button>
+                <button
+                  type="submit"
+                  disabled={shopifyBusy}
+                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
+                >
+                  {shopifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingBag className="h-3.5 w-3.5" />}
+                  Verify &amp; Connect
+                </button>
+              </div>
             </div>
           </form>
         )}

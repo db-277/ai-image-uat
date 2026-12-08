@@ -83,6 +83,23 @@ export function ShopifyProductModal({
       }
       setBusyProductId(product.id);
       try {
+        if (product.imageUrl.startsWith('/')) {
+          const resp = await fetch(product.imageUrl);
+          if (!resp.ok) {
+            toast.error('Failed to load demo product image.');
+            return;
+          }
+          const blob = await resp.blob();
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('Failed to read image'));
+            reader.readAsDataURL(blob);
+          });
+          onSelectForImport?.({ product, dataUrl });
+          onClose();
+          return;
+        }
         const imgRes = await importShopifyImageServerFn({
           data: {
             accessToken: tokenStorage.getAccessToken() || undefined,
