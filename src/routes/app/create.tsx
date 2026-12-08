@@ -255,6 +255,7 @@ export function CreationEngine() {
   const [customCategory, setCustomCategory] = useState('');
   const [outfitPieces, setOutfitPieces] = useState<Array<{ image: string; label: string }>>([]);
   const [wardrobeModalOpen, setWardrobeModalOpen] = useState(false);
+  const [inspectedPieceIndex, setInspectedPieceIndex] = useState<number | null>(null);
   const outfitFileInputRef = useRef<HTMLInputElement>(null);
 
   const garmentImage = outfitPieces[0]?.image || null;
@@ -859,45 +860,46 @@ export function CreationEngine() {
                   <div>
                     <div className="text-[13px] font-medium text-zinc-900">
                       {outfitPieces.length > 0
-                        ? `${outfitPieces.length} of 4 Apparel Piece${outfitPieces.length > 1 ? 's' : ''} Uploaded`
-                        : 'Upload Apparel Pieces (up to 4)'}
+                        ? `${outfitPieces.length} of 4 Outfit Pieces Attached`
+                        : 'Upload up to 4 Outfit Pieces'}
                     </div>
                     <div className="text-[11px] text-zinc-500">
-                      Add 1–4 items (Top, Bottom, Outerwear, Accessories) with optional labels
+                      Combine apparel, footwear, and accessories into one styled look.
                     </div>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setWardrobeModalOpen(true)}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-[12px] font-medium text-zinc-800 hover:border-zinc-400"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3.5 py-1.5 text-[12px] font-medium text-zinc-800 hover:border-zinc-400"
                 >
-                  <Plus className="h-3.5 w-3.5" />
-                  {outfitPieces.length > 0 ? `Manage (${outfitPieces.length}/4)` : 'Upload & Label'}
+                  {outfitPieces.length > 0 ? 'Edit Wardrobe' : 'Upload Garments'}
                 </button>
               </div>
 
               {outfitPieces.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2 border-t border-zinc-200/80 pt-3">
                   {outfitPieces.map((piece, idx) => (
-                    <div
+                    <button
                       key={idx}
-                      className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white p-1.5 pr-2"
+                      type="button"
+                      onClick={() => setInspectedPieceIndex(idx)}
+                      className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-1.5 pr-3 text-left transition-colors hover:border-zinc-400"
                     >
                       <img
                         src={piece.image}
-                        alt={`Apparel piece ${idx + 1}`}
+                        alt={`Piece ${idx + 1}`}
                         className="h-9 w-9 rounded object-cover"
                       />
                       <div className="min-w-0">
                         <div className="font-mono text-[9px] uppercase text-zinc-500">
-                          {idx === 0 ? 'Piece 1 · Primary' : `Piece ${idx + 1}`}
+                          Piece {idx + 1}
                         </div>
-                        <div className="max-w-[110px] truncate text-[11px] font-medium text-zinc-800">
-                          {piece.label.trim() || 'Auto-detected'}
+                        <div className="max-w-[130px] truncate text-[11px] font-medium text-zinc-800">
+                          {piece.label.trim() || 'Click to view'}
                         </div>
                       </div>
-                    </div>
+                    </button>
                   ))}
                 </div>
               )}
@@ -1616,7 +1618,7 @@ export function CreationEngine() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
-                        {idx === 0 ? 'Piece 1 · Primary' : `Piece ${idx + 1}`}
+                        Piece {idx + 1}
                       </span>
                       <button
                         type="button"
@@ -1643,7 +1645,7 @@ export function CreationEngine() {
                       className="h-9 w-full rounded-lg border border-zinc-200 bg-white px-3 text-xs text-zinc-900 outline-none focus:border-zinc-900"
                     />
                     <div className="flex flex-wrap gap-1.5">
-                      {['Top / Blouse', 'Bottom / Trousers', 'Dress', 'Outerwear', 'Footwear', 'Bag / Accessory'].map(
+                      {['Topwear', 'Bottomwear', 'Dress', 'Outerwear', 'Footwear', 'Accessories'].map(
                         (chip) => (
                           <button
                             key={chip}
@@ -1681,6 +1683,45 @@ export function CreationEngine() {
           </div>
         </div>
       </PickerModalShell>
+
+      {/* Piece Image Preview Modal */}
+      {inspectedPieceIndex !== null && outfitPieces[inspectedPieceIndex] && (
+        <PickerModalShell
+          open={true}
+          eyebrow={`PIECE ${inspectedPieceIndex + 1} OF ${outfitPieces.length}`}
+          title={outfitPieces[inspectedPieceIndex].label.trim() || `Uploaded Piece ${inspectedPieceIndex + 1}`}
+          onClose={() => setInspectedPieceIndex(null)}
+        >
+          <div className="space-y-4">
+            <div className="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+              <img
+                src={outfitPieces[inspectedPieceIndex].image}
+                alt={`Piece ${inspectedPieceIndex + 1}`}
+                className="max-h-[54vh] w-auto rounded-lg object-contain"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectedPieceIndex(null);
+                  setWardrobeModalOpen(true);
+                }}
+                className="rounded-full border border-zinc-200 bg-white px-4 py-2 text-xs font-medium text-zinc-800 hover:border-zinc-400"
+              >
+                Edit in Wardrobe
+              </button>
+              <button
+                type="button"
+                onClick={() => setInspectedPieceIndex(null)}
+                className="rounded-full bg-zinc-900 px-5 py-2 text-xs font-semibold text-white hover:bg-zinc-800"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </PickerModalShell>
+      )}
 
       {/* Generate Custom Location Modal (Reference 3) */}
       <GenerateLocationModal

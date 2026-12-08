@@ -205,8 +205,8 @@ async function callLiveImageApi(
     if (inputImage) {
       parts.push({
         text: inputImage.label
-          ? `REFERENCE PIECE 1 (Primary — ${inputImage.label}):`
-          : 'REFERENCE PIECE 1 (Primary Garment):',
+          ? `OUTFIT PIECE 1 (${inputImage.label}):`
+          : 'OUTFIT PIECE 1:',
       });
       parts.push({
         inlineData: {
@@ -218,8 +218,8 @@ async function callLiveImageApi(
     extraImages.forEach((extraImg, idx) => {
       parts.push({
         text: extraImg.label
-          ? `REFERENCE PIECE ${idx + 2} (${extraImg.label}):`
-          : `REFERENCE PIECE ${idx + 2} (Additional Outfit Piece):`,
+          ? `OUTFIT PIECE ${idx + 2} (${extraImg.label}):`
+          : `OUTFIT PIECE ${idx + 2}:`,
       });
       parts.push({
         inlineData: {
@@ -583,7 +583,7 @@ async function analyzeUploadedGarments(params: {
 
   const fallback = all.map((item, idx) => ({
     index: idx + 1,
-    label: item.hint || (idx === 0 ? 'Primary Apparel Piece' : `Additional Outfit Piece ${idx + 1}`),
+    label: item.hint || `Outfit Piece ${idx + 1}`,
   }));
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
@@ -592,7 +592,7 @@ async function analyzeUploadedGarments(params: {
   try {
     const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
       {
-        text: `Identify each fashion item in order (1..${all.length}) for an AI photoshoot prompt. Return ONLY a JSON array of ${all.length} short strings (max 14 words each) describing garment role, exact color, fabric, and key cut/hardware details. User hints (may be blank): ${all
+        text: `Analyze each uploaded fashion image (1..${all.length}) regardless of lighting or resolution. Return ONLY a JSON array of ${all.length} concise, detail-rich descriptions (15-24 words each) specifying: exact item type/body placement (topwear, bottomwear, dress, outerwear, footwear, watch, jewellery, bag), exact color/shade, fabric/material, pattern/embroidery, neckline/sleeve/hem cut, and hardware/trim. Treat every item equally. Optional user hints: ${all
           .map((item, i) => `#${i + 1}: "${item.hint || 'none'}"`)
           .join(', ')}.`,
       },
@@ -615,7 +615,7 @@ async function analyzeUploadedGarments(params: {
           contents: [{ parts }],
           generationConfig: {
             temperature: 0.1,
-            maxOutputTokens: 320,
+            maxOutputTokens: 450,
             responseMimeType: 'application/json',
           },
         }),
@@ -671,21 +671,22 @@ function buildBackendEnhancedShootPrompt(
     .filter(Boolean)
     .join(', ');
 
+  const totalPieces = Math.max(1 + extraPieceCount, analyzedPieces.length);
   const pieceManifest =
     analyzedPieces.length > 0
-      ? `Outfit Manifest: ${analyzedPieces
-          .map((p) => `[Reference Piece ${p.index}: ${p.label}]`)
+      ? `Complete Outfit Manifest (ALL ${analyzedPieces.length} PIECES REQUIRED EQUALLY): ${analyzedPieces
+          .map((p) => `[Piece ${p.index}: ${p.label}]`)
           .join('; ')}.`
       : `Apparel Category & Garment: ${data.category} — "${data.productName}".`;
 
   return [
     `High-fashion commercial e-commerce catalog photoshoot (${data.resolution} resolution, ${data.aspectRatio} framing).`,
-    `Subject: ${modelDescriptor}, natural relaxed editorial pose, photorealistic skin texture, accurate anatomy and proportions.`,
+    `Subject: ${modelDescriptor}, natural editorial pose framed so every garment and accessory piece is clearly visible, photorealistic skin texture, accurate anatomy and proportions.`,
     pieceManifest,
-    `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress the model 100% exclusively in the uploaded garment(s) ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
-    `Fidelity & Anti-Hallucination: Preserve exact ${data.category} silhouette, fabric weave, embroidery, print, trim, buttons, hardware, neckline, sleeve/hem length, drape physics, and true color of every uploaded reference image without inventing unrequested logos or altering cuts.`,
-    extraPieceCount > 0 || analyzedPieces.length > 1
-      ? `Multi-Piece Outfit Rule: Style and layer all ${Math.max(1 + extraPieceCount, analyzedPieces.length)} uploaded apparel/accessory pieces together coherently on the same model without color bleeding or dropping any uploaded piece.`
+    `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress and style the model 100% exclusively in the uploaded piece(s) ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
+    `Fidelity & Anti-Hallucination: Reconstruct crisp, studio-grade fabric weave, true color, embroidery, print, trim, buttons, metallic hardware, neckline, and sleeve/hem cut from every uploaded reference image—even if the source photo has uneven lighting or low resolution—without inventing unrequested logos or altering cuts.`,
+    totalPieces > 1
+      ? `Multi-Piece Styling Rule (STRICT): Render all ${totalPieces} uploaded pieces simultaneously with equal visual priority. Never drop, merge, or swap pieces, and prevent color or pattern bleeding between items.`
       : '',
     `Environment & Lighting: ${resolveEnvironmentPrompt(data.backdrop)}.`,
     extra ? `Creative direction: ${extra}.` : '',
