@@ -11,8 +11,10 @@ import {
   MapPin,
   Package,
   Plus,
+  ShoppingBag,
   Sparkles,
   Upload,
+  UploadCloud,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -34,6 +36,11 @@ import {
 import { runCatalogShootServerFn } from '../../lib/server/generation';
 import { CreateModelModal, type StudioModelItem } from '../../components/studio/CreateModelModal';
 import { GenerateLocationModal } from '../../components/studio/GenerateLocationModal';
+import { ShopifyProductModal } from '../../components/studio/ShopifyProductModal';
+import {
+  pushImageToShopifyProductServerFn,
+  type ShopifyProductSummary,
+} from '../../lib/server/shopify';
 import { SelectField } from '../../components/ui/SelectField';
 import { STUDIO_ENVIRONMENTS } from '../../lib/environments';
 import {
@@ -276,6 +283,9 @@ export function CreationEngine() {
   ];
   const [backdrop, setBackdrop] = useState(environmentItems[0].name);
   const [environmentPickerOpen, setEnvironmentPickerOpen] = useState(false);
+  const [shopifyModalMode, setShopifyModalMode] = useState<'import' | 'push' | null>(null);
+  const [linkedShopifyProduct, setLinkedShopifyProduct] = useState<ShopifyProductSummary | null>(null);
+  const [isPushingShopify, setIsPushingShopify] = useState(false);
   const [environmentCategoryFilter, setEnvironmentCategoryFilter] = useState<'All' | 'Studio' | 'Architectural' | 'Outdoor' | 'Venue' | 'Custom'>('All');
   const [generateLocationOpen, setGenerateLocationOpen] = useState(false);
   const [aspectRatio, setAspectRatio] = useState('3:4');
@@ -816,11 +826,21 @@ export function CreationEngine() {
         <div className="space-y-5 lg:col-span-7">
           {/* Step 1: Apparel & AI Engine */}
           <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-5">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
-                1
-              </span>
-              <h2 className="text-[14px] font-semibold text-zinc-900">Apparel Details</h2>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[11px] font-semibold text-white">
+                  1
+                </span>
+                <h2 className="text-[14px] font-semibold text-zinc-900">Apparel Details</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShopifyModalMode('import')}
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-[11px] font-medium text-zinc-800 transition-colors hover:border-zinc-900 hover:bg-white"
+              >
+                <ShoppingBag className="h-3 w-3" />
+                Import from Shopify
+              </button>
             </div>
 
             {/* Clean Upload Dropzone (Sample garments removed) */}
@@ -1256,6 +1276,46 @@ export function CreationEngine() {
                   </button>
                 </div>
 
+                <button
+                  type="button"
+                  disabled={isPushingShopify}
+                  onClick={async () => {
+                    if (!linkedShopifyProduct) {
+                      setShopifyModalMode('push');
+                      return;
+                    }
+                    setIsPushingShopify(true);
+                    try {
+                      const res = await pushImageToShopifyProductServerFn({
+                        data: {
+                          accessToken: tokenStorage.getAccessToken() || undefined,
+                          userId: useAuthStore.getState().user?.id,
+                          productId: linkedShopifyProduct.id,
+                          imageDataOrUrl: generatedOutput.image,
+                          altText: generatedOutput.title,
+                        },
+                      });
+                      if (!res.ok) {
+                        toast.error(res.error || 'Failed to push image to Shopify.');
+                        return;
+                      }
+                      toast.success(`Pushed to Shopify product "${linkedShopifyProduct.title}"!`);
+                    } finally {
+                      setIsPushingShopify(false);
+                    }
+                  }}
+                  className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-zinc-300 bg-white text-[12px] font-medium text-zinc-800 hover:border-zinc-900 hover:bg-zinc-50 disabled:opacity-60"
+                >
+                  {isPushingShopify ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <UploadCloud className="h-3.5 w-3.5" />
+                  )}
+                  {linkedShopifyProduct
+                    ? `Push to Shopify: ${linkedShopifyProduct.title}`
+                    : 'Push to Shopify Product'}
+                </button>
+
                 {marketplacePack.length > 0 && (
                   <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
                     <div className="flex items-center justify-between">
@@ -1527,6 +1587,48 @@ export function CreationEngine() {
             });
           }
           toast.success(`Location "${locName}" added to Studio Backdrop.`);
+        }}
+      />
+
+      <ShopifyProductModal
+        open={shopifyModalMode !== null}
+        mode={shopifyModalMode || 'import'}
+        onClose={() => setShopifyModalMode(null)}
+        onSelectForImport={({ product, dataUrl }) => {
+          setGarmentImage(dataUrl);
+          setGarmentTitle(product.title);
+          const matchedCat = APPAREL_CATEGORIES.find(
+            (c) => c.toLowerCase() === product.productType.toLowerCase()
+          );
+          if (matchedCat) {
+            setCategory(matchedCat);
+          } else if (product.productType.trim()) {
+            setCategory('Custom');
+            setCustomCategory(product.productType.trim());
+          }
+          setLinkedShopifyProduct(product);
+          setGeneratedOutput(null);
+          setMarketplacePack([]);
+          setShowFlatlayCompare(false);
+          toast.success(`Imported "${product.title}" from Shopify.`);
+        }}
+        onSelectForPush={async (product) => {
+          if (!generatedOutput?.image) return;
+          const res = await pushImageToShopifyProductServerFn({
+            data: {
+              accessToken: tokenStorage.getAccessToken() || undefined,
+              userId: useAuthStore.getState().user?.id,
+              productId: product.id,
+              imageDataOrUrl: generatedOutput.image,
+              altText: generatedOutput.title,
+            },
+          });
+          if (!res.ok) {
+            toast.error(res.error || 'Failed to push image to Shopify.');
+            return;
+          }
+          setLinkedShopifyProduct(product);
+          toast.success(`Pushed to Shopify product "${product.title}"!`);
         }}
       />
     </div>
