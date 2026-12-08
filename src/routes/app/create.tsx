@@ -255,7 +255,7 @@ export function CreationEngine() {
   const [category, setCategory] = useState('T-Shirt');
   const [customCategory, setCustomCategory] = useState('');
   const [garmentImage, setGarmentImage] = useState<string | null>(null);
-  const [extraGarments, setExtraGarments] = useState<string[]>([]);
+  const [extraGarments, setExtraGarments] = useState<Array<{ image: string; label: string }>>([]);
   const extraFileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedEngine = AI_ENGINE_OPTIONS[0];
@@ -421,7 +421,9 @@ export function CreationEngine() {
         reader.onload = (ev) => {
           const dataUrl = ev.target?.result as string;
           if (dataUrl) {
-            setExtraGarments((prev) => (prev.length < 3 ? [...prev, dataUrl] : prev));
+            setExtraGarments((prev) =>
+              prev.length < 3 ? [...prev, { image: dataUrl, label: '' }] : prev
+            );
             setGeneratedOutput(null);
           }
         };
@@ -482,7 +484,12 @@ export function CreationEngine() {
         resolution,
         additionalPrompt: params.shotGuidance,
         garmentDataUrl: params.sourceImage.startsWith('data:') ? params.sourceImage : undefined,
-        extraGarmentDataUrls: extraGarments.filter((u) => u.startsWith('data:')),
+        extraGarmentDataUrls: extraGarments
+          .map((g) => g.image)
+          .filter((u) => u.startsWith('data:')),
+        extraGarmentLabels: extraGarments
+          .filter((g) => g.image.startsWith('data:'))
+          .map((g) => g.label.trim()),
         accessToken,
         userId: authUserForShoot?.id,
         userEmail: authUserForShoot?.email,
@@ -516,7 +523,7 @@ export function CreationEngine() {
         backdrop,
         userGuidance: params.shotGuidance,
         sourceImage: params.sourceImage,
-        extraSourceImages: extraGarments,
+        extraSourceImages: extraGarments.map((g) => g.image),
         promptRedacted: String(redactPayload(serverRes.prompt)),
         status: 'failed',
         creditsChargedMicros: 0,
@@ -583,7 +590,7 @@ export function CreationEngine() {
       backdrop,
       userGuidance: params.shotGuidance,
       sourceImage: params.sourceImage,
-      extraSourceImages: extraGarments,
+      extraSourceImages: extraGarments.map((g) => g.image),
       promptRedacted: String(redactPayload(serverRes.prompt)),
       status: 'succeeded',
       creditsChargedMicros: creditCost * MICRO_CREDITS_PER_CREDIT,
@@ -904,16 +911,30 @@ export function CreationEngine() {
                 )}
               </div>
               {extraGarments.length > 0 && (
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {extraGarments.map((img, idx) => (
+                <div className="mt-2.5 space-y-2">
+                  {extraGarments.map((piece, idx) => (
                     <div
                       key={idx}
-                      className="relative h-14 w-14 overflow-hidden rounded-lg border border-zinc-200 bg-white"
+                      className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-1.5"
                     >
-                      <img
-                        src={img}
-                        alt={`Outfit piece ${idx + 2}`}
-                        className="h-full w-full object-cover"
+                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-md border border-zinc-200 bg-zinc-50">
+                        <img
+                          src={piece.image}
+                          alt={`Outfit piece ${idx + 2}`}
+                          className="h-full w-full object-cover"
+                        />
+                      </div>
+                      <input
+                        type="text"
+                        value={piece.label}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setExtraGarments((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, label: val } : item))
+                          );
+                        }}
+                        placeholder={`Optional label for piece ${idx + 2} (e.g. Trousers, Jacket, Bag)`}
+                        className="h-8 min-w-0 flex-1 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 text-[11px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
                       />
                       <button
                         type="button"
@@ -922,9 +943,9 @@ export function CreationEngine() {
                           setExtraGarments((prev) => prev.filter((_, i) => i !== idx));
                           setGeneratedOutput(null);
                         }}
-                        className="absolute top-0.5 right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-900/80 text-white hover:bg-zinc-900"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-zinc-200 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
                       >
-                        <X className="h-2.5 w-2.5" />
+                        <X className="h-3.5 w-3.5" />
                       </button>
                     </div>
                   ))}

@@ -144,13 +144,15 @@ async function checkAndDeductServerCredits(
   return { allowed: true };
 }
 
+type LabeledImageInput = { mimeType: string; data: string; label?: string };
+
 async function callLiveImageApi(
   prompt: string,
   preferredProvider?: string,
-  inputImage?: { mimeType: string; data: string },
+  inputImage?: LabeledImageInput,
   resolution: '1K' | '2K' | '4K' = '2K',
   strictApiKeyOnly = false,
-  extraImages: Array<{ mimeType: string; data: string }> = []
+  extraImages: LabeledImageInput[] = []
 ): Promise<{
   imageUrl: string | null;
   providerUsed: string;
@@ -198,9 +200,14 @@ async function callLiveImageApi(
     const parts: Array<
       | { text: string }
       | { inlineData: { mimeType: string; data: string } }
-    > = [{ text: prompt }];
+    > = [];
 
     if (inputImage) {
+      parts.push({
+        text: inputImage.label
+          ? `REFERENCE PIECE 1 (Primary — ${inputImage.label}):`
+          : 'REFERENCE PIECE 1 (Primary Garment):',
+      });
       parts.push({
         inlineData: {
           mimeType: inputImage.mimeType,
@@ -208,14 +215,20 @@ async function callLiveImageApi(
         },
       });
     }
-    for (const extraImg of extraImages) {
+    extraImages.forEach((extraImg, idx) => {
+      parts.push({
+        text: extraImg.label
+          ? `REFERENCE PIECE ${idx + 2} (${extraImg.label}):`
+          : `REFERENCE PIECE ${idx + 2} (Additional Outfit Piece):`,
+      });
       parts.push({
         inlineData: {
           mimeType: extraImg.mimeType,
           data: extraImg.data,
         },
       });
-    }
+    });
+    parts.push({ text: prompt });
 
     const candidatesToTry = [primary];
 
@@ -534,7 +547,9 @@ const generateCatalogInputSchema = z.object({
   resolution: z.enum(['1K', '2K', '4K']),
   additionalPrompt: z.string().optional().default(''),
   garmentDataUrl: z.string().optional(),
+  primaryGarmentLabel: z.string().optional().default(''),
   extraGarmentDataUrls: z.array(z.string()).max(3).optional().default([]),
+  extraGarmentLabels: z.array(z.string()).max(3).optional().default([]),
   accessToken: z.string().optional(),
   userId: z.string().optional(),
   userEmail: z.string().optional(),
@@ -545,19 +560,104 @@ function parseDataUrl(dataUrl?: string): { mimeType: string; data: string } | un
   return parseValidatedImageDataUrl(dataUrl);
 }
 
-function buildBackendEnhancedShootPrompt(data: {
-  resolution: '1K' | '2K' | '4K';
-  aspectRatio: string;
-  productName: string;
-  category: string;
-  modelName: string;
-  modelTag?: string;
-  modelBuild?: string;
-  gender: string;
-  backdrop: string;
-  additionalPrompt?: string;
-  extraGarmentDataUrls?: string[];
-}): string {
+interface AnalyzedGarmentPiece {
+  index: number;
+  label: string;
+}
+
+/**
+ * Uses Gemini 2.5 Flash vision to inspect uploaded garment images and extract
+ * concise, accurate garment roles/colors/details—whether or not the user typed labels.
+ */
+async function analyzeUploadedGarments(params: {
+  primary?: { mimeType: string; data: string };
+  primaryHint: string;
+  extras: Array<{ mimeType: string; data: string }>;
+  extraHints: string[];
+}): Promise<AnalyzedGarmentPiece[]> {
+  const all = [
+    ...(params.primary ? [{ img: params.primary, hint: params.primaryHint }] : []),
+    ...params.extras.map((img, i) => ({ img, hint: (params.extraHints[i] || '').trim() })),
+  ];
+  if (all.length === 0) return [];
+
+  const fallback = all.map((item, idx) => ({
+    index: idx + 1,
+    label: item.hint || (idx === 0 ? 'Primary Apparel Piece' : `Additional Outfit Piece ${idx + 1}`),
+  }));
+
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!geminiKey) return fallback;
+
+  try {
+    const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
+      {
+        text: `Identify each fashion item in order (1..${all.length}) for an AI photoshoot prompt. Return ONLY a JSON array of ${all.length} short strings (max 14 words each) describing garment role, exact color, fabric, and key cut/hardware details. User hints (may be blank): ${all
+          .map((item, i) => `#${i + 1}: "${item.hint || 'none'}"`)
+          .join(', ')}.`,
+      },
+    ];
+    all.forEach((item, idx) => {
+      parts.push({ text: `Image #${idx + 1}:` });
+      parts.push({ inlineData: { mimeType: item.img.mimeType, data: item.img.data } });
+    });
+
+    const resp = await fetch(
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': geminiKey,
+        },
+        signal: AbortSignal.timeout(6000),
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 320,
+            responseMimeType: 'application/json',
+          },
+        }),
+      }
+    );
+    if (!resp.ok) return fallback;
+    const json = (await resp.json()) as {
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+    };
+    const rawText = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = JSON.parse(rawText) as unknown;
+    if (!Array.isArray(parsed)) return fallback;
+
+    return all.map((item, idx) => {
+      const visionDesc = typeof parsed[idx] === 'string' ? parsed[idx].trim() : '';
+      const combined =
+        item.hint && visionDesc
+          ? `${item.hint} (${visionDesc})`
+          : visionDesc || fallback[idx].label;
+      return { index: idx + 1, label: combined };
+    });
+  } catch {
+    return fallback;
+  }
+}
+
+function buildBackendEnhancedShootPrompt(
+  data: {
+    resolution: '1K' | '2K' | '4K';
+    aspectRatio: string;
+    productName: string;
+    category: string;
+    modelName: string;
+    modelTag?: string;
+    modelBuild?: string;
+    gender: string;
+    backdrop: string;
+    additionalPrompt?: string;
+    extraGarmentDataUrls?: string[];
+  },
+  analyzedPieces: AnalyzedGarmentPiece[] = []
+): string {
   const extra = (data.additionalPrompt || '').trim();
   const extraPieceCount = Array.isArray(data.extraGarmentDataUrls)
     ? data.extraGarmentDataUrls.filter(Boolean).length
@@ -571,14 +671,21 @@ function buildBackendEnhancedShootPrompt(data: {
     .filter(Boolean)
     .join(', ');
 
+  const pieceManifest =
+    analyzedPieces.length > 0
+      ? `Outfit Manifest: ${analyzedPieces
+          .map((p) => `[Reference Piece ${p.index}: ${p.label}]`)
+          .join('; ')}.`
+      : `Apparel Category & Garment: ${data.category} — "${data.productName}".`;
+
   return [
     `High-fashion commercial e-commerce catalog photoshoot (${data.resolution} resolution, ${data.aspectRatio} framing).`,
     `Subject: ${modelDescriptor}, natural relaxed editorial pose, photorealistic skin texture, accurate anatomy and proportions.`,
-    `Apparel Category & Garment: ${data.category} — "${data.productName}".`,
-    `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress the model 100% exclusively in the uploaded ${data.category} garment ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
-    `Fidelity: Preserve exact ${data.category} silhouette, fabric weave, embroidery, print, trim, buttons, neckline, sleeve/hem length, drape physics, and true color of the uploaded garment.`,
-    extraPieceCount > 0
-      ? `Multi-Piece Outfit Rule: Style and layer all ${1 + extraPieceCount} uploaded apparel/accessory pieces together coherently on the same model, preserving the exact color, fabric, pattern, and cut of every uploaded piece.`
+    pieceManifest,
+    `Garment Draping Rule (STRICT): Completely neglect, ignore, and remove any reference skin-tone bodysuit or base underlayer. Dress the model 100% exclusively in the uploaded garment(s) ("${data.productName}"). Zero bodysuit seams, necklines, or base-layer fabric may show through or remain.`,
+    `Fidelity & Anti-Hallucination: Preserve exact ${data.category} silhouette, fabric weave, embroidery, print, trim, buttons, hardware, neckline, sleeve/hem length, drape physics, and true color of every uploaded reference image without inventing unrequested logos or altering cuts.`,
+    extraPieceCount > 0 || analyzedPieces.length > 1
+      ? `Multi-Piece Outfit Rule: Style and layer all ${Math.max(1 + extraPieceCount, analyzedPieces.length)} uploaded apparel/accessory pieces together coherently on the same model without color bleeding or dropping any uploaded piece.`
       : '',
     `Environment & Lighting: ${resolveEnvironmentPrompt(data.backdrop)}.`,
     extra ? `Creative direction: ${extra}.` : '',
@@ -824,7 +931,6 @@ export const cancelGenerationJobServerFn = createServerFn({ method: 'POST' })
 export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => generateCatalogInputSchema.parse(data))
   .handler(async ({ data }) => {
-    const prompt = buildBackendEnhancedShootPrompt(data);
     const traceId = createTraceId();
     const jobId = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
     const actor = await resolveGenerationActor(data);
@@ -857,6 +963,22 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       };
     }
 
+    const analyzedPieces = await analyzeUploadedGarments({
+      primary: parsedGarment,
+      primaryHint: (data.primaryGarmentLabel || `${data.category} — ${data.productName}`).trim(),
+      extras: parsedExtraGarments,
+      extraHints: data.extraGarmentLabels || [],
+    });
+
+    const prompt = buildBackendEnhancedShootPrompt(data, analyzedPieces);
+    const labeledPrimary: LabeledImageInput | undefined = parsedGarment
+      ? { ...parsedGarment, label: analyzedPieces[0]?.label }
+      : undefined;
+    const labeledExtras: LabeledImageInput[] = parsedExtraGarments.map((img, idx) => ({
+      ...img,
+      label: analyzedPieces[(parsedGarment ? 1 : 0) + idx]?.label,
+    }));
+
     const costCredits = getResolutionCreditCost(data.resolution);
     let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
     const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
@@ -867,10 +989,10 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
           apiResult = await callLiveImageApi(
             prompt,
             data.aiModel,
-            parsedGarment,
+            labeledPrimary,
             data.resolution,
             true,
-            parsedExtraGarments
+            labeledExtras
           );
           return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
         },
