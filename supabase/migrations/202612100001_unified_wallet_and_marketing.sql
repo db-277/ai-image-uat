@@ -491,10 +491,10 @@ BEGIN
 
   IF NOT FOUND THEN
     INSERT INTO public.credit_accounts (
-      user_id, tenant_id, currency, available_micros, held_micros,
+      user_id, org_id, tenant_id, currency, available_micros, held_micros,
       plan_id, plan_credits_micros, addon_credits_micros
     ) VALUES (
-      p_user_id, p_user_id, 'CREDITS', 0, 0,
+      p_user_id, p_user_id, p_user_id, 'CREDITS', 0, 0,
       COALESCE(p_plan_id, 'starter-studio'), 0, 0
     )
     RETURNING * INTO v_account;
