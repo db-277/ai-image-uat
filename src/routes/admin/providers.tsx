@@ -7,6 +7,10 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { tokenStorage } from '../../lib/api/client';
 import { fetchGlobalAdminStatusServerFn } from '../../lib/server/admin-db';
 import {
+  fetchFinOpsMarginReportServerFn,
+  type FinOpsMarginReport,
+} from '../../lib/server/finops';
+import {
   reconcileProviderUsage,
   type ReconciliationReport,
 } from '../../lib/admin/reconciliation';
@@ -33,16 +37,21 @@ function AdminProvidersPage() {
   } | null>(null);
   const [billingInput, setBillingInput] = useState('');
   const [reconReport, setReconReport] = useState<ReconciliationReport | null>(null);
+  const [finOps, setFinOps] = useState<FinOpsMarginReport | null>(null);
 
   useEffect(() => {
     const auth = useAuthStore.getState();
-    fetchGlobalAdminStatusServerFn({
-      data: {
-        adminEmail: auth.user?.email || '',
-        accessToken: tokenStorage.getAccessToken() || undefined,
-      },
-    })
+    const adminPayload = {
+      adminEmail: auth.user?.email || '',
+      accessToken: tokenStorage.getAccessToken() || undefined,
+    };
+    fetchGlobalAdminStatusServerFn({ data: adminPayload })
       .then((res) => setInfraStatus(res))
+      .catch(() => undefined);
+    fetchFinOpsMarginReportServerFn({ data: adminPayload })
+      .then((res) => {
+        if (res.authorized) setFinOps(res);
+      })
       .catch(() => undefined);
   }, []);
 
@@ -137,6 +146,79 @@ function AdminProvidersPage() {
           </p>
         </div>
       </div>
+
+      {/* FinOps Unit Economics & Margin Telemetry */}
+      {finOps && (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+            <div>
+              <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+                FINOPS &amp; MARGIN TELEMETRY
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-zinc-900">
+                Revenue vs. Provider COGS
+              </h2>
+            </div>
+            <div className="flex flex-wrap gap-4 text-xs">
+              <div>
+                <span className="text-zinc-500">Live FX:</span>{' '}
+                <strong>₹{(1 / (finOps.fxUsdPerInr || 0.01176)).toFixed(2)} / $1</strong>{' '}
+                <span className="text-zinc-400">({finOps.fxSource})</span>
+              </div>
+              <div>
+                <span className="text-zinc-500">Paid Orders:</span>{' '}
+                <strong>{finOps.paidOrdersCount}</strong>
+              </div>
+              <div>
+                <span className="text-zinc-500">Blended Margin:</span>{' '}
+                <strong className="text-emerald-700">{finOps.blendedMarginPercent}%</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-4 grid gap-4 md:grid-cols-3">
+            {finOps.engines.map((eng) => (
+              <div
+                key={eng.engine}
+                className={`rounded-xl border p-4 text-xs ${
+                  eng.alertLowMargin
+                    ? 'border-rose-300 bg-rose-50/60'
+                    : 'border-zinc-200 bg-zinc-50/50'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <strong className="text-zinc-900">{eng.label}</strong>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      eng.alertLowMargin
+                        ? 'bg-rose-100 text-rose-700'
+                        : 'bg-emerald-100 text-emerald-800'
+                    }`}
+                  >
+                    {eng.grossMarginPercent}% Margin
+                  </span>
+                </div>
+                <div className="mt-3 space-y-1 text-zinc-600">
+                  <div className="flex justify-between">
+                    <span>Units / Credits:</span>
+                    <strong>
+                      {eng.unitsCount} ({eng.creditsConsumed} Cr)
+                    </strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Est. Revenue:</span>
+                    <strong>₹{eng.estimatedRevenueInr.toLocaleString('en-IN')}</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Est. Provider COGS:</span>
+                    <strong>₹{eng.estimatedCogsInr.toLocaleString('en-IN')}</strong>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Live Gemini Models */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

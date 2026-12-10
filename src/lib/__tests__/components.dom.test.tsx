@@ -137,20 +137,18 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(screen.getByText('SS26-099')).toBeTruthy();
   });
 
-  it('CampaignComposer inspects storyboard modal and creates a new campaign brief', () => {
+  it('CampaignComposer renders ATELIER Marketing Team and opens launch modal', () => {
     render(<CampaignComposer />);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Inspect Storyboard/i })[0]);
-    expect(screen.getByText(/DELIVERABLE SPECIFICATIONS & ASPECT RATIOS/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Close Storyboard' }));
-
-    fireEvent.click(screen.getByRole('button', { name: /New Campaign Brief/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Royal Twilight: The Silk Monograph/i), {
-      target: { value: 'Monsoon Silk Monograph' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Generate Campaign Brief/i }));
-
-    expect(screen.getAllByText('Monsoon Silk Monograph').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('ATELIER Marketing Team')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
+    expect(screen.getByText('Launch ATELIER Marketing Campaign')).toBeTruthy();
+    fireEvent.change(
+      screen.getByPlaceholderText(/Festive Silk Capsule — Mumbai Launch/i),
+      { target: { value: 'Monsoon Silk Monograph' } }
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByText('Launch ATELIER Marketing Campaign')).toBeNull();
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

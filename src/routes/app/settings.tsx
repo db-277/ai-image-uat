@@ -8,9 +8,7 @@ import {
   Loader2,
   LogOut,
   ShieldCheck,
-  ShoppingBag,
   Trash2,
-  Unplug,
   User as UserIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -18,15 +16,9 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import { authService } from '../../lib/auth-service';
 import { tokenStorage } from '../../lib/api/client';
 import { deleteAccountServerFn } from '../../lib/server/auth';
-import {
-  connectDemoShopifyStoreServerFn,
-  connectShopifyStoreServerFn,
-  disconnectShopifyStoreServerFn,
-  getShopifyConnectionServerFn,
-  type PublicShopifyConnection,
-} from '../../lib/server/shopify';
 import { formatIST } from '../../lib/time';
 import { SelectField } from '../../components/ui/SelectField';
+import { ConnectedChannelsCard } from '../../components/studio/ConnectedChannelsCard';
 
 export const Route = createFileRoute('/app/settings')({ component: Settings });
 
@@ -95,37 +87,6 @@ function Settings() {
   const [brandName, setBrandName] = useState(user?.brandName || '');
   const [savingProfile, setSavingProfile] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
-
-  // Shopify Store Connector state
-  const [shopifyConn, setShopifyConn] = useState<PublicShopifyConnection>({ connected: false });
-  const [shopDomainInput, setShopDomainInput] = useState('');
-  const [shopTokenInput, setShopTokenInput] = useState('');
-  const [showShopToken, setShowShopToken] = useState(false);
-  const [shopifyBusy, setShopifyBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    const loadShopify = async () => {
-      try {
-        const res = await getShopifyConnectionServerFn({
-          data: {
-            accessToken: tokenStorage.getAccessToken() || undefined,
-            userId: user?.id,
-          },
-        });
-        if (active) {
-          setShopifyConn(res);
-          if (res.shopDomain) setShopDomainInput(res.shopDomain);
-        }
-      } catch {
-        // ignore load failure
-      }
-    };
-    void loadShopify();
-    return () => {
-      active = false;
-    };
-  }, [user?.id]);
 
   useEffect(() => {
     if (user) {
@@ -503,170 +464,7 @@ function Settings() {
         </section>
       </div>
 
-      <section className="rounded-2xl border border-zinc-200 bg-white p-6">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-zinc-900 text-white">
-              <ShoppingBag className="h-4.5 w-4.5" />
-            </span>
-            <div>
-              <h2 className="text-[15px] font-semibold text-zinc-900">Shopify Store Connector</h2>
-              <p className="text-[12px] text-zinc-500">
-                Import product flat-lays into Creation Engine and push generated shoots back to Shopify.
-              </p>
-            </div>
-          </div>
-          {shopifyConn.connected && (
-            <span className="inline-flex items-center gap-1.5 self-start rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-medium text-emerald-700">
-              <Check className="h-3.5 w-3.5" />
-              Connected · {shopifyConn.shopName || shopifyConn.shopDomain}
-            </span>
-          )}
-        </div>
-
-        {shopifyConn.connected ? (
-          <div className="mt-4 flex flex-col justify-between gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 sm:flex-row sm:items-center">
-            <div className="space-y-0.5 text-[12px]">
-              <div className="font-medium text-zinc-900">{shopifyConn.shopDomain}</div>
-              <div className="font-mono text-[11px] text-zinc-500">
-                Admin Token: {shopifyConn.tokenMasked || 'shpat_••••'}
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={shopifyBusy}
-              onClick={async () => {
-                setShopifyBusy(true);
-                try {
-                  await disconnectShopifyStoreServerFn({
-                    data: {
-                      accessToken: tokenStorage.getAccessToken() || undefined,
-                      userId: user?.id,
-                    },
-                  });
-                  setShopifyConn({ connected: false });
-                  setShopTokenInput('');
-                  toast.success('Shopify store disconnected.');
-                } finally {
-                  setShopifyBusy(false);
-                }
-              }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-700 hover:bg-zinc-100 disabled:opacity-60"
-            >
-              <Unplug className="h-3.5 w-3.5" /> Disconnect
-            </button>
-          </div>
-        ) : (
-          <form
-            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (!shopDomainInput.trim() || !shopTokenInput.trim()) {
-                toast.error('Enter both your *.myshopify.com domain and Admin API token.');
-                return;
-              }
-              setShopifyBusy(true);
-              try {
-                const res = await connectShopifyStoreServerFn({
-                  data: {
-                    accessToken: tokenStorage.getAccessToken() || undefined,
-                    userId: user?.id,
-                    shopDomain: shopDomainInput.trim(),
-                    adminAccessToken: shopTokenInput.trim(),
-                  },
-                });
-                if (!res.ok) {
-                  toast.error(res.error || 'Could not connect Shopify store.');
-                  return;
-                }
-                setShopifyConn(res.connection);
-                setShopTokenInput('');
-                toast.success(`Connected to ${res.connection.shopName || res.connection.shopDomain}!`);
-              } catch {
-                toast.error('Failed to verify Shopify credentials.');
-              } finally {
-                setShopifyBusy(false);
-              }
-            }}
-          >
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-700">
-                Store Domain
-              </label>
-              <input
-                type="text"
-                value={shopDomainInput}
-                onChange={(e) => setShopDomainInput(e.target.value)}
-                placeholder="your-brand.myshopify.com"
-                className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-700">
-                Admin API Access Token
-              </label>
-              <div className="relative">
-                <input
-                  type={showShopToken ? 'text' : 'password'}
-                  value={shopTokenInput}
-                  onChange={(e) => setShopTokenInput(e.target.value)}
-                  placeholder="shpat_..."
-                  className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 pr-9 pl-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowShopToken((v) => !v)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
-                >
-                  {showShopToken ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-            <div className="flex flex-col justify-between gap-2 sm:col-span-2 sm:flex-row sm:items-center">
-              <p className="text-[11px] text-zinc-500">
-                In Shopify Admin: <strong>Settings → Apps → Develop apps</strong> → enable{' '}
-                <code>read_products</code> &amp; <code>write_products</code>.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  disabled={shopifyBusy}
-                  onClick={async () => {
-                    setShopifyBusy(true);
-                    try {
-                      const res = await connectDemoShopifyStoreServerFn({
-                        data: {
-                          accessToken: tokenStorage.getAccessToken() || undefined,
-                          userId: user?.id,
-                        },
-                      });
-                      if (!res.ok) {
-                        toast.error(res.error || 'Could not connect Demo Shopify store.');
-                        return;
-                      }
-                      setShopifyConn(res.connection);
-                      toast.success('Connected to ATELIER Demo Shopify Store (Sandbox)!');
-                    } finally {
-                      setShopifyBusy(false);
-                    }
-                  }}
-                  className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-4 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-60"
-                >
-                  Connect Demo Store
-                </button>
-                <button
-                  type="submit"
-                  disabled={shopifyBusy}
-                  className="inline-flex h-9 shrink-0 items-center gap-2 rounded-full bg-zinc-900 px-5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-                >
-                  {shopifyBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShoppingBag className="h-3.5 w-3.5" />}
-                  Verify &amp; Connect
-                </button>
-              </div>
-            </div>
-          </form>
-        )}
-      </section>
+      <ConnectedChannelsCard />
 
       <section className="flex flex-col justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50/40 p-6 sm:flex-row sm:items-center">
         <div>

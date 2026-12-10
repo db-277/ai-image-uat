@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react';
 import {
   Boxes,
   CreditCard,
+  Film,
   GalleryVerticalEnd,
   LayoutDashboard,
+  Megaphone,
   Plus,
   Search,
   Settings2,
@@ -29,6 +31,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 const coreStudios = [
   { to: '/app', label: 'Overview', icon: LayoutDashboard },
   { to: '/app/create', label: 'Creation Engine', icon: Sparkles },
+  { to: '/app/videos', label: 'Video & Reels Studio', icon: Film },
+  { to: '/app/campaigns', label: 'Marketing Team', icon: Megaphone },
   { to: '/app/creations', label: 'Catalog Creation History', icon: GalleryVerticalEnd },
 ];
 
@@ -41,6 +45,8 @@ const libraryAndAccount = [
 const OMNI_SEARCH_INDEX = [
   { title: 'Overview', type: 'Studio', to: '/app', desc: 'Workspace summary & recent catalog looks' },
   { title: 'Creation Engine', type: 'Studio', to: '/app/create', desc: 'Apparel to catalog-ready photoshoot' },
+  { title: 'Video & Reels Studio', type: 'Studio', to: '/app/videos', desc: '15s 9:16 reels with voiceover & captions' },
+  { title: 'Marketing Team', type: 'Growth', to: '/app/campaigns', desc: 'Regional research, playbooks & check-ins' },
   { title: 'Catalog Creation History', type: 'Archive', to: '/app/creations', desc: 'Browse & export past catalog renders' },
   { title: 'Brand Kit', type: 'Brand', to: '/app/brand-kit', desc: 'Workspace identity & color palette' },
   { title: 'Billing', type: 'Account', to: '/app/billing', desc: 'Credits & usage history' },

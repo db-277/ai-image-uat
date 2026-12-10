@@ -16,9 +16,9 @@ describe('Step 5: End-to-End Audit & Subsystem Verification', () => {
     it('verifies all 3 credit packs have valid pricing economics', () => {
       expect(CREDIT_PLANS.length).toBe(3);
 
-      const starter = CREDIT_PLANS.find((p) => p.id === 'pack-starter');
-      const growth = CREDIT_PLANS.find((p) => p.id === 'pack-growth');
-      const enterprise = CREDIT_PLANS.find((p) => p.id === 'pack-enterprise');
+      const starter = CREDIT_PLANS.find((p) => p.id === 'starter-studio');
+      const growth = CREDIT_PLANS.find((p) => p.id === 'studio-growth');
+      const enterprise = CREDIT_PLANS.find((p) => p.id === 'atelier-pro');
 
       expect(starter).toBeDefined();
       expect(growth).toBeDefined();

@@ -1,7 +1,9 @@
 import { createServerFn } from '@tanstack/react-start';
 import {
+  DEFAULT_ADDON_PACKS,
   DEFAULT_PRODUCT_PLANS,
   normalizePlan,
+  type PlanKind,
   type ProductPlan,
 } from '../plans';
 import {
@@ -30,6 +32,9 @@ interface SupabasePlanRow {
   show_in_billing: boolean;
   popular: boolean;
   sort_order: number;
+  plan_kind?: PlanKind | null;
+  campaign_quota?: number | null;
+  marketing_access?: boolean | null;
   updated_at: string;
 }
 
@@ -41,6 +46,9 @@ function mapRowToPlan(row: SupabasePlanRow): ProductPlan {
     credits: row.credits,
     priceInr: row.price_inr,
     billingCycle: row.billing_cycle,
+    planKind: row.plan_kind === 'addon_pack' ? 'addon_pack' : 'subscription',
+    campaignQuota: Number(row.campaign_quota) || 0,
+    marketingAccess: Boolean(row.marketing_access),
     badge: row.badge || undefined,
     features: Array.isArray(row.features) ? row.features : [],
     status: row.status,
@@ -87,6 +95,9 @@ async function upsertPlanToSupabase(
       show_in_billing: plan.showInBilling,
       popular: plan.popular,
       sort_order: plan.sortOrder,
+      plan_kind: plan.planKind,
+      campaign_quota: plan.campaignQuota,
+      marketing_access: plan.marketingAccess,
       updated_at: plan.updatedAt,
     }),
   });
@@ -117,7 +128,7 @@ export const fetchPublishedPlansServerFn = createServerFn({ method: 'GET' }).han
   const localPlans = await readServerPlans();
   const published = localPlans.filter((p) => p.status === 'published');
   return {
-    plans: published.length > 0 ? published : DEFAULT_PRODUCT_PLANS,
+    plans: published.length > 0 ? published : [...DEFAULT_PRODUCT_PLANS, ...DEFAULT_ADDON_PACKS],
     source: 'telemetry' as const,
   };
 });

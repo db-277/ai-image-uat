@@ -109,6 +109,39 @@ async function checkAndDeductServerCredits(
   const result = await execute();
   if (result.ok && bal !== null) {
     if (cfg?.isServiceRole && isUuidUser && sbBalanceCredits !== null) {
+      const refJobId = jobId || `job_${Date.now().toString(36)}`;
+      const refIdemKey = idempotencyKey || `${refJobId}_${Date.now().toString(36)}`;
+      const walletRpcResp = await fetch(`${cfg.url}/rest/v1/rpc/consume_wallet_credits`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_user_id: userId,
+          p_cost_micros: costCredits * 1_000_000,
+          p_action_type: 'image_gen',
+          p_reference_id: refJobId,
+          p_idempotency_key: refIdemKey,
+          p_reason: `AI generation capture (${costCredits} Cr)`,
+        }),
+      }).catch(() => null);
+
+      if (walletRpcResp?.ok) {
+        const rpcJson = (await walletRpcResp.json()) as {
+          ok?: boolean;
+          balance_after_micros?: number;
+        };
+        if (rpcJson.ok && typeof rpcJson.balance_after_micros === 'number') {
+          await setServerUserBalance(
+            userId,
+            Math.max(0, Math.round(rpcJson.balance_after_micros / 1_000_000))
+          );
+          return { allowed: true };
+        }
+      }
+
       const rpcResp = await fetch(`${cfg.url}/rest/v1/rpc/capture_generation_credits`, {
         method: 'POST',
         headers: {
@@ -119,8 +152,8 @@ async function checkAndDeductServerCredits(
         body: JSON.stringify({
           p_user_id: userId,
           p_cost_micros: costCredits * 1_000_000,
-          p_job_id: jobId || `job_${Date.now().toString(36)}`,
-          p_idempotency_key: idempotencyKey || `${jobId || 'job'}_${Date.now().toString(36)}`,
+          p_job_id: refJobId,
+          p_idempotency_key: refIdemKey,
           p_reason: `AI generation capture (${costCredits} Cr)`,
         }),
       }).catch(() => null);

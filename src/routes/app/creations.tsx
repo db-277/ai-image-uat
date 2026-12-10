@@ -8,14 +8,10 @@ import {
   List,
   Loader2,
   Search,
-  ShoppingBag,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { zipSync, strToU8 } from 'fflate';
-import { ShopifyProductModal } from '../../components/studio/ShopifyProductModal';
-import { tokenStorage } from '../../lib/api/client';
-import { pushImageToShopifyProductServerFn } from '../../lib/server/shopify';
 import {
   filterCreationsForUser,
   INITIAL_ARCHIVE_ITEMS,
@@ -42,7 +38,6 @@ export function Creations() {
 
   // Lightbox Modal state
   const [activeLightboxItem, setActiveLightboxItem] = useState<CreationItem | null>(null);
-  const [shopifyPushItem, setShopifyPushItem] = useState<CreationItem | null>(null);
 
   useEffect(() => {
     void syncUserCreationsFromServer();
@@ -478,7 +473,7 @@ export function Creations() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div>
                 <a
                   href={activeLightboxItem.renderImage}
                   download={`${activeLightboxItem.id}.jpg`}
@@ -487,50 +482,11 @@ export function Creations() {
                 >
                   <Download size={15} /> Download 4K Master JPG
                 </a>
-                <button
-                  type="button"
-                  onClick={() => setShopifyPushItem(activeLightboxItem)}
-                  className="button button-full"
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    background: 'rgba(255,255,255,0.1)',
-                    color: '#fff',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                  }}
-                >
-                  <ShoppingBag size={15} /> Push to Shopify Product
-                </button>
               </div>
             </div>
           </div>
         </div>
       )}
-
-      <ShopifyProductModal
-        open={shopifyPushItem !== null}
-        mode="push"
-        onClose={() => setShopifyPushItem(null)}
-        onSelectForPush={async (product) => {
-          if (!shopifyPushItem?.renderImage) return;
-          const res = await pushImageToShopifyProductServerFn({
-            data: {
-              accessToken: tokenStorage.getAccessToken() || undefined,
-              userId,
-              productId: product.id,
-              imageDataOrUrl: shopifyPushItem.renderImage,
-              altText: shopifyPushItem.title,
-            },
-          });
-          if (!res.ok) {
-            toast.error(res.error || 'Failed to push image to Shopify.');
-            return;
-          }
-          toast.success(`Pushed "${shopifyPushItem.title}" to Shopify product "${product.title}"!`);
-        }}
-      />
     </div>
   );
 }

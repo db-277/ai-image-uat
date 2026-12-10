@@ -1,573 +1,853 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import {
   ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Globe2,
+  Loader2,
+  Lock,
+  MessageSquare,
   Plus,
-  Download,
-  Eye,
+  Send,
+  Sparkles,
+  TrendingUp,
+  Video,
   X,
-} from 'lucide-react'
-import { toast } from 'sonner'
-import { motion, AnimatePresence } from 'framer-motion'
-import { Status } from '../../components/ui'
-import { CASTING_ROSTER } from '../../components/studio/ModelCastingDrawer'
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { supabase } from '../../lib/supabase';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { getMyWallet, type WalletSnapshot } from '../../lib/server/wallet';
+import {
+  CAMPAIGN_CREDIT_COST,
+  createMarketingCampaign,
+  listMyCampaigns,
+  MAX_CAMPAIGN_CHAT_TURNS,
+  MAX_CAMPAIGN_WEEKLY_CHECKINS,
+  runWeeklyGrowthCheckin,
+  sendCampaignPartnerMessage,
+  type CampaignMessageRecord,
+  type CampaignRecord,
+  type WeeklyCheckinRecord,
+} from '../../lib/server/marketing-agent';
+import { ReelGeneratorModal } from '../../components/studio/ReelGeneratorModal';
+import { VIDEO_REEL_CREDIT_COST } from '../../lib/server/video-pipeline';
+import { pushMetaAdDraft } from '../../lib/server/meta-publisher';
 
-export const Route = createFileRoute('/app/campaigns')({ component: CampaignComposer })
+export const Route = createFileRoute('/app/campaigns')({ component: CampaignComposer });
 
 export interface CampaignStory {
-  id: string
-  title: string
-  collection: string
-  status: 'Ready' | 'In review' | 'Processing'
-  deliverablesCount: number
-  dueDate: string
-  coverImage: string
-  concept: string
-  lightingMood: string
-  assignedModels: string[]
-  assignedSkus: string[]
-  channels: {
-    name: string
-    ratio: string
-    count: number
-  }[]
+  id: string;
+  title: string;
+  collection: string;
+  status: 'Ready' | 'In review' | 'Processing';
+  deliverablesCount: number;
+  dueDate: string;
 }
 
-const INITIAL_CAMPAIGNS: CampaignStory[] = [
-  {
-    id: 'camp-01',
-    title: 'Sovereign Draperies: Autumn in Motion',
-    collection: 'Autumn / Winter 26 Haute Couture',
-    status: 'In review',
-    deliverablesCount: 16,
-    dueDate: '2026-11-28',
-    coverImage: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1200&q=90',
-    concept: 'A photographic investigation of weight, fluid drape, and metallic zari reflectance under dramatic daylight.',
-    lightingMood: 'Milanese Chiaroscuro Daylight · 85mm F/1.4',
-    assignedModels: ['Mira K. (Mumbai)', 'Julian V. (Milan)'],
-    assignedSkus: ['SS26-014', 'SS26-021', 'SS26-035'],
-    channels: [
-      { name: 'Billboard / Print', ratio: '16:9 / 4K', count: 4 },
-      { name: 'Editorial Lookbook', ratio: '4:5 / 4K', count: 8 },
-      { name: 'Storefront Catalog', ratio: '3:4 / 2K', count: 12 },
-      { name: 'Runway Stories', ratio: '9:16 / HD', count: 6 },
-    ],
-  },
-  {
-    id: 'camp-02',
-    title: 'The Architecture of Form',
-    collection: 'Milanese Sartorial Bespoke',
-    status: 'Ready',
-    deliverablesCount: 12,
-    dueDate: '2026-12-05',
-    coverImage: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?auto=format&fit=crop&w=1200&q=90',
-    concept: 'Sharp peak lapels, virgin wool houndstooth, and brutalist geometric angles against cast shadows.',
-    lightingMood: 'High-Key North Skylight Studio',
-    assignedModels: ['Julian V. (Milan)', 'Kenji T. (Tokyo)'],
-    assignedSkus: ['SS26-021', 'SS26-049'],
-    channels: [
-      { name: 'Billboard / Print', ratio: '16:9 / 4K', count: 2 },
-      { name: 'Editorial Lookbook', ratio: '4:5 / 4K', count: 6 },
-      { name: 'Storefront Catalog', ratio: '3:4 / 2K', count: 8 },
-    ],
-  },
-  {
-    id: 'camp-03',
-    title: 'Nocturnal Selvedge & Silver Gleam',
-    collection: 'Contemporary Avant-Garde',
-    status: 'Processing',
-    deliverablesCount: 8,
-    dueDate: '2026-12-14',
-    coverImage: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=1200&q=90',
-    concept: 'Heavy ring-spun 14oz Japanese denim juxtaposed with fluid silk blouses under Tokyo neon reflections.',
-    lightingMood: 'Atmospheric Wet Asphalt & Cold Rimlight',
-    assignedModels: ['Kenji T. (Tokyo)'],
-    assignedSkus: ['SS26-042'],
-    channels: [
-      { name: 'Social Stories', ratio: '9:16 / HD', count: 6 },
-      { name: 'Lookbook', ratio: '4:5 / 4K', count: 4 },
-    ],
-  },
-]
+type WorkspaceTab = 'intelligence' | 'playbook' | 'chat' | 'checkins';
 
 export function CampaignComposer() {
-  const navigate = useNavigate()
-  const [campaigns, setCampaigns] = useState<CampaignStory[]>(INITIAL_CAMPAIGNS)
-  const [activeStory, setActiveStory] = useState<CampaignStory | null>(null)
-  const [isCreateOpen, setIsCreateOpen] = useState(false)
+  const navigate = useNavigate();
+  const updateCreditBalance = useAuthStore((s) => s.updateCreditBalance);
 
-  // Creation form state
-  const [title, setTitle] = useState('')
-  const [collection, setCollection] = useState('Autumn / Winter 26 Haute Couture')
-  const [concept, setConcept] = useState('')
-  const [lighting, setLighting] = useState('Milanese Chiaroscuro Daylight · 85mm F/1.4')
-  const [primaryModel, setPrimaryModel] = useState('Mira K. (Mumbai Heritage)')
-  const [targetDate, setTargetDate] = useState('2026-12-20')
+  const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
+  const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>('intelligence');
+  const [messagesByCampaign, setMessagesByCampaign] = useState<Record<string, CampaignMessageRecord[]>>({});
+  const [checkinsByCampaign, setCheckinsByCampaign] = useState<Record<string, WeeklyCheckinRecord[]>>({});
+  const [isLoading, setIsLoading] = useState(true);
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
+  // Create modal state
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [title, setTitle] = useState('');
+  const [targetRegion, setTargetRegion] = useState('Mumbai & Delhi NCR');
+  const [countryCode, setCountryCode] = useState('IN');
+  const [language, setLanguage] = useState('English');
+  const [industryNiche, setIndustryNiche] = useState('Contemporary Ethnic & Western Wear');
+  const [objective, setObjective] = useState<'sales' | 'awareness' | 'leads' | 'launch'>('sales');
+  const [brandName, setBrandName] = useState('');
+
+  // Chat state
+  const [chatInput, setChatInput] = useState('');
+  const [isSendingChat, setIsSendingChat] = useState(false);
+
+  // Check-in state
+  const [reachInput, setReachInput] = useState(12000);
+  const [ctrInput, setCtrInput] = useState(1.6);
+  const [spendInput, setSpendInput] = useState(2500);
+  const [conversionsInput, setConversionsInput] = useState(24);
+  const [isRunningCheckin, setIsRunningCheckin] = useState(false);
+
+  // Video Reel modal state
+  const [reelModalScript, setReelModalScript] = useState<string | null>(null);
+  const [isPushingMetaAd, setIsPushingMetaAd] = useState(false);
+
+  const handlePushMetaAdDraft = async () => {
+    if (!selectedCampaign || !supabase) return;
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+    setIsPushingMetaAd(true);
+    try {
+      const res = await pushMetaAdDraft({
+        data: {
+          accessToken: token,
+          campaignId: selectedCampaign.id,
+          campaignName: selectedCampaign.title,
+          objective: selectedCampaign.playbook.metaAdsPlan.objective,
+          primaryText: selectedCampaign.playbook.metaAdsPlan.primaryText,
+          headline: selectedCampaign.playbook.metaAdsPlan.headline,
+        },
+      });
+      toast.success(res.safetyNote);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Connect Meta in Settings first.');
+    } finally {
+      setIsPushingMetaAd(false);
+    }
+  };
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setIsLoading(true);
+      try {
+        if (!supabase) return;
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) return;
+
+        const [walletSnap, listRes] = await Promise.all([
+          getMyWallet({ data: { accessToken: token } }),
+          listMyCampaigns({ data: { accessToken: token } }),
+        ]);
+        if (!active) return;
+        setWallet(walletSnap);
+        updateCreditBalance(walletSnap.totalCredits);
+        setCampaigns(listRes.campaigns);
+        setMessagesByCampaign(listRes.messagesByCampaign || {});
+        setCheckinsByCampaign(listRes.checkinsByCampaign || {});
+        if (listRes.campaigns[0]) {
+          setSelectedId(listRes.campaigns[0].id);
+        }
+      } catch {
+        // Safe fallback for unauthenticated preview
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [updateCreditBalance]);
+
+  const selectedCampaign = campaigns.find((c) => c.id === selectedId) || campaigns[0] || null;
+
+  const handleCreateCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
     if (!title.trim()) {
-      toast.error('Please enter a campaign title.')
-      return
+      toast.error('Please enter a campaign title.');
+      return;
+    }
+    if (!supabase) {
+      toast.error('Please sign in to launch a campaign.');
+      return;
+    }
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      toast.error('Session expired. Please sign in again.');
+      return;
     }
 
-    const created: CampaignStory = {
-      id: `camp-${Date.now()}`,
-      title,
-      collection,
-      status: 'In review',
-      deliverablesCount: 12,
-      dueDate: targetDate,
-      coverImage: 'https://images.unsplash.com/photo-1617627143750-d86bc21e42bb?auto=format&fit=crop&w=1200&q=90',
-      concept: concept || 'High-fashion campaign brief directing lighting and demographic drapes.',
-      lightingMood: lighting,
-      assignedModels: [primaryModel],
-      assignedSkus: ['SS26-014', 'SS26-021'],
-      channels: [
-        { name: 'Billboard / Print', ratio: '16:9 / 4K', count: 2 },
-        { name: 'Editorial Lookbook', ratio: '4:5 / 4K', count: 6 },
-        { name: 'Storefront Catalog', ratio: '3:4 / 2K', count: 8 },
-      ],
+    setIsCreating(true);
+    try {
+      const res = await createMarketingCampaign({
+        data: {
+          accessToken: token,
+          title: title.trim(),
+          targetRegion: targetRegion.trim(),
+          countryCode: countryCode.trim(),
+          language: language.trim(),
+          industryNiche: industryNiche.trim(),
+          objective,
+          brandName: brandName.trim() || undefined,
+        },
+      });
+      setCampaigns((prev) => [res.campaign, ...prev]);
+      setSelectedId(res.campaign.id);
+      setActiveTab('intelligence');
+      if (typeof res.totalCreditsAfter === 'number') {
+        updateCreditBalance(res.totalCreditsAfter);
+        setWallet((w) =>
+          w
+            ? {
+                ...w,
+                totalCredits: res.totalCreditsAfter!,
+                campaignsUsedThisMonth: w.campaignsUsedThisMonth + 1,
+              }
+            : w
+        );
+      }
+      setShowCreateModal(false);
+      setTitle('');
+      toast.success(`Campaign launched! ${CAMPAIGN_CREDIT_COST} Credits deducted.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to create campaign.');
+    } finally {
+      setIsCreating(false);
     }
+  };
 
-    setCampaigns([created, ...campaigns])
-    toast.success(`Campaign brief “${created.title}” created and assigned to ${primaryModel}.`)
-    setIsCreateOpen(false)
-    setTitle('')
-    setConcept('')
-  }
+  const handleSendChat = async () => {
+    if (!selectedCampaign || !chatInput.trim() || !supabase) return;
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
 
-  const handleExportBrief = (camp: CampaignStory) => {
-    toast.success(`Exporting multi-channel brief for ${camp.title} [4K / P3 Profile Ready].`)
-  }
+    const text = chatInput.trim();
+    setChatInput('');
+    setIsSendingChat(true);
 
-  const featured = campaigns[0]
+    const optimisticUser: CampaignMessageRecord = {
+      id: `opt-${Date.now()}`,
+      campaignId: selectedCampaign.id,
+      role: 'user',
+      content: text,
+      createdAt: new Date().toISOString(),
+    };
+    setMessagesByCampaign((prev) => ({
+      ...prev,
+      [selectedCampaign.id]: [...(prev[selectedCampaign.id] || []), optimisticUser],
+    }));
+
+    try {
+      const res = await sendCampaignPartnerMessage({
+        data: {
+          accessToken: token,
+          campaignId: selectedCampaign.id,
+          message: text,
+        },
+      });
+      setMessagesByCampaign((prev) => ({
+        ...prev,
+        [selectedCampaign.id]: [...(prev[selectedCampaign.id] || []), res.reply],
+      }));
+      setCampaigns((prev) =>
+        prev.map((c) =>
+          c.id === selectedCampaign.id ? { ...c, chatTurnsUsed: res.chatTurnsUsed } : c
+        )
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send message.');
+    } finally {
+      setIsSendingChat(false);
+    }
+  };
+
+  const handleRunCheckin = async () => {
+    if (!selectedCampaign || !supabase) return;
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return;
+
+    setIsRunningCheckin(true);
+    try {
+      const res = await runWeeklyGrowthCheckin({
+        data: {
+          accessToken: token,
+          campaignId: selectedCampaign.id,
+          reach: reachInput,
+          ctrPercent: ctrInput,
+          spendInr: spendInput,
+          conversions: conversionsInput,
+        },
+      });
+      setCheckinsByCampaign((prev) => ({
+        ...prev,
+        [selectedCampaign.id]: [...(prev[selectedCampaign.id] || []), res.checkin],
+      }));
+      setCampaigns((prev) =>
+        prev.map((c) =>
+          c.id === selectedCampaign.id ? { ...c, checkinsUsed: res.checkinsUsed } : c
+        )
+      );
+      toast.success(`Week ${res.checkin.weekNumber} Growth Check-in completed.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to run check-in.');
+    } finally {
+      setIsRunningCheckin(false);
+    }
+  };
+
+  const hasMarketingAccess = wallet ? wallet.marketingAccess : true;
 
   return (
-    <div className="page-stack space-y-8 text-[#f4f4f7]">
-      {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-white/[0.08] gap-4">
+    <div className="mx-auto max-w-6xl space-y-6 pb-12">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-2 h-2 rounded-full bg-[#d4af37]" />
-            <span className="font-mono text-xs text-[#d4af37] uppercase tracking-wider">
-              [ CAMPAIGN COMPOSER · STORYBOARD & ART DIRECTION ]
-            </span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl font-serif font-light text-white leading-tight">
-            Direct the <em className="text-[#d4af37]">Story.</em>
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+            GROWTH / ATELIER MARKETING TEAM
+          </p>
+          <h1 className="mt-1 font-serif text-3xl font-normal tracking-tight text-zinc-900">
+            ATELIER Marketing Team
           </h1>
-          <p className="mt-1 text-sm text-zinc-400 font-light max-w-2xl">
-            Orchestrate multi-lookbook campaign briefs, creative composition, model casting pairings,
-            and multi-channel deliverables from billboard 4K to e-commerce storefronts.
+          <p className="mt-1 text-sm text-zinc-500">
+            Region-researched campaign playbooks, viral Reel scripts, 20-turn Partner Chat &amp; 4 Weekly Growth Check-ins ({CAMPAIGN_CREDIT_COST} Cr / Campaign).
           </p>
         </div>
 
-        <button
-          onClick={() => setIsCreateOpen(true)}
-          className="px-4 py-2.5 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(212,175,55,0.3)] shrink-0"
-        >
-          <Plus size={14} />
-          <span>New Campaign Brief</span>
-        </button>
+        <div className="flex items-center gap-3">
+          {wallet && (
+            <span className="rounded-lg border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700">
+              Quota: {wallet.campaignsUsedThisMonth} / {wallet.campaignQuota} campaigns
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            disabled={!hasMarketingAccess}
+            className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white transition hover:bg-zinc-800 disabled:opacity-50"
+          >
+            <Plus size={14} /> New Campaign ({CAMPAIGN_CREDIT_COST} Cr)
+          </button>
+        </div>
       </div>
 
-      {/* 2. Featured Hero Campaign Storyboard */}
-      {featured && (
-        <div className="rounded-2xl bg-white/[0.02] border border-white/[0.08] hover:border-[#d4af37]/30 transition-all overflow-hidden grid grid-cols-1 lg:grid-cols-12 group">
-          {/* Cover image side */}
-          <div className="lg:col-span-7 relative h-72 sm:h-96 lg:h-auto overflow-hidden">
-            <img
-              src={featured.coverImage}
-              alt={featured.title}
-              className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent lg:hidden" />
-            <div className="absolute top-4 left-4 z-10 flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full bg-black/75 backdrop-blur-md border border-[#d4af37]/40 text-[#d4af37] font-mono text-[10px] uppercase font-bold tracking-wider">
-                FEATURED CAMPAIGN BRIEF
-              </span>
-            </div>
-            <div className="absolute bottom-4 left-4 z-10 hidden sm:block">
-              <div className="px-3 py-1.5 rounded-lg bg-black/80 backdrop-blur-md border border-white/10 text-xs font-mono text-zinc-300">
-                <span className="text-[#d4af37]">LIGHTING:</span> {featured.lightingMood}
-              </div>
-            </div>
-          </div>
-
-          {/* Details side */}
-          <div className="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between">
+      {/* Starter Plan Upgrade Gate */}
+      {!hasMarketingAccess && (
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 p-5">
+          <div className="flex items-start gap-3">
+            <Lock size={18} className="mt-0.5 text-amber-700" />
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="font-mono text-xs text-zinc-400 uppercase tracking-wider">
-                  {featured.collection}
-                </span>
-                <span className="text-zinc-600 font-mono text-xs">·</span>
-                <Status>{featured.status}</Status>
-              </div>
-
-              <h2 className="text-2xl sm:text-3xl font-serif text-white group-hover:text-[#e5c992] transition-colors mb-3">
-                {featured.title}
+              <h2 className="text-sm font-semibold text-zinc-900">
+                Upgrade to Studio Growth (₹999/mo) or Atelier Pro (₹1,799/mo)
               </h2>
-
-              <p className="text-xs sm:text-sm text-zinc-300 font-light leading-relaxed mb-6">
-                {featured.concept}
+              <p className="mt-0.5 text-xs text-zinc-600">
+                Your Starter Studio plan includes Image Generation only (0 Marketing Campaigns). Unlock up to 10–25 regional campaigns/month.
               </p>
-
-              {/* Multi-Channel Deliverables Distribution */}
-              <div className="space-y-2 mb-6">
-                <div className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">
-                  MULTI-CHANNEL DELIVERABLES ({featured.deliverablesCount} PLANNED ASSETS)
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {featured.channels.map((ch, i) => (
-                    <div key={i} className="p-2.5 rounded-lg bg-white/[0.02] border border-white/[0.05] flex items-center justify-between text-xs font-mono">
-                      <div>
-                        <div className="text-zinc-200 font-semibold">{ch.name}</div>
-                        <div className="text-[10px] text-zinc-500">{ch.ratio}</div>
-                      </div>
-                      <span className="text-[#d4af37] font-bold">{ch.count}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Models & SKUs */}
-              <div className="pt-3 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400 mb-6">
-                <div>
-                  <span className="text-zinc-500">CASTING:</span>{' '}
-                  <span className="text-zinc-200">{featured.assignedModels.join(', ')}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-500">TARGET:</span>{' '}
-                  <span className="text-white">{featured.dueDate}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 pt-3">
-              <button
-                onClick={() => setActiveStory(featured)}
-                className="flex-1 py-2.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs font-mono text-white transition-all flex items-center justify-center gap-2"
-              >
-                <span>Inspect Storyboard</span>
-                <Eye size={14} className="text-[#d4af37]" />
-              </button>
-              <button
-                onClick={() => navigate({ to: '/app/photoshoot' })}
-                className="px-5 py-2.5 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(212,175,55,0.3)]"
-              >
-                <span>Direct Look</span>
-                <ArrowUpRight size={14} />
-              </button>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void navigate({ to: '/app/billing' })}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white"
+          >
+            Upgrade Plan <ArrowUpRight size={14} />
+          </button>
         </div>
       )}
 
-      {/* 3. Campaign Roster Grid */}
-      <div>
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2">
-            <span className="font-mono text-xs text-[#d4af37] uppercase tracking-wider font-semibold">
-              ACTIVE CAMPAIGN ROSTER ({campaigns.length})
-            </span>
-          </div>
-          <span className="text-xs font-mono text-zinc-500">SORTED BY LAUNCH DATE</span>
+      {/* Main Content */}
+      {isLoading ? (
+        <div className="flex items-center justify-center rounded-xl border border-zinc-200 bg-white py-16 text-sm text-zinc-500">
+          <Loader2 size={18} className="mr-2 animate-spin" /> Loading Marketing Team workspace...
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {campaigns.map((camp, index) => (
-            <div
-              key={camp.id}
-              className="rounded-2xl bg-white/[0.02] border border-white/[0.08] hover:border-[#d4af37]/30 transition-all overflow-hidden flex flex-col justify-between group hover:shadow-[0_8px_30px_rgba(0,0,0,0.5)]"
+      ) : campaigns.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-zinc-300 bg-white p-12 text-center">
+          <Globe2 size={32} className="mx-auto text-zinc-400" />
+          <h2 className="mt-3 text-base font-semibold text-zinc-900">
+            No Regional Campaigns Yet
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-xs text-zinc-500">
+            Launch your first analytical campaign (5 Credits). ATELIER researches your target region, extracts viral Reel hooks, builds a 30-day calendar, and guides you across 4 weekly growth check-ins.
+          </p>
+          {hasMarketingAccess && (
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(true)}
+              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white"
             >
-              <div>
-                <div className="relative h-48 overflow-hidden">
-                  <img
-                    src={camp.coverImage}
-                    alt={camp.title}
-                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                  <div className="absolute top-3 left-3">
-                    <span className="px-2.5 py-0.5 rounded-full bg-black/75 border border-white/10 text-[#d4af37] font-mono text-[9px] uppercase font-bold tracking-wider">
-                      0{index + 1} // CAMPAIGN
+              <Sparkles size={14} /> Launch First Campaign (5 Cr)
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Campaign Sidebar */}
+          <div className="space-y-2 lg:col-span-4">
+            {campaigns.map((camp) => {
+              const isSelected = camp.id === selectedCampaign?.id;
+              return (
+                <button
+                  key={camp.id}
+                  type="button"
+                  onClick={() => setSelectedId(camp.id)}
+                  className={`w-full rounded-xl border p-4 text-left transition ${
+                    isSelected
+                      ? 'border-zinc-900 bg-zinc-900 text-white'
+                      : 'border-zinc-200 bg-white text-zinc-900 hover:border-zinc-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold">{camp.title}</span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase ${
+                        isSelected ? 'bg-white/15 text-white' : 'bg-zinc-100 text-zinc-600'
+                      }`}
+                    >
+                      {camp.countryCode}
                     </span>
                   </div>
-                  <div className="absolute top-3 right-3">
-                    <Status>{camp.status}</Status>
-                  </div>
-                  <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between text-[11px] font-mono text-zinc-300">
-                    <span>{camp.deliverablesCount} Assets</span>
-                    <span>Due {camp.dueDate}</span>
-                  </div>
-                </div>
-
-                <div className="p-5">
-                  <div className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider mb-1">
-                    {camp.collection}
-                  </div>
-                  <h3 className="text-lg font-serif text-white group-hover:text-[#e5c992] transition-colors leading-snug mb-2">
-                    {camp.title}
-                  </h3>
-                  <p className="text-xs text-zinc-400 font-light line-clamp-2 leading-relaxed mb-4">
-                    {camp.concept}
+                  <p className={`mt-1 truncate text-xs ${isSelected ? 'text-zinc-300' : 'text-zinc-500'}`}>
+                    {camp.targetRegion} · {camp.industryNiche}
                   </p>
-
-                  <div className="p-3 rounded-lg bg-white/[0.02] border border-white/[0.04] text-[11px] font-mono text-zinc-400 space-y-1">
-                    <div className="truncate">
-                      <span className="text-zinc-500">CASTING:</span> {camp.assignedModels.join(', ')}
-                    </div>
-                    <div className="truncate">
-                      <span className="text-zinc-500">SKUS:</span> {camp.assignedSkus.join(', ')}
-                    </div>
+                  <div className={`mt-2 flex items-center gap-3 text-[11px] ${isSelected ? 'text-zinc-300' : 'text-zinc-400'}`}>
+                    <span>Chat {camp.chatTurnsUsed}/{MAX_CAMPAIGN_CHAT_TURNS}</span>
+                    <span>Check-ins {camp.checkinsUsed}/{MAX_CAMPAIGN_WEEKLY_CHECKINS}</span>
                   </div>
-                </div>
-              </div>
-
-              <div className="p-5 pt-0 border-t border-white/[0.04] mt-auto">
-                <div className="pt-3 flex items-center justify-between">
-                  <button
-                    onClick={() => handleExportBrief(camp)}
-                    className="text-xs font-mono text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
-                    title="Export Brief"
-                  >
-                    <Download size={13} />
-                    <span>Brief</span>
-                  </button>
-
-                  <button
-                    onClick={() => setActiveStory(camp)}
-                    className="text-xs font-mono text-[#d4af37] hover:text-[#f4e2ab] flex items-center gap-1 transition-colors"
-                  >
-                    <span>Inspect Storyboard</span>
-                    <ArrowUpRight size={13} />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 4. Storyboard Detail Drawer Modal */}
-      <AnimatePresence>
-        {activeStory && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-3xl bg-[#0e0e13] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden p-6 sm:p-8 space-y-6"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08]">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono text-[#d4af37] font-bold">CAMPAIGN STORYBOARD</span>
-                    <span className="text-zinc-600 font-mono">·</span>
-                    <span className="text-xs font-mono text-zinc-400">{activeStory.collection}</span>
-                  </div>
-                  <h3 className="text-2xl font-serif text-white mt-1">{activeStory.title}</h3>
-                </div>
-                <button
-                  onClick={() => setActiveStory(null)}
-                  className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-400 hover:text-white"
-                >
-                  <X size={18} />
                 </button>
-              </div>
+              );
+            })}
+          </div>
 
-              {/* Story Details */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                  <div className="text-[10px] font-mono text-zinc-500 uppercase">LIGHTING DIRECTIVE</div>
-                  <div className="text-xs font-mono text-white font-medium mt-1">{activeStory.lightingMood}</div>
+          {/* Active Campaign Workspace */}
+          {selectedCampaign && (
+            <div className="rounded-xl border border-zinc-200 bg-white p-6 lg:col-span-8">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-4">
+                <div>
+                  <h2 className="text-lg font-semibold text-zinc-900">{selectedCampaign.title}</h2>
+                  <p className="text-xs text-zinc-500">
+                    {selectedCampaign.targetRegion} ({selectedCampaign.countryCode}) · {selectedCampaign.language} · Objective: {selectedCampaign.objective.toUpperCase()}
+                  </p>
                 </div>
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                  <div className="text-[10px] font-mono text-zinc-500 uppercase">ASSIGNED TALENT</div>
-                  <div className="text-xs font-mono text-[#d4af37] font-medium mt-1">{activeStory.assignedModels.join(', ')}</div>
-                </div>
-                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
-                  <div className="text-[10px] font-mono text-zinc-500 uppercase">DELIVERY DEADLINE</div>
-                  <div className="text-xs font-mono text-emerald-400 font-medium mt-1">{activeStory.dueDate}</div>
-                </div>
-              </div>
 
-              {/* Multi-channel breakdown */}
-              <div>
-                <div className="text-xs font-mono font-semibold text-white mb-2.5">
-                  DELIVERABLE SPECIFICATIONS & ASPECT RATIOS
-                </div>
-                <div className="space-y-2">
-                  {activeStory.channels.map((ch, idx) => (
-                    <div
-                      key={idx}
-                      className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between text-xs font-mono"
+                <div className="flex flex-wrap gap-1 rounded-lg bg-zinc-100 p-1 text-xs">
+                  {(
+                    [
+                      ['intelligence', 'Market Intel'],
+                      ['playbook', 'Playbook & Scripts'],
+                      ['chat', `Partner Chat (${selectedCampaign.chatTurnsUsed}/${MAX_CAMPAIGN_CHAT_TURNS})`],
+                      ['checkins', `Check-ins (${selectedCampaign.checkinsUsed}/${MAX_CAMPAIGN_WEEKLY_CHECKINS})`],
+                    ] as Array<[WorkspaceTab, string]>
+                  ).map(([tabKey, label]) => (
+                    <button
+                      key={tabKey}
+                      type="button"
+                      onClick={() => setActiveTab(tabKey)}
+                      className={`rounded-md px-2.5 py-1 font-medium transition ${
+                        activeTab === tabKey
+                          ? 'bg-white text-zinc-900 shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-900'
+                      }`}
                     >
-                      <div className="flex items-center gap-3">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#d4af37]" />
-                        <span className="text-white font-medium">{ch.name}</span>
-                        <span className="text-zinc-500">[{ch.ratio}]</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-emerald-400 font-semibold">{ch.count} Assets</span>
-                        <span className="text-zinc-600">·</span>
-                        <span className="text-zinc-400">4K Master</span>
-                      </div>
-                    </div>
+                      {label}
+                    </button>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-white/[0.08]">
-                <button
-                  onClick={() => setActiveStory(null)}
-                  className="px-4 py-2 rounded-full border border-white/[0.1] text-xs font-mono text-zinc-300 hover:text-white"
-                >
-                  Close Storyboard
-                </button>
-                <button
-                  onClick={() => {
-                    handleExportBrief(activeStory)
-                    setActiveStory(null)
-                  }}
-                  className="px-5 py-2 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold flex items-center gap-1.5 shadow-[0_0_12px_rgba(212,175,55,0.3)]"
-                >
-                  <Download size={14} />
-                  <span>Download Brief Pack</span>
-                </button>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+              {/* Tab 1: Market Intelligence */}
+              {activeTab === 'intelligence' && (
+                <div className="mt-5 space-y-5 text-sm">
+                  <div className="rounded-lg bg-zinc-50 p-4">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      Regional Demand Summary
+                    </h3>
+                    <p className="mt-1.5 text-zinc-800">{selectedCampaign.researchBrief.regionSummary}</p>
+                    <p className="mt-2 text-xs text-zinc-500">
+                      Audience: {selectedCampaign.researchBrief.targetAudienceSnapshot}
+                    </p>
+                  </div>
 
-      {/* 5. Campaign Creation Wizard Modal */}
-      <AnimatePresence>
-        {isCreateOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-md">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-lg bg-[#0e0e13] border border-white/[0.12] rounded-2xl shadow-2xl overflow-hidden p-6 sm:p-8"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-white/[0.08] mb-5">
-                <div>
-                  <h3 className="text-xl font-serif text-white">Create Campaign Brief</h3>
-                  <p className="text-xs text-zinc-400 font-mono mt-0.5">Define storyboard concept & casting directives</p>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="rounded-lg border border-zinc-200 p-4">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                        Viral Hooks for {selectedCampaign.targetRegion}
+                      </h4>
+                      <ul className="mt-2 space-y-1.5 text-xs text-zinc-700">
+                        {selectedCampaign.researchBrief.viralHooks.map((h) => (
+                          <li key={h}>• {h}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-200 p-4">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                        Trending Formats &amp; Seasonality
+                      </h4>
+                      <ul className="mt-2 space-y-1.5 text-xs text-zinc-700">
+                        {selectedCampaign.researchBrief.trendingFormats.map((f) => (
+                          <li key={f}>• {f}</li>
+                        ))}
+                        {selectedCampaign.researchBrief.seasonalOpportunities.map((s) => (
+                          <li key={s} className="text-amber-700">★ {s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  onClick={() => setIsCreateOpen(false)}
-                  className="p-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-zinc-400 hover:text-white"
-                >
-                  <X size={18} />
-                </button>
-              </div>
+              )}
 
-              <form onSubmit={handleCreateSubmit} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-mono text-zinc-400 mb-1">CAMPAIGN TITLE</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Royal Twilight: The Silk Monograph"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
-                  />
-                </div>
+              {/* Tab 2: Playbook & Scripts */}
+              {activeTab === 'playbook' && (
+                <div className="mt-5 space-y-6">
+                  <div className="rounded-lg bg-zinc-50 p-4">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      Executive Strategy
+                    </h3>
+                    <p className="mt-1 text-sm text-zinc-800">
+                      {selectedCampaign.playbook.executiveSummary}
+                    </p>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200 pt-3 text-xs">
+                      <span className="text-zinc-600">
+                        Meta Ads: <strong>{selectedCampaign.playbook.metaAdsPlan.dailyBudgetSuggestion}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isPushingMetaAd}
+                        onClick={() => void handlePushMetaAdDraft()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 font-medium text-white disabled:opacity-50"
+                      >
+                        {isPushingMetaAd ? <Loader2 size={13} className="animate-spin" /> : <ArrowUpRight size={13} />}
+                        Push PAUSED Draft to Meta Ads
+                      </button>
+                    </div>
+                  </div>
 
-                <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-mono text-zinc-400 mb-1">COLLECTION EDIT</label>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      <Video size={14} /> 15-Second Reel Scripts
+                    </h3>
+                    <div className="grid gap-3 md:grid-cols-3">
+                      {selectedCampaign.playbook.reelScripts.map((script) => (
+                        <div key={script.id} className="rounded-lg border border-zinc-200 p-3.5 text-xs">
+                          <strong className="block text-sm text-zinc-900">{script.title}</strong>
+                          <p className="mt-2 text-zinc-700">
+                            <span className="font-semibold">Hook (0–3s):</span> {script.hook}
+                          </p>
+                          <p className="mt-1 text-zinc-600">
+                            <span className="font-semibold">Body:</span> {script.body}
+                          </p>
+                          <p className="mt-1 text-amber-700">
+                            <span className="font-semibold">CTA:</span> {script.cta}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setReelModalScript(`${script.hook} ${script.body} ${script.cta}`)
+                            }
+                            className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-zinc-900 hover:bg-zinc-900 hover:text-white"
+                          >
+                            <Video size={12} /> Generate 15s Reel ({VIDEO_REEL_CREDIT_COST} Cr)
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                      <Calendar size={14} /> 30-Day Execution Calendar
+                    </h3>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {selectedCampaign.playbook.contentCalendar.map((wk) => (
+                        <div key={wk.week} className="rounded-lg border border-zinc-200 p-3 text-xs">
+                          <div className="flex items-center justify-between">
+                            <strong>Week {wk.week}: {wk.theme}</strong>
+                            <span className="text-zinc-500">{wk.cadence}</span>
+                          </div>
+                          <ul className="mt-1.5 space-y-1 text-zinc-600">
+                            {wk.deliverables.map((d) => (
+                              <li key={d}>• {d}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Tab 3: Partner Chat (20 turns max) */}
+              {activeTab === 'chat' && (
+                <div className="mt-5 flex flex-col space-y-4">
+                  <div className="max-h-80 space-y-3 overflow-y-auto rounded-lg bg-zinc-50 p-4">
+                    {(messagesByCampaign[selectedCampaign.id] || []).length === 0 ? (
+                      <div className="py-8 text-center text-xs text-zinc-500">
+                        <MessageSquare size={22} className="mx-auto mb-2 text-zinc-400" />
+                        Ask your ATELIER Marketing Partner to refine ad copy, pricing offers, or regional hooks ({MAX_CAMPAIGN_CHAT_TURNS - selectedCampaign.chatTurnsUsed} turns remaining).
+                      </div>
+                    ) : (
+                      (messagesByCampaign[selectedCampaign.id] || []).map((msg) => (
+                        <div
+                          key={msg.id}
+                          className={`rounded-lg p-3 text-xs ${
+                            msg.role === 'user'
+                              ? 'ml-10 bg-zinc-900 text-white'
+                              : 'mr-10 border border-zinc-200 bg-white text-zinc-800'
+                          }`}
+                        >
+                          {msg.content}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="flex gap-2">
                     <input
                       type="text"
-                      value={collection}
-                      onChange={(e) => setCollection(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleSendChat();
+                      }}
+                      disabled={
+                        isSendingChat ||
+                        selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
+                      }
+                      placeholder={
+                        selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
+                          ? '20-turn limit reached for this campaign'
+                          : 'Ask your marketing partner...'
+                      }
+                      className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-xs"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-mono text-zinc-400 mb-1">TARGET LAUNCH</label>
-                    <input
-                      type="date"
-                      value={targetDate}
-                      onChange={(e) => setTargetDate(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleSendChat()}
+                      disabled={
+                        isSendingChat ||
+                        !chatInput.trim() ||
+                        selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+                    >
+                      {isSendingChat ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                      Send
+                    </button>
                   </div>
                 </div>
+              )}
 
-                <div>
-                  <label className="block text-xs font-mono text-zinc-400 mb-1">PRIMARY MODEL CASTING</label>
-                  <select
-                    value={primaryModel}
-                    onChange={(e) => setPrimaryModel(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141c] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
-                  >
-                    {CASTING_ROSTER.map((m) => (
-                      <option key={m.id} value={`${m.name} (${m.ethnicity})`}>
-                        {m.name} · {m.gender} · {m.ethnicity}
-                      </option>
+              {/* Tab 4: Weekly Check-ins (4 max) */}
+              {activeTab === 'checkins' && (
+                <div className="mt-5 space-y-5">
+                  <div className="grid gap-3 rounded-lg border border-zinc-200 bg-zinc-50 p-4 md:grid-cols-5">
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-600">Reach</label>
+                      <input
+                        type="number"
+                        value={reachInput}
+                        onChange={(e) => setReachInput(Number(e.target.value))}
+                        className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-600">CTR (%)</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={ctrInput}
+                        onChange={(e) => setCtrInput(Number(e.target.value))}
+                        className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-600">Spend (₹)</label>
+                      <input
+                        type="number"
+                        value={spendInput}
+                        onChange={(e) => setSpendInput(Number(e.target.value))}
+                        className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-zinc-600">Orders</label>
+                      <input
+                        type="number"
+                        value={conversionsInput}
+                        onChange={(e) => setConversionsInput(Number(e.target.value))}
+                        className="mt-1 w-full rounded border border-zinc-300 bg-white px-2 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="flex items-end">
+                      <button
+                        type="button"
+                        onClick={() => void handleRunCheckin()}
+                        disabled={
+                          isRunningCheckin ||
+                          selectedCampaign.checkinsUsed >= MAX_CAMPAIGN_WEEKLY_CHECKINS
+                        }
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                      >
+                        {isRunningCheckin ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <TrendingUp size={14} />
+                        )}
+                        Run Week {Math.min(4, selectedCampaign.checkinsUsed + 1)}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    {(checkinsByCampaign[selectedCampaign.id] || []).map((ci) => (
+                      <div key={ci.id} className="rounded-lg border border-zinc-200 p-4 text-xs">
+                        <div className="flex items-center justify-between">
+                          <strong className="flex items-center gap-1.5 text-sm text-zinc-900">
+                            <CheckCircle2 size={15} className="text-emerald-600" />
+                            Week {ci.weekNumber} Diagnosis
+                          </strong>
+                          <span className="text-zinc-400">
+                            {new Date(ci.createdAt).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-zinc-700">{ci.aiDiagnosis}</p>
+                        <ul className="mt-2 space-y-1 text-zinc-600">
+                          {ci.nextWeekActions.map((a) => (
+                            <li key={a}>→ {a}</li>
+                          ))}
+                        </ul>
+                      </div>
                     ))}
-                  </select>
+                  </div>
                 </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
-                <div>
-                  <label className="block text-xs font-mono text-zinc-400 mb-1">LIGHTING DIRECTIVE</label>
-                  <select
-                    value={lighting}
-                    onChange={(e) => setLighting(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#14141c] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none"
-                  >
-                    <option value="Milanese Chiaroscuro Daylight · 85mm F/1.4">
-                      Milanese Chiaroscuro Daylight · 85mm F/1.4
-                    </option>
-                    <option value="High-Key Parisian Studio Skylight · 50mm F/1.8">
-                      High-Key Parisian Studio Skylight · 50mm F/1.8
-                    </option>
-                    <option value="Architectural Concrete Gallery · Dramatic Raking Light">
-                      Architectural Concrete Gallery · Dramatic Raking Light
-                    </option>
-                    <option value="SoHo Sunset Loft · Warm Tungsten Rim">
-                      SoHo Sunset Loft · Warm Tungsten Rim
-                    </option>
-                  </select>
-                </div>
+      {/* Create Campaign Modal */}
+      {showCreateModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          onClick={() => setShowCreateModal(false)}
+        >
+          <form
+            onSubmit={(e) => void handleCreateCampaign(e)}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
+              <div>
+                <h2 className="text-lg font-semibold text-zinc-900">
+                  Launch ATELIER Marketing Campaign
+                </h2>
+                <p className="text-xs text-zinc-500">
+                  Researches regional demand &amp; builds your 30-day playbook ({CAMPAIGN_CREDIT_COST} Credits).
+                </p>
+              </div>
+              <button type="button" onClick={() => setShowCreateModal(false)}>
+                <X size={18} className="text-zinc-500" />
+              </button>
+            </div>
 
-                <div>
-                  <label className="block text-xs font-mono text-zinc-400 mb-1">CONCEPT & ART DIRECTION</label>
-                  <textarea
-                    rows={2}
-                    placeholder="Describe the mood, movement, and silhouette focal points..."
-                    value={concept}
-                    onChange={(e) => setConcept(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl bg-white/[0.04] border border-white/[0.1] text-white text-xs font-mono focus:border-[#d4af37] outline-none resize-none"
-                  />
-                </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-zinc-700">Campaign Title</label>
+                <input
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g., Festive Silk Capsule — Mumbai Launch"
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700">Target Region / City</label>
+                <input
+                  required
+                  value={targetRegion}
+                  onChange={(e) => setTargetRegion(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700">Country Code</label>
+                <input
+                  required
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700">Primary Language</label>
+                <input
+                  required
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-zinc-700">Objective</label>
+                <select
+                  value={objective}
+                  onChange={(e) =>
+                    setObjective(e.target.value as 'sales' | 'awareness' | 'leads' | 'launch')
+                  }
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                >
+                  <option value="sales">Direct Sales / Conversions</option>
+                  <option value="launch">New Collection Launch</option>
+                  <option value="awareness">Brand Awareness &amp; Reach</option>
+                  <option value="leads">Wholesale / DM Leads</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-zinc-700">Fashion Niche</label>
+                <input
+                  required
+                  value={industryNiche}
+                  onChange={(e) => setIndustryNiche(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-zinc-700">Brand Name (optional)</label>
+                <input
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  placeholder="ATELIER Studio"
+                  className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                />
+              </div>
+            </div>
 
-                <div className="pt-4 flex items-center justify-end gap-3 border-t border-white/[0.08]">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreateOpen(false)}
-                    className="px-4 py-2 rounded-full border border-white/[0.1] text-xs font-mono text-zinc-300"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2 rounded-full bg-[#d4af37] hover:bg-[#e5c992] text-black text-xs font-mono font-semibold"
-                  >
-                    Generate Campaign Brief
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="rounded-lg border border-zinc-200 px-4 py-2 text-xs font-medium text-zinc-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isCreating}
+                className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
+              >
+                {isCreating ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Researching Region...
+                  </>
+                ) : (
+                  <>
+                    Launch Campaign ({CAMPAIGN_CREDIT_COST} Cr)
+                  </>
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Agency Video Reel Modal (18 Cr) */}
+      <ReelGeneratorModal
+        key={reelModalScript || 'closed'}
+        open={reelModalScript !== null}
+        onClose={() => setReelModalScript(null)}
+        campaignId={selectedCampaign?.id}
+        initialScript={reelModalScript || ''}
+      />
     </div>
-  )
+  );
 }

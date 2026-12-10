@@ -1,0 +1,720 @@
+import { createServerFn } from '@tanstack/react-start';
+import { z } from 'zod';
+import { CREDIT_COSTS } from '../plans';
+import { checkRateLimit } from './core/security';
+import {
+  getSupabaseServerConfig,
+  supabaseRest,
+  verifySupabaseAccessToken,
+} from './core/supabase-admin';
+import {
+  conductRegionalMarketResearch,
+  type MarketIntelligenceBrief,
+} from './market-research';
+import {
+  consumeWalletCreditsServer,
+  getWalletSnapshotForUser,
+  grantWalletCreditsServer,
+} from './wallet';
+
+export const MAX_CAMPAIGN_CHAT_TURNS = 20;
+export const MAX_CAMPAIGN_WEEKLY_CHECKINS = 4;
+export const CAMPAIGN_CREDIT_COST = CREDIT_COSTS.MARKETING_CAMPAIGN; // 5 Credits
+
+export interface ReelScriptItem {
+  id: string;
+  title: string;
+  hook: string;
+  body: string;
+  cta: string;
+  visualDirection: string;
+}
+
+export interface CampaignPlaybook {
+  executiveSummary: string;
+  buyerPersonas: Array<{ name: string; profile: string; painPoint: string; trigger: string }>;
+  contentCalendar: Array<{ week: number; theme: string; cadence: string; deliverables: string[] }>;
+  reelScripts: ReelScriptItem[];
+  metaAdsPlan: {
+    objective: string;
+    dailyBudgetSuggestion: string;
+    targetingSummary: string;
+    primaryText: string;
+    headline: string;
+  };
+}
+
+export interface CampaignRecord {
+  id: string;
+  userId: string;
+  title: string;
+  targetRegion: string;
+  countryCode: string;
+  language: string;
+  industryNiche: string;
+  objective: 'sales' | 'awareness' | 'leads' | 'launch';
+  brandKitSnapshot: { brandName?: string };
+  researchBrief: MarketIntelligenceBrief;
+  playbook: CampaignPlaybook;
+  chatTurnsUsed: number;
+  checkinsUsed: number;
+  creditsCharged: number;
+  status: 'researching' | 'active' | 'completed' | 'archived';
+  createdAt: string;
+}
+
+export interface CampaignMessageRecord {
+  id: string;
+  campaignId: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  createdAt: string;
+}
+
+export interface WeeklyCheckinRecord {
+  id: string;
+  campaignId: string;
+  weekNumber: number;
+  metricsSnapshot: Record<string, number | string>;
+  aiDiagnosis: string;
+  nextWeekActions: string[];
+  createdAt: string;
+}
+
+const globalDevCampaigns = globalThis as typeof globalThis & {
+  __atelierDevCampaigns?: Map<string, CampaignRecord>;
+  __atelierDevCampaignMsgs?: Map<string, CampaignMessageRecord[]>;
+  __atelierDevCampaignCheckins?: Map<string, WeeklyCheckinRecord[]>;
+};
+
+function getDevStores() {
+  if (!globalDevCampaigns.__atelierDevCampaigns) {
+    globalDevCampaigns.__atelierDevCampaigns = new Map();
+  }
+  if (!globalDevCampaigns.__atelierDevCampaignMsgs) {
+    globalDevCampaigns.__atelierDevCampaignMsgs = new Map();
+  }
+  if (!globalDevCampaigns.__atelierDevCampaignCheckins) {
+    globalDevCampaigns.__atelierDevCampaignCheckins = new Map();
+  }
+  return {
+    campaigns: globalDevCampaigns.__atelierDevCampaigns,
+    messages: globalDevCampaigns.__atelierDevCampaignMsgs,
+    checkins: globalDevCampaigns.__atelierDevCampaignCheckins,
+  };
+}
+
+async function synthesizePlaybook(params: {
+  title: string;
+  targetRegion: string;
+  countryCode: string;
+  language: string;
+  industryNiche: string;
+  objective: string;
+  brandName: string;
+  brief: MarketIntelligenceBrief;
+}): Promise<CampaignPlaybook> {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (apiKey) {
+    try {
+      const prompt = `You are the Creative & Performance Director of ATELIER Marketing Team.
+Build an agency-grade campaign playbook for:
+- Brand: ${params.brandName}
+- Campaign: ${params.title}
+- Region: ${params.targetRegion} (${params.countryCode}) in ${params.language}
+- Niche: ${params.industryNiche}
+- Objective: ${params.objective}
+- Regional Research: ${JSON.stringify(params.brief)}
+
+Return ONLY valid JSON:
+{
+  "executiveSummary": "2-3 sentence strategic direction",
+  "buyerPersonas": [{"name": "...", "profile": "...", "painPoint": "...", "trigger": "..."}],
+  "contentCalendar": [
+    {"week": 1, "theme": "...", "cadence": "4 Reels + 3 Carousels", "deliverables": ["..."]},
+    {"week": 2, "theme": "...", "cadence": "...", "deliverables": ["..."]},
+    {"week": 3, "theme": "...", "cadence": "...", "deliverables": ["..."]},
+    {"week": 4, "theme": "...", "cadence": "...", "deliverables": ["..."]}
+  ],
+  "reelScripts": [
+    {"id": "reel-1", "title": "...", "hook": "0-3s hook", "body": "3-12s script", "cta": "12-15s CTA", "visualDirection": "..."},
+    {"id": "reel-2", "title": "...", "hook": "...", "body": "...", "cta": "...", "visualDirection": "..."},
+    {"id": "reel-3", "title": "...", "hook": "...", "body": "...", "cta": "...", "visualDirection": "..."}
+  ],
+  "metaAdsPlan": {
+    "objective": "OUTCOME_SALES",
+    "dailyBudgetSuggestion": "₹500 - ₹1,200 / day",
+    "targetingSummary": "...",
+    "primaryText": "...",
+    "headline": "..."
+  }
+}`;
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.5, responseMimeType: 'application/json' },
+          }),
+          signal: AbortSignal.timeout(14000),
+        }
+      );
+      if (resp.ok) {
+        const json = (await resp.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+        };
+        const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (text) {
+          const parsed = JSON.parse(text) as CampaignPlaybook;
+          if (parsed.executiveSummary && Array.isArray(parsed.reelScripts)) {
+            return parsed;
+          }
+        }
+      }
+    } catch {
+      // Deterministic fallback below
+    }
+  }
+
+  return {
+    executiveSummary: `${params.brandName} will capture high-intent ${params.industryNiche} buyers in ${params.targetRegion} (${params.countryCode}) by pairing ATELIER studio lookbook imagery with localized 15s Reels and Meta Advantage+ retargeting.`,
+    buyerPersonas: [
+      {
+        name: `${params.targetRegion} Style-Conscious Buyer`,
+        profile: `24–38 urban professional shopping via Instagram & mobile storefront in ${params.language}.`,
+        painPoint: 'Unsure how flat-lay garments actually drape or fit in real life.',
+        trigger: 'Studio on-model motion reels + macro fabric detail shots.',
+      },
+      {
+        name: 'Occasion & Festive Gifter',
+        profile: '28–45 high-AOV shopper browsing seasonal collections.',
+        painPoint: 'Generic catalog photos lack trust for premium price points.',
+        trigger: 'Curated multi-piece outfit styling + clear quality guarantee.',
+      },
+    ],
+    contentCalendar: [
+      {
+        week: 1,
+        theme: 'Launch & Hook Testing',
+        cadence: '4 Reels · 2 Carousels · Daily Stories',
+        deliverables: ['3× 15s On-Model Transformation Reels', '2× Fabric Detail Carousels'],
+      },
+      {
+        week: 2,
+        theme: 'Social Proof & Styling Versatility',
+        cadence: '3 Reels · 3 Carousels',
+        deliverables: ['3 Ways to Style Reel', 'Meta Ads Engagement Retargeting'],
+      },
+      {
+        week: 3,
+        theme: 'Conversion Push & Offer',
+        cadence: '4 Reels · 2 Meta Ad Sets',
+        deliverables: ['Limited-Drop Urgency Reel', 'Dynamic Catalog Carousel Ad'],
+      },
+      {
+        week: 4,
+        theme: 'Retargeting & Scale Winners',
+        cadence: '3 Reels · Winner Scaling',
+        deliverables: ['Scale Top-CTR Creative by 25%', 'Month-End Archive Clearance Push'],
+      },
+    ],
+    reelScripts: [
+      {
+        id: 'reel-1',
+        title: 'Flat-Lay to Studio Runway',
+        hook: `Wait until you see how this ${params.industryNiche} piece drapes on-model.`,
+        body: `Designed for ${params.targetRegion} evenings—notice the tailored silhouette, breathable finish, and studio-grade color accuracy.`,
+        cta: 'Tap the link in bio to shop the drop before sizes sell out.',
+        visualDirection: '0-3s flat-lay cut → 3-12s 9:16 slow-motion studio turn → 12-15s brand CTA card.',
+      },
+      {
+        id: 'reel-2',
+        title: 'Macro Texture & Craft Check',
+        hook: 'Most brands hide their fabric. Look closely at this weave.',
+        body: `From stitch precision to natural movement, this ${params.brandName} piece is built to stand out in ${params.targetRegion}.`,
+        cta: 'Save this look or DM "ATELIER" for instant sizing.',
+        visualDirection: 'Close-up fabric pan → full-length editorial pose in warm daylight.',
+      },
+      {
+        id: 'reel-3',
+        title: '3-Second Wardrobe Upgrade',
+        hook: `If you're dressing up in ${params.targetRegion} this weekend, watch this.`,
+        body: `Pair this primary piece with clean tailored separates for effortless day-to-night polish.`,
+        cta: 'Shop now—express shipping live.',
+        visualDirection: 'Fast split-screen outfit reveal with synced beat captions.',
+      },
+    ],
+    metaAdsPlan: {
+      objective: params.objective === 'awareness' ? 'OUTCOME_AWARENESS' : 'OUTCOME_SALES',
+      dailyBudgetSuggestion: '₹600 – ₹1,200 / day (70% Prospecting, 30% Retargeting)',
+      targetingSummary: `${params.targetRegion} (${params.countryCode}) · Ages 22–44 · Fashion & Boutique Shoppers`,
+      primaryText: `Studio-crafted ${params.industryNiche} made for ${params.targetRegion}. See the real drape and texture before you order.`,
+      headline: `${params.brandName} — New ${params.targetRegion} Drop`,
+    },
+  };
+}
+
+export const createMarketingCampaign = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      accessToken: string;
+      title: string;
+      targetRegion: string;
+      countryCode: string;
+      language: string;
+      industryNiche: string;
+      objective: 'sales' | 'awareness' | 'leads' | 'launch';
+      brandName?: string;
+    }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          title: z.string().min(2).max(120),
+          targetRegion: z.string().min(2).max(80),
+          countryCode: z.string().min(2).max(8).default('IN'),
+          language: z.string().min(2).max(40).default('English'),
+          industryNiche: z.string().min(2).max(100),
+          objective: z.enum(['sales', 'awareness', 'leads', 'launch']),
+          brandName: z.string().optional(),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const rl = checkRateLimit(`campaign_create:${verified.id}`, 10, 60 * 60 * 1000);
+    if (!rl.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rl.retryAfterSeconds}s.`);
+    }
+
+    const wallet = await getWalletSnapshotForUser(verified.id);
+    if (!wallet.marketingAccess) {
+      throw new Error(
+        'ATELIER Marketing Team requires Studio Growth (₹999/mo) or Atelier Pro (₹1,799/mo).'
+      );
+    }
+    if (wallet.campaignsUsedThisMonth >= wallet.campaignQuota && wallet.addonCredits < CAMPAIGN_CREDIT_COST) {
+      throw new Error(
+        `Monthly campaign quota (${wallet.campaignQuota}) reached. Buy Add-On credits to launch extra campaigns.`
+      );
+    }
+    if (wallet.totalCredits < CAMPAIGN_CREDIT_COST) {
+      throw new Error(`Insufficient credits (${CAMPAIGN_CREDIT_COST} Cr required).`);
+    }
+
+    const campaignId = crypto.randomUUID();
+    const idemKey = `camp_create:${campaignId}`;
+
+    const debit = await consumeWalletCreditsServer({
+      userId: verified.id,
+      credits: CAMPAIGN_CREDIT_COST,
+      actionType: 'campaign_create',
+      referenceId: campaignId,
+      idempotencyKey: idemKey,
+      reason: `ATELIER Marketing Team campaign: ${data.title}`,
+    });
+    if (!debit.ok) {
+      throw new Error(debit.error || 'Could not reserve credits for campaign.');
+    }
+
+    try {
+      const researchBrief = await conductRegionalMarketResearch({
+        targetRegion: data.targetRegion,
+        countryCode: data.countryCode,
+        language: data.language,
+        industryNiche: data.industryNiche,
+        objective: data.objective,
+      });
+
+      const playbook = await synthesizePlaybook({
+        title: data.title,
+        targetRegion: data.targetRegion,
+        countryCode: data.countryCode,
+        language: data.language,
+        industryNiche: data.industryNiche,
+        objective: data.objective,
+        brandName: data.brandName?.trim() || 'ATELIER Brand',
+        brief: researchBrief,
+      });
+
+      const record: CampaignRecord = {
+        id: campaignId,
+        userId: verified.id,
+        title: data.title.trim(),
+        targetRegion: data.targetRegion.trim(),
+        countryCode: data.countryCode.trim().toUpperCase(),
+        language: data.language.trim(),
+        industryNiche: data.industryNiche.trim(),
+        objective: data.objective,
+        brandKitSnapshot: { brandName: data.brandName?.trim() || 'ATELIER Brand' },
+        researchBrief,
+        playbook,
+        chatTurnsUsed: 0,
+        checkinsUsed: 0,
+        creditsCharged: CAMPAIGN_CREDIT_COST,
+        status: 'active',
+        createdAt: new Date().toISOString(),
+      };
+
+      const cfg = getSupabaseServerConfig();
+      if (cfg) {
+        await supabaseRest('marketing_campaigns', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: record.id,
+            user_id: record.userId,
+            title: record.title,
+            target_region: record.targetRegion,
+            country_code: record.countryCode,
+            language: record.language,
+            industry_niche: record.industryNiche,
+            objective: record.objective,
+            brand_kit_snapshot: record.brandKitSnapshot,
+            research_brief: record.researchBrief,
+            playbook: record.playbook,
+            chat_turns_used: 0,
+            checkins_used: 0,
+            credits_charged: CAMPAIGN_CREDIT_COST,
+            status: 'active',
+          }),
+        });
+      } else {
+        getDevStores().campaigns.set(record.id, record);
+      }
+
+      return { campaign: record, totalCreditsAfter: debit.totalCreditsAfter };
+    } catch (err) {
+      await grantWalletCreditsServer({
+        userId: verified.id,
+        bucket: 'addon',
+        credits: CAMPAIGN_CREDIT_COST,
+        actionType: 'refund',
+        referenceId: campaignId,
+        idempotencyKey: `refund:${idemKey}`,
+        reason: 'Automatic refund: campaign research/synthesis failed',
+      }).catch(() => undefined);
+      throw err;
+    }
+  });
+
+export const listMyCampaigns = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string }) =>
+    z.object({ accessToken: z.string().min(1) }).parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const cfg = getSupabaseServerConfig();
+    if (!cfg) {
+      const stores = getDevStores();
+      const campaigns = Array.from(stores.campaigns.values()).filter(
+        (c) => c.userId === verified.id
+      );
+      return {
+        campaigns,
+        messagesByCampaign: Object.fromEntries(stores.messages.entries()),
+        checkinsByCampaign: Object.fromEntries(stores.checkins.entries()),
+      };
+    }
+
+    const res = await supabaseRest<
+      Array<{
+        id: string;
+        user_id: string;
+        title: string;
+        target_region: string;
+        country_code: string;
+        language: string;
+        industry_niche: string;
+        objective: 'sales' | 'awareness' | 'leads' | 'launch';
+        brand_kit_snapshot: { brandName?: string };
+        research_brief: MarketIntelligenceBrief;
+        playbook: CampaignPlaybook;
+        chat_turns_used: number;
+        checkins_used: number;
+        credits_charged: number;
+        status: 'researching' | 'active' | 'completed' | 'archived';
+        created_at: string;
+      }>
+    >(
+      `marketing_campaigns?user_id=eq.${encodeURIComponent(verified.id)}&order=created_at.desc`
+    );
+
+    const campaigns: CampaignRecord[] = (Array.isArray(res.data) ? res.data : []).map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      title: r.title,
+      targetRegion: r.target_region,
+      countryCode: r.country_code,
+      language: r.language,
+      industryNiche: r.industry_niche,
+      objective: r.objective,
+      brandKitSnapshot: r.brand_kit_snapshot || {},
+      researchBrief: r.research_brief,
+      playbook: r.playbook,
+      chatTurnsUsed: r.chat_turns_used,
+      checkinsUsed: r.checkins_used,
+      creditsCharged: r.credits_charged,
+      status: r.status,
+      createdAt: r.created_at,
+    }));
+
+    return {
+      campaigns,
+      messagesByCampaign: {} as Record<string, CampaignMessageRecord[]>,
+      checkinsByCampaign: {} as Record<string, WeeklyCheckinRecord[]>,
+    };
+  });
+
+export const sendCampaignPartnerMessage = createServerFn({ method: 'POST' })
+  .validator(
+    (data: { accessToken: string; campaignId: string; message: string }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          campaignId: z.string().min(1),
+          message: z.string().min(1).max(1500),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const cfg = getSupabaseServerConfig();
+    let campaign: CampaignRecord | undefined;
+
+    if (!cfg) {
+      campaign = getDevStores().campaigns.get(data.campaignId);
+    } else {
+      const res = await supabaseRest<Array<{ id: string; user_id: string; title: string; target_region: string; industry_niche: string; chat_turns_used: number }>>(
+        `marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}&user_id=eq.${encodeURIComponent(verified.id)}&limit=1`
+      );
+      const row = Array.isArray(res.data) ? res.data[0] : undefined;
+      if (row) {
+        campaign = {
+          id: row.id,
+          userId: row.user_id,
+          title: row.title,
+          targetRegion: row.target_region,
+          countryCode: 'IN',
+          language: 'English',
+          industryNiche: row.industry_niche,
+          objective: 'sales',
+          brandKitSnapshot: {},
+          researchBrief: {} as MarketIntelligenceBrief,
+          playbook: {} as CampaignPlaybook,
+          chatTurnsUsed: row.chat_turns_used,
+          checkinsUsed: 0,
+          creditsCharged: 5,
+          status: 'active',
+          createdAt: '',
+        };
+      }
+    }
+
+    if (!campaign || campaign.userId !== verified.id) {
+      throw new Error('Campaign not found.');
+    }
+    if (campaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS) {
+      throw new Error(
+        `Partner Chat limit (${MAX_CAMPAIGN_CHAT_TURNS} turns) reached for this campaign.`
+      );
+    }
+
+    let replyText = `For "${campaign.title}" in ${campaign.targetRegion}, focus your next creative iteration on a 3-second garment-to-model hook in Reels, pair it with a clear regional offer, and test 2 headline variants in Meta Ads.`;
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `You are ATELIER Marketing Partner advising on campaign "${campaign.title}" (${campaign.industryNiche} in ${campaign.targetRegion}). Answer concisely and actionably:\n\nUser: ${data.message}`,
+                    },
+                  ],
+                },
+              ],
+            }),
+            signal: AbortSignal.timeout(10000),
+          }
+        );
+        if (resp.ok) {
+          const json = (await resp.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const txt = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (txt) replyText = txt.trim();
+        }
+      } catch {
+        // Keep deterministic reply
+      }
+    }
+
+    const nextTurns = campaign.chatTurnsUsed + 1;
+    const now = new Date().toISOString();
+    const userMsg: CampaignMessageRecord = {
+      id: crypto.randomUUID(),
+      campaignId: campaign.id,
+      role: 'user',
+      content: data.message.trim(),
+      createdAt: now,
+    };
+    const aiMsg: CampaignMessageRecord = {
+      id: crypto.randomUUID(),
+      campaignId: campaign.id,
+      role: 'assistant',
+      content: replyText,
+      createdAt: now,
+    };
+
+    if (!cfg) {
+      const stores = getDevStores();
+      campaign.chatTurnsUsed = nextTurns;
+      stores.campaigns.set(campaign.id, campaign);
+      const list = stores.messages.get(campaign.id) || [];
+      list.push(userMsg, aiMsg);
+      stores.messages.set(campaign.id, list);
+    } else {
+      await Promise.all([
+        supabaseRest('marketing_campaign_messages', {
+          method: 'POST',
+          body: JSON.stringify([
+            { id: userMsg.id, campaign_id: campaign.id, user_id: verified.id, role: 'user', content: userMsg.content },
+            { id: aiMsg.id, campaign_id: campaign.id, user_id: verified.id, role: 'assistant', content: aiMsg.content },
+          ]),
+        }),
+        supabaseRest(`marketing_campaigns?id=eq.${encodeURIComponent(campaign.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ chat_turns_used: nextTurns, updated_at: now }),
+        }),
+      ]);
+    }
+
+    return { reply: aiMsg, chatTurnsUsed: nextTurns, maxTurns: MAX_CAMPAIGN_CHAT_TURNS };
+  });
+
+export const runWeeklyGrowthCheckin = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      accessToken: string;
+      campaignId: string;
+      reach?: number;
+      ctrPercent?: number;
+      spendInr?: number;
+      conversions?: number;
+    }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          campaignId: z.string().min(1),
+          reach: z.number().nonnegative().optional(),
+          ctrPercent: z.number().nonnegative().optional(),
+          spendInr: z.number().nonnegative().optional(),
+          conversions: z.number().nonnegative().optional(),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const cfg = getSupabaseServerConfig();
+    let checkinsUsed = 0;
+    let targetRegion = 'your target region';
+    let title = 'Campaign';
+
+    if (!cfg) {
+      const camp = getDevStores().campaigns.get(data.campaignId);
+      if (!camp || camp.userId !== verified.id) throw new Error('Campaign not found.');
+      checkinsUsed = camp.checkinsUsed;
+      targetRegion = camp.targetRegion;
+      title = camp.title;
+    } else {
+      const res = await supabaseRest<Array<{ id: string; user_id: string; title: string; target_region: string; checkins_used: number }>>(
+        `marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}&user_id=eq.${encodeURIComponent(verified.id)}&limit=1`
+      );
+      const row = Array.isArray(res.data) ? res.data[0] : undefined;
+      if (!row) throw new Error('Campaign not found.');
+      checkinsUsed = row.checkins_used;
+      targetRegion = row.target_region;
+      title = row.title;
+    }
+
+    if (checkinsUsed >= MAX_CAMPAIGN_WEEKLY_CHECKINS) {
+      throw new Error(
+        `All ${MAX_CAMPAIGN_WEEKLY_CHECKINS} Weekly Growth Check-ins have been used for this campaign.`
+      );
+    }
+
+    const weekNumber = checkinsUsed + 1;
+    const ctr = Number(data.ctrPercent ?? 1.4);
+    const diagnosis =
+      ctr >= 1.5
+        ? `Week ${weekNumber} Check-in for "${title}": Strong hook retention (${ctr}% CTR) in ${targetRegion}. Shift 25% more budget to the top-performing 9:16 Reel and launch dynamic retargeting.`
+        : `Week ${weekNumber} Check-in for "${title}": CTR (${ctr}%) indicates the first 3 seconds need a sharper visual contrast. Swap in a 15s Garment-to-Model Reel and localize the opening caption for ${targetRegion}.`;
+
+    const actions = [
+      'Rotate top 2 hooks from your Playbook into a fresh 9:16 Reel.',
+      'Exclude past 7-day purchasers from prospecting ad set to reduce CPM.',
+      'Pin highest-converting lookbook post on Instagram profile.',
+    ];
+
+    const record: WeeklyCheckinRecord = {
+      id: crypto.randomUUID(),
+      campaignId: data.campaignId,
+      weekNumber,
+      metricsSnapshot: {
+        reach: data.reach ?? 0,
+        ctrPercent: ctr,
+        spendInr: data.spendInr ?? 0,
+        conversions: data.conversions ?? 0,
+      },
+      aiDiagnosis: diagnosis,
+      nextWeekActions: actions,
+      createdAt: new Date().toISOString(),
+    };
+
+    if (!cfg) {
+      const stores = getDevStores();
+      const camp = stores.campaigns.get(data.campaignId)!;
+      camp.checkinsUsed = weekNumber;
+      stores.campaigns.set(camp.id, camp);
+      const list = stores.checkins.get(camp.id) || [];
+      list.push(record);
+      stores.checkins.set(camp.id, list);
+    } else {
+      await Promise.all([
+        supabaseRest('marketing_weekly_checkins', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: record.id,
+            campaign_id: record.campaignId,
+            user_id: verified.id,
+            week_number: record.weekNumber,
+            metrics_snapshot: record.metricsSnapshot,
+            ai_diagnosis: record.aiDiagnosis,
+            next_week_actions: record.nextWeekActions,
+          }),
+        }),
+        supabaseRest(`marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ checkins_used: weekNumber, updated_at: record.createdAt }),
+        }),
+      ]);
+    }
+
+    return { checkin: record, checkinsUsed: weekNumber, maxCheckins: MAX_CAMPAIGN_WEEKLY_CHECKINS };
+  });
