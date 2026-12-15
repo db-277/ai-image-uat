@@ -58,14 +58,15 @@ export interface CampaignStory {
   dueDate: string;
 }
 
-type WorkspacePhase = 1 | 2 | 3 | 4;
+type WorkspacePhase = 1 | 2 | 3 | 4 | 5;
 type IntakeStage = 1 | 2 | 3 | 4;
 
 const WORKSPACE_PHASES: Array<{ phase: WorkspacePhase; code: string; title: string; subtitle: string }> = [
-  { phase: 1, code: '01', title: 'Market Thesis', subtitle: 'Regional demand & benchmarks' },
-  { phase: 2, code: '02', title: 'Strategic Playbook', subtitle: 'Roadmap, briefs & media plan' },
-  { phase: 3, code: '03', title: 'Advisory Desk', subtitle: 'Dedicated strategist channel' },
-  { phase: 4, code: '04', title: 'Attribution Review', subtitle: 'Weekly KPI & growth audit' },
+  { phase: 1, code: '01', title: 'Ad Spy Feed', subtitle: 'Active ads & market thesis' },
+  { phase: 2, code: '02', title: 'Hook Writeup Lab', subtitle: 'Scroll-stopping patterns' },
+  { phase: 3, code: '03', title: 'Script Writing', subtitle: 'Shot-by-shot 15s scripts' },
+  { phase: 4, code: '04', title: 'Media Plan & Advisory', subtitle: 'Roadmap, Meta & strategist' },
+  { phase: 5, code: '05', title: 'Attribution Review', subtitle: 'Weekly KPI & growth audit' },
 ];
 
 const INTAKE_STAGES: Array<{ stage: IntakeStage; code: string; label: string }> = [
@@ -799,7 +800,7 @@ export function CampaignComposer() {
             )}
           </div>
 
-          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             {WORKSPACE_PHASES.map((wp) => (
               <div key={wp.phase} className="rounded-xl border border-zinc-100 bg-zinc-50 p-4">
                 <span className="font-mono text-[10px] font-semibold text-amber-700">
@@ -838,8 +839,8 @@ export function CampaignComposer() {
             })}
           </div>
 
-          {/* 4-Phase Executive Stepper */}
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 bg-white p-2 lg:grid-cols-4">
+          {/* 5-Phase Executive Stepper */}
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-zinc-200 bg-white p-2 lg:grid-cols-5">
             {WORKSPACE_PHASES.map((wp) => {
               const isActive = activePhase === wp.phase;
               return (
@@ -893,13 +894,20 @@ export function CampaignComposer() {
               </span>
             </div>
 
-            {/* PHASE 01: MARKET THESIS */}
+            {/* PHASE 01: AD SPY FEED & MARKET THESIS */}
             {activePhase === 1 && (
               <div className="space-y-6">
                 <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
-                  <h3 className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    <Target size={13} /> Regional Market Thesis
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                      <Target size={13} /> Regional Market Thesis
+                    </h3>
+                    {selectedCampaign.researchBrief?.dataSourceSummary && (
+                      <span className="rounded-full border border-zinc-200 bg-white px-2.5 py-0.5 font-mono text-[10px] text-zinc-600">
+                        Source: {selectedCampaign.researchBrief.dataSourceSummary}
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-2 text-sm leading-relaxed text-zinc-800">
                     {selectedCampaign.researchBrief.regionSummary}
                   </p>
@@ -909,28 +917,89 @@ export function CampaignComposer() {
                   </p>
                 </div>
 
+                {/* Scraped Active Ads / Ad Spy Feed */}
                 <div>
-                  <h3 className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    Creative Hook Hypotheses
-                  </h3>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {selectedCampaign.researchBrief.viralHooks.map((hook, idx) => (
-                      <div
-                        key={hook}
-                        className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200 p-4"
-                      >
-                        <p className="text-xs leading-relaxed text-zinc-800">{hook}</p>
-                        <button
-                          type="button"
-                          onClick={() => copyText(hook, `hook-${idx}`)}
-                          className="shrink-0 rounded-md border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
-                          title="Copy hypothesis"
-                        >
-                          {copiedKey === `hook-${idx}` ? <Check size={13} /> : <Copy size={13} />}
-                        </button>
-                      </div>
-                    ))}
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                      Ad Spy Feed · Winning Active Creatives
+                    </h3>
+                    <span className="text-[11px] text-zinc-500">
+                      {(selectedCampaign.researchBrief?.scrapedAds || []).length} creatives analyzed
+                    </span>
                   </div>
+                  {(selectedCampaign.researchBrief?.scrapedAds || []).length === 0 ? (
+                    <div className="rounded-xl border border-dashed border-zinc-200 p-6 text-center text-xs text-zinc-500">
+                      No ad spy creatives stored for this legacy brief. Launch a new brief to pull live Meta Ad Library &amp; Gemini-grounded creative intelligence.
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                      {(selectedCampaign.researchBrief?.scrapedAds || []).map((ad) => (
+                        <div
+                          key={ad.id}
+                          className="flex flex-col justify-between rounded-xl border border-zinc-200 p-4 text-xs"
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <strong className="block text-sm text-zinc-900">
+                                  {ad.brandName}
+                                </strong>
+                                <span className="text-[11px] text-zinc-500">{ad.platform}</span>
+                              </div>
+                              <span
+                                className={`shrink-0 rounded px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                                  ad.source === 'meta_ad_library'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : ad.source === 'google_grounded'
+                                      ? 'bg-blue-50 text-blue-700'
+                                      : 'bg-zinc-100 text-zinc-600'
+                                }`}
+                              >
+                                {ad.source === 'meta_ad_library'
+                                  ? 'Meta Live'
+                                  : ad.source === 'google_grounded'
+                                    ? 'Grounded'
+                                    : 'Benchmark'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
+                              <span className="rounded bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                                {ad.daysRunning}d active
+                              </span>
+                              <span className="rounded bg-zinc-100 px-2 py-0.5 text-zinc-700">
+                                {ad.format}
+                              </span>
+                            </div>
+                            <p className="text-zinc-800">
+                              <span className="font-semibold">Opening Angle:</span>{' '}
+                              {ad.openingAngle}
+                            </p>
+                            <p className="text-zinc-600">
+                              <span className="font-semibold">Why It Works:</span> {ad.whyItWorks}
+                            </p>
+                          </div>
+                          <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5">
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              CTA: <strong className="text-zinc-800">{ad.cta}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyText(
+                                  `${ad.brandName} (${ad.format}): ${ad.openingAngle} — CTA: ${ad.cta}`,
+                                  `ad-${ad.id}`
+                                )
+                              }
+                              className="rounded border border-zinc-200 p-1 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
+                              title="Copy ad teardown"
+                            >
+                              {copiedKey === `ad-${ad.id}` ? <Check size={12} /> : <Copy size={12} />}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
@@ -939,7 +1008,7 @@ export function CampaignComposer() {
                       High-Converting Formats
                     </h4>
                     <ul className="mt-2 space-y-1.5 text-xs text-zinc-700">
-                      {selectedCampaign.researchBrief.trendingFormats.map((f) => (
+                      {(selectedCampaign.researchBrief?.trendingFormats || []).map((f) => (
                         <li key={f}>• {f}</li>
                       ))}
                     </ul>
@@ -949,10 +1018,10 @@ export function CampaignComposer() {
                       Competitive &amp; Seasonal Positioning
                     </h4>
                     <ul className="mt-2 space-y-1.5 text-xs text-zinc-700">
-                      {selectedCampaign.researchBrief.competitorAngles.map((c) => (
+                      {(selectedCampaign.researchBrief?.competitorAngles || []).map((c) => (
                         <li key={c}>• {c}</li>
                       ))}
-                      {selectedCampaign.researchBrief.seasonalOpportunities.map((s) => (
+                      {(selectedCampaign.researchBrief?.seasonalOpportunities || []).map((s) => (
                         <li key={s} className="text-amber-800">★ {s}</li>
                       ))}
                     </ul>
@@ -961,32 +1030,198 @@ export function CampaignComposer() {
               </div>
             )}
 
-            {/* PHASE 02: STRATEGIC PLAYBOOK */}
+            {/* PHASE 02: HOOK WRITEUP LAB */}
             {activePhase === 2 && (
               <div className="space-y-6">
-                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
-                  <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    Executive Direction
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-900">
+                    Structured Hook Writeup Lab
                   </h3>
-                  <p className="mt-1.5 text-sm text-zinc-800">
-                    {selectedCampaign.playbook.executiveSummary}
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Scroll-stopping 0–3s visual, spoken, and caption frameworks derived from active winning ads in {selectedCampaign.targetRegion}.
                   </p>
                 </div>
 
-                <div>
-                  <h3 className="mb-3 flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    <Video size={13} /> Short-Form Production Briefs (15s · 9:16)
-                  </h3>
-                  <div className="grid gap-4 md:grid-cols-3">
-                    {selectedCampaign.playbook.reelScripts.map((script) => {
-                      const fullScript = `${script.hook} ${script.body} ${script.cta}`;
+                {(selectedCampaign.researchBrief?.hookWriteups || []).length > 0 ? (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {(selectedCampaign.researchBrief?.hookWriteups || []).map((hw) => {
+                      const fullHook = `Pattern: ${hw.pattern}\nVisual: ${hw.visualHook}\nSpoken: ${hw.spokenHook}\nOn-Screen Text: ${hw.onScreenText}`;
                       return (
                         <div
-                          key={script.id}
-                          className="flex flex-col justify-between rounded-xl border border-zinc-200 p-4"
+                          key={hw.id}
+                          className="flex flex-col justify-between rounded-xl border border-zinc-200 p-5 text-xs"
                         >
-                          <div className="space-y-2 text-xs">
-                            <strong className="block text-sm text-zinc-900">{script.title}</strong>
+                          <div className="space-y-2.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                {hw.pattern}
+                              </span>
+                              <span className="rounded bg-amber-50 px-2 py-0.5 font-mono text-[10px] text-amber-800">
+                                {hw.psychologyTrigger}
+                              </span>
+                            </div>
+                            <p className="text-zinc-800">
+                              <strong className="text-zinc-900">Visual Hook:</strong>{' '}
+                              {hw.visualHook}
+                            </p>
+                            <p className="rounded-lg bg-zinc-50 p-3 font-medium italic text-zinc-900">
+                              {hw.spokenHook}
+                            </p>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <span>
+                                <strong className="text-zinc-600">On-Screen Text:</strong>{' '}
+                                <span className="font-mono font-bold text-zinc-900">
+                                  {hw.onScreenText}
+                                </span>
+                              </span>
+                              <span className="font-mono text-[10px] text-zinc-400">
+                                Ref: {hw.sourceAdRef}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="mt-4 flex justify-end border-t border-zinc-100 pt-3">
+                            <button
+                              type="button"
+                              onClick={() => copyText(fullHook, `hw-${hw.id}`)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50"
+                            >
+                              {copiedKey === `hw-${hw.id}` ? (
+                                <>
+                                  <Check size={12} /> Copied Hook
+                                </>
+                              ) : (
+                                <>
+                                  <Copy size={12} /> Copy Hook Writeup
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {(selectedCampaign.researchBrief?.viralHooks || []).map((hook, idx) => (
+                      <div
+                        key={hook}
+                        className="flex items-start justify-between gap-3 rounded-xl border border-zinc-200 p-4"
+                      >
+                        <p className="text-xs leading-relaxed text-zinc-800">{hook}</p>
+                        <button
+                          type="button"
+                          onClick={() => copyText(hook, `hook-${idx}`)}
+                          className="shrink-0 rounded-md border border-zinc-200 p-1.5 text-zinc-500 hover:bg-zinc-50 hover:text-zinc-900"
+                          title="Copy hook"
+                        >
+                          {copiedKey === `hook-${idx}` ? <Check size={13} /> : <Copy size={13} />}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* PHASE 03: SCRIPT WRITING */}
+            {activePhase === 3 && (
+              <div className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="flex items-center gap-1.5 text-sm font-semibold text-zinc-900">
+                      <Video size={15} /> Shot-by-Shot 15s Production Scripts (9:16)
+                    </h3>
+                    <p className="mt-0.5 text-xs text-zinc-500">
+                      Beat-timed voiceover, visual cues, caption overlays, and camera notes ready for production or direct AI Reel rendering.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-5">
+                  {(selectedCampaign.playbook?.reelScripts || []).map((script, idx) => {
+                    const beats = script.beats || [];
+                    const fullScript =
+                      beats.length > 0
+                        ? `${script.title}\n` +
+                          beats
+                            .map(
+                              (b) =>
+                                `[${b.beatRange}] VO: ${b.voiceoverLine} | Visual: ${b.visualCue} | Text: ${b.captionOverlay}`
+                            )
+                            .join('\n')
+                        : `${script.hook} ${script.body} ${script.cta}`;
+
+                    return (
+                      <div
+                        key={script.id}
+                        className="overflow-hidden rounded-xl border border-zinc-200"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50 px-5 py-3.5">
+                          <div>
+                            <span className="font-mono text-[10px] uppercase tracking-wider text-amber-700">
+                              SCRIPT 0{idx + 1} · 15S 9:16
+                            </span>
+                            <h4 className="text-sm font-semibold text-zinc-900">{script.title}</h4>
+                          </div>
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => copyText(fullScript, script.id)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50"
+                            >
+                              {copiedKey === script.id ? <Check size={13} /> : <Copy size={13} />}
+                              Copy Script
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setReelModalScript(`${script.hook} ${script.body} ${script.cta}`)
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-2 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                            >
+                              <Video size={12} /> Produce 15s Reel ({VIDEO_REEL_CREDIT_COST} Cr)
+                            </button>
+                          </div>
+                        </div>
+
+                        {beats.length > 0 ? (
+                          <div className="overflow-x-auto">
+                            <table className="w-full min-w-[640px] border-collapse text-left text-xs">
+                              <thead>
+                                <tr className="border-b border-zinc-100 text-[10px] font-mono uppercase tracking-wider text-zinc-400">
+                                  <th className="px-4 py-2.5">Beat</th>
+                                  <th className="px-4 py-2.5">Visual Cue &amp; Camera</th>
+                                  <th className="px-4 py-2.5">Voiceover Line</th>
+                                  <th className="px-4 py-2.5">On-Screen Caption</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-zinc-100">
+                                {beats.map((b) => (
+                                  <tr key={`${script.id}-${b.beatRange}`} className="align-top">
+                                    <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] font-bold text-amber-800">
+                                      {b.beatRange}
+                                    </td>
+                                    <td className="px-4 py-3 text-zinc-700">
+                                      <div>{b.visualCue}</div>
+                                      <div className="mt-1 font-mono text-[10px] text-zinc-400">
+                                        {b.cameraNote}
+                                      </div>
+                                    </td>
+                                    <td className="px-4 py-3 font-medium text-zinc-900">
+                                      {b.voiceoverLine}
+                                    </td>
+                                    <td className="px-4 py-3">
+                                      <span className="inline-block rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                        {b.captionOverlay}
+                                      </span>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        ) : (
+                          <div className="space-y-2 p-5 text-xs">
                             <p className="text-zinc-700">
                               <span className="font-semibold">0–3s Hook:</span> {script.hook}
                             </p>
@@ -997,26 +1232,24 @@ export function CampaignComposer() {
                               <span className="font-semibold">CTA:</span> {script.cta}
                             </p>
                           </div>
-                          <div className="mt-4 flex gap-2">
-                            <button
-                              type="button"
-                              onClick={() => copyText(fullScript, script.id)}
-                              className="rounded-lg border border-zinc-200 px-2.5 py-2 text-zinc-600 hover:bg-zinc-50"
-                            >
-                              {copiedKey === script.id ? <Check size={13} /> : <Copy size={13} />}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setReelModalScript(fullScript)}
-                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-[11px] font-semibold text-white hover:bg-zinc-800"
-                            >
-                              <Video size={12} /> Produce 15s Reel ({VIDEO_REEL_CREDIT_COST} Cr)
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* PHASE 04: MEDIA PLAN & ADVISORY */}
+            {activePhase === 4 && (
+              <div className="space-y-6">
+                <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-5">
+                  <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                    Executive Direction
+                  </h3>
+                  <p className="mt-1.5 text-sm text-zinc-800">
+                    {selectedCampaign.playbook.executiveSummary}
+                  </p>
                 </div>
 
                 <div>
@@ -1068,121 +1301,117 @@ export function CampaignComposer() {
                     Push PAUSED Draft to Meta Ads
                   </button>
                 </div>
-              </div>
-            )}
 
-            {/* PHASE 03: ADVISORY DESK */}
-            {activePhase === 3 && (
-              <div className="grid gap-6 lg:grid-cols-12">
-                <div className="space-y-4 lg:col-span-8">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                      Dedicated Strategist Channel
-                    </h3>
-                    <span className="font-mono text-[11px] text-zinc-600">
-                      {selectedCampaign.chatTurnsUsed} / {MAX_CAMPAIGN_CHAT_TURNS} turns allocated
-                    </span>
-                  </div>
-                  <div className="min-h-[260px] max-h-96 space-y-3 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-4">
-                    {(messagesByCampaign[selectedCampaign.id] || []).length === 0 ? (
-                      <div className="py-16 text-center text-xs text-zinc-400">
-                        <MessageSquare size={24} className="mx-auto mb-2 text-zinc-300" />
-                        Consult your strategist on creative direction, pricing strategy, media pacing, or regional localization.
-                      </div>
-                    ) : (
-                      (messagesByCampaign[selectedCampaign.id] || []).map((msg) => (
-                        <div
-                          key={msg.id}
-                          className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${
-                            msg.role === 'user'
-                              ? 'ml-10 bg-zinc-900 text-white'
-                              : 'mr-10 border border-zinc-200 bg-white text-zinc-800'
-                          }`}
-                        >
-                          {msg.content}
+                <div className="grid gap-6 border-t border-zinc-100 pt-6 lg:grid-cols-12">
+                  <div className="space-y-4 lg:col-span-8">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                        Dedicated Strategist Channel
+                      </h3>
+                      <span className="font-mono text-[11px] text-zinc-600">
+                        {selectedCampaign.chatTurnsUsed} / {MAX_CAMPAIGN_CHAT_TURNS} turns allocated
+                      </span>
+                    </div>
+                    <div className="min-h-[240px] max-h-96 space-y-3 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-4">
+                      {(messagesByCampaign[selectedCampaign.id] || []).length === 0 ? (
+                        <div className="py-14 text-center text-xs text-zinc-400">
+                          <MessageSquare size={24} className="mx-auto mb-2 text-zinc-300" />
+                          Consult your strategist on creative direction, pricing strategy, media pacing, or regional localization.
                         </div>
-                      ))
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={chatInput}
-                      onChange={(e) => setChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void handleSendChat();
-                      }}
-                      disabled={
-                        isSendingChat ||
-                        selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
-                      }
-                      placeholder="Submit strategic inquiry..."
-                      className="flex-1 rounded-lg border border-zinc-300 px-3.5 py-2.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleSendChat()}
-                      disabled={
-                        isSendingChat ||
-                        !chatInput.trim() ||
-                        selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
-                    >
-                      {isSendingChat ? (
-                        <Loader2 size={14} className="animate-spin" />
                       ) : (
-                        <Send size={14} />
+                        (messagesByCampaign[selectedCampaign.id] || []).map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`rounded-xl px-4 py-3 text-xs leading-relaxed ${
+                              msg.role === 'user'
+                                ? 'ml-10 bg-zinc-900 text-white'
+                                : 'mr-10 border border-zinc-200 bg-white text-zinc-800'
+                            }`}
+                          >
+                            {msg.content}
+                          </div>
+                        ))
                       )}
-                      Submit
-                    </button>
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={chatInput}
+                        onChange={(e) => setChatInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void handleSendChat();
+                        }}
+                        disabled={
+                          isSendingChat ||
+                          selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
+                        }
+                        placeholder="Submit strategic inquiry..."
+                        className="flex-1 rounded-lg border border-zinc-300 px-3.5 py-2.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void handleSendChat()}
+                        disabled={
+                          isSendingChat ||
+                          !chatInput.trim() ||
+                          selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        {isSendingChat ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Send size={14} />
+                        )}
+                        Submit
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                {/* Brief Context Rail */}
-                <aside className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs lg:col-span-4">
-                  <h4 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                    Active Brief Context
-                  </h4>
-                  <div>
-                    <span className="text-zinc-500">Brand / Tone:</span>{' '}
-                    <strong className="text-zinc-900">
-                      {selectedCampaign.brandKitSnapshot?.brandName || 'ATELIER'} ·{' '}
-                      {selectedCampaign.brandKitSnapshot?.brandTone || 'Editorial'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-zinc-500">Price / AOV:</span>{' '}
-                    <strong className="text-zinc-900">
-                      {selectedCampaign.brandKitSnapshot?.priceRange || 'Not specified'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-zinc-500">Media Budget:</span>{' '}
-                    <strong className="text-zinc-900">
-                      {selectedCampaign.brandKitSnapshot?.monthlyAdBudget || 'Not specified'}
-                    </strong>
-                  </div>
-                  <div>
-                    <span className="text-zinc-500">KPI Target:</span>{' '}
-                    <strong className="text-zinc-900">
-                      {selectedCampaign.brandKitSnapshot?.kpiTarget || '3.0x ROAS'}
-                    </strong>
-                  </div>
-                  {selectedCampaign.brandKitSnapshot?.competitors && (
+                  <aside className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs lg:col-span-4">
+                    <h4 className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                      Active Brief Context
+                    </h4>
                     <div>
-                      <span className="text-zinc-500">Benchmarks:</span>{' '}
+                      <span className="text-zinc-500">Brand / Tone:</span>{' '}
                       <strong className="text-zinc-900">
-                        {selectedCampaign.brandKitSnapshot.competitors}
+                        {selectedCampaign.brandKitSnapshot?.brandName || 'ATELIER'} ·{' '}
+                        {selectedCampaign.brandKitSnapshot?.brandTone || 'Editorial'}
                       </strong>
                     </div>
-                  )}
-                </aside>
+                    <div>
+                      <span className="text-zinc-500">Price / AOV:</span>{' '}
+                      <strong className="text-zinc-900">
+                        {selectedCampaign.brandKitSnapshot?.priceRange || 'Not specified'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">Media Budget:</span>{' '}
+                      <strong className="text-zinc-900">
+                        {selectedCampaign.brandKitSnapshot?.monthlyAdBudget || 'Not specified'}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-zinc-500">KPI Target:</span>{' '}
+                      <strong className="text-zinc-900">
+                        {selectedCampaign.brandKitSnapshot?.kpiTarget || '3.0x ROAS'}
+                      </strong>
+                    </div>
+                    {selectedCampaign.brandKitSnapshot?.competitors && (
+                      <div>
+                        <span className="text-zinc-500">Benchmarks:</span>{' '}
+                        <strong className="text-zinc-900">
+                          {selectedCampaign.brandKitSnapshot.competitors}
+                        </strong>
+                      </div>
+                    )}
+                  </aside>
+                </div>
               </div>
             )}
 
-            {/* PHASE 04: ATTRIBUTION & GROWTH REVIEW */}
-            {activePhase === 4 && (
+            {/* PHASE 05: ATTRIBUTION & GROWTH REVIEW */}
+            {activePhase === 5 && (
               <div className="space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>

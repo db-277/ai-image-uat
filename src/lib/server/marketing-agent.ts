@@ -21,6 +21,14 @@ export const MAX_CAMPAIGN_CHAT_TURNS = 20;
 export const MAX_CAMPAIGN_WEEKLY_CHECKINS = 4;
 export const CAMPAIGN_CREDIT_COST = CREDIT_COSTS.MARKETING_CAMPAIGN; // 5 Credits
 
+export interface ProductionScriptBeat {
+  beatRange: string;
+  visualCue: string;
+  voiceoverLine: string;
+  captionOverlay: string;
+  cameraNote: string;
+}
+
 export interface ReelScriptItem {
   id: string;
   title: string;
@@ -28,6 +36,7 @@ export interface ReelScriptItem {
   body: string;
   cta: string;
   visualDirection: string;
+  beats?: ProductionScriptBeat[];
 }
 
 export interface CampaignPlaybook {
@@ -158,9 +167,20 @@ Return ONLY valid JSON:
     {"week": 4, "theme": "...", "cadence": "...", "deliverables": ["..."]}
   ],
   "reelScripts": [
-    {"id": "reel-1", "title": "...", "hook": "0-3s hook", "body": "3-12s script", "cta": "12-15s CTA", "visualDirection": "..."},
-    {"id": "reel-2", "title": "...", "hook": "...", "body": "...", "cta": "...", "visualDirection": "..."},
-    {"id": "reel-3", "title": "...", "hook": "...", "body": "...", "cta": "...", "visualDirection": "..."}
+    {
+      "id": "reel-1",
+      "title": "...",
+      "hook": "0-3s hook",
+      "body": "3-12s script",
+      "cta": "12-15s CTA",
+      "visualDirection": "...",
+      "beats": [
+        {"beatRange": "0–3s", "visualCue": "...", "voiceoverLine": "...", "captionOverlay": "...", "cameraNote": "..."},
+        {"beatRange": "3–10s", "visualCue": "...", "voiceoverLine": "...", "captionOverlay": "...", "cameraNote": "..."},
+        {"beatRange": "10–13s", "visualCue": "...", "voiceoverLine": "...", "captionOverlay": "...", "cameraNote": "..."},
+        {"beatRange": "13–15s", "visualCue": "...", "voiceoverLine": "...", "captionOverlay": "...", "cameraNote": "..."}
+      ]
+    }
   ],
   "metaAdsPlan": {
     "objective": "OUTCOME_SALES",
@@ -250,6 +270,36 @@ Return ONLY valid JSON:
         body: `Designed for ${params.targetRegion} evenings—notice the tailored silhouette, breathable finish, and studio-grade color accuracy.`,
         cta: 'Tap the link in bio to shop the drop before sizes sell out.',
         visualDirection: '0-3s flat-lay cut → 3-12s 9:16 slow-motion studio turn → 12-15s brand CTA card.',
+        beats: [
+          {
+            beatRange: '0–3s',
+            visualCue: 'Flat-lay garment held on warm plaster surface; crisp snap-cut to on-model reveal.',
+            voiceoverLine: `Wait until you see how this ${params.industryNiche} piece drapes on-model.`,
+            captionOverlay: 'FLAT-LAY vs. REAL DRAPE',
+            cameraNote: 'Overhead static → eye-level snap zoom',
+          },
+          {
+            beatRange: '3–10s',
+            visualCue: 'Slow-motion half-turn showcasing shoulder line, hem movement, and natural studio light.',
+            voiceoverLine: `Designed for ${params.targetRegion} evenings—tailored silhouette, breathable finish, true-to-life color.`,
+            captionOverlay: 'BUILT TO MOVE WITH YOU',
+            cameraNote: '9:16 gimbal push-in, 60fps',
+          },
+          {
+            beatRange: '10–13s',
+            visualCue: 'Close-up detail framing on neckline, stitching, and accessory pairing.',
+            voiceoverLine: 'Check the drape and finish up close before you choose your size.',
+            captionOverlay: 'STUDIO-VERIFIED FIT',
+            cameraNote: 'Macro 50mm rack focus',
+          },
+          {
+            beatRange: '13–15s',
+            visualCue: 'Clean full-length editorial lockup with subtle drop badge and CTA.',
+            voiceoverLine: 'Tap the link in bio to shop the drop before sizes sell out.',
+            captionOverlay: 'SHOP THE DROP →',
+            cameraNote: 'Static hero end-card',
+          },
+        ],
       },
       {
         id: 'reel-2',
@@ -258,6 +308,36 @@ Return ONLY valid JSON:
         body: `From stitch precision to natural movement, this ${params.brandName} piece is built to stand out in ${params.targetRegion}.`,
         cta: 'Save this look or DM "ATELIER" for instant sizing.',
         visualDirection: 'Close-up fabric pan → full-length editorial pose in warm daylight.',
+        beats: [
+          {
+            beatRange: '0–3s',
+            visualCue: 'Extreme macro slide across fabric weave and trim detailing in directional daylight.',
+            voiceoverLine: 'Most brands hide their fabric. Look closely at this weave.',
+            captionOverlay: 'ZOOM IN ON THIS FABRIC',
+            cameraNote: 'Macro lateral slider',
+          },
+          {
+            beatRange: '3–10s',
+            visualCue: 'Cut to full-body studio walk highlighting crease resistance and tailored structure.',
+            voiceoverLine: `From stitch precision to natural movement, this ${params.brandName} piece is built to stand out in ${params.targetRegion}.`,
+            captionOverlay: 'CRAFTED FOR EVERY ANGLE',
+            cameraNote: 'Handheld slow track',
+          },
+          {
+            beatRange: '10–13s',
+            visualCue: 'Side-profile turn and pocket/sleeve construction highlight.',
+            voiceoverLine: 'True editorial quality you can actually feel on first wear.',
+            captionOverlay: 'NO COMPROMISE FINISH',
+            cameraNote: 'Medium close-up pivot',
+          },
+          {
+            beatRange: '13–15s',
+            visualCue: 'Brand wordmark overlay with DM keyword prompt.',
+            voiceoverLine: 'Save this look or DM "ATELIER" for instant sizing.',
+            captionOverlay: 'DM "ATELIER" FOR SIZING',
+            cameraNote: 'Clean end-card fade',
+          },
+        ],
       },
       {
         id: 'reel-3',
@@ -266,6 +346,36 @@ Return ONLY valid JSON:
         body: `Pair this primary piece with clean tailored separates for effortless day-to-night polish.`,
         cta: 'Shop now—express shipping live.',
         visualDirection: 'Fast split-screen outfit reveal with synced beat captions.',
+        beats: [
+          {
+            beatRange: '0–3s',
+            visualCue: 'Rapid 3-frame split-screen teaser showing work, dinner, and festive styling.',
+            voiceoverLine: `If you're dressing up in ${params.targetRegion} this weekend, watch this.`,
+            captionOverlay: '1 PIECE · 3 LOOKS',
+            cameraNote: 'Beat-synced jump cuts',
+          },
+          {
+            beatRange: '3–10s',
+            visualCue: 'Sequential look swaps keeping the hero garment anchored in frame.',
+            voiceoverLine: 'Pair this primary piece with clean tailored separates for effortless day-to-night polish.',
+            captionOverlay: 'DAY → DINNER → FESTIVE',
+            cameraNote: 'Locked tripod match-cuts',
+          },
+          {
+            beatRange: '10–13s',
+            visualCue: 'Quick glance back over shoulder in final evening look.',
+            voiceoverLine: 'One versatile silhouette that lowers your cost-per-wear immediately.',
+            captionOverlay: 'EFFORTLESS VERSATILITY',
+            cameraNote: 'Gentle pull-back reveal',
+          },
+          {
+            beatRange: '13–15s',
+            visualCue: 'Hero portrait with express shipping callout.',
+            voiceoverLine: 'Shop now—express shipping live.',
+            captionOverlay: 'EXPRESS SHIPPING LIVE',
+            cameraNote: 'Static hero CTA card',
+          },
+        ],
       },
     ],
     metaAdsPlan: {
@@ -365,6 +475,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         language: data.language,
         industryNiche: data.industryNiche,
         objective: data.objective,
+        competitors: data.competitors,
       });
 
       const enterpriseBrief: CampaignBriefSnapshot = {
