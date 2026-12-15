@@ -137,18 +137,18 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(screen.getByText('SS26-099')).toBeTruthy();
   });
 
-  it('CampaignComposer renders ATELIER Marketing Team and opens launch modal', () => {
+  it('CampaignComposer renders enterprise brief intake wizard', () => {
     render(<CampaignComposer />);
 
     expect(screen.getByText('Marketing Campaigns')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
-    expect(screen.getByText('Launch ATELIER Marketing Campaign')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New Campaign Brief \(5 Cr\)/i }));
+    expect(screen.getByText('Define Strategic Parameters')).toBeTruthy();
     fireEvent.change(
-      screen.getByPlaceholderText(/Festive Silk Capsule — Mumbai Launch/i),
+      screen.getByPlaceholderText(/AW26 Bridal Silk Capsule/i),
       { target: { value: 'Monsoon Silk Monograph' } }
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByText('Launch ATELIER Marketing Campaign')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Exit Brief Intake/i }));
+    expect(screen.queryByText('Define Strategic Parameters')).toBeNull();
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

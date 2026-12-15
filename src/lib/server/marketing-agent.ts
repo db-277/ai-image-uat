@@ -44,6 +44,18 @@ export interface CampaignPlaybook {
   };
 }
 
+export interface CampaignBriefSnapshot {
+  brandName?: string;
+  brandTone?: string;
+  priceRange?: string;
+  competitors?: string;
+  monthlyAdBudget?: string;
+  salesChannel?: string;
+  kpiTarget?: string;
+  seasonalEvent?: string;
+  attachedAssetUrls?: string[];
+}
+
 export interface CampaignRecord {
   id: string;
   userId: string;
@@ -53,7 +65,7 @@ export interface CampaignRecord {
   language: string;
   industryNiche: string;
   objective: 'sales' | 'awareness' | 'leads' | 'launch';
-  brandKitSnapshot: { brandName?: string };
+  brandKitSnapshot: CampaignBriefSnapshot;
   researchBrief: MarketIntelligenceBrief;
   playbook: CampaignPlaybook;
   chatTurnsUsed: number;
@@ -113,13 +125,22 @@ async function synthesizePlaybook(params: {
   objective: string;
   brandName: string;
   brief: MarketIntelligenceBrief;
+  enterpriseBrief?: CampaignBriefSnapshot;
 }): Promise<CampaignPlaybook> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (apiKey) {
     try {
+      const eb = params.enterpriseBrief || {};
       const prompt = `You are the Creative & Performance Director of ATELIER Marketing Team.
 Build an agency-grade campaign playbook for:
 - Brand: ${params.brandName}
+- Brand Tone: ${eb.brandTone || 'Contemporary Editorial'}
+- Price / AOV Range: ${eb.priceRange || 'Mid-to-Premium'}
+- Key Competitors: ${eb.competitors || 'Regional D2C fashion brands'}
+- Monthly Paid Ad Budget: ${eb.monthlyAdBudget || '₹25,000 – ₹50,000 / mo'}
+- Primary Sales Channel: ${eb.salesChannel || 'D2C Storefront & Instagram'}
+- Success KPI Target: ${eb.kpiTarget || '3.0x ROAS'}
+- Seasonal / Retail Context: ${eb.seasonalEvent || 'Evergreen drop'}
 - Campaign: ${params.title}
 - Region: ${params.targetRegion} (${params.countryCode}) in ${params.language}
 - Niche: ${params.industryNiche}
@@ -268,6 +289,14 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
       industryNiche: string;
       objective: 'sales' | 'awareness' | 'leads' | 'launch';
       brandName?: string;
+      brandTone?: string;
+      priceRange?: string;
+      competitors?: string;
+      monthlyAdBudget?: string;
+      salesChannel?: string;
+      kpiTarget?: string;
+      seasonalEvent?: string;
+      attachedAssetUrls?: string[];
     }) =>
       z
         .object({
@@ -279,6 +308,14 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
           industryNiche: z.string().min(2).max(100),
           objective: z.enum(['sales', 'awareness', 'leads', 'launch']),
           brandName: z.string().optional(),
+          brandTone: z.string().optional(),
+          priceRange: z.string().optional(),
+          competitors: z.string().optional(),
+          monthlyAdBudget: z.string().optional(),
+          salesChannel: z.string().optional(),
+          kpiTarget: z.string().optional(),
+          seasonalEvent: z.string().optional(),
+          attachedAssetUrls: z.array(z.string()).max(8).optional(),
         })
         .parse(data)
   )
@@ -330,6 +367,18 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         objective: data.objective,
       });
 
+      const enterpriseBrief: CampaignBriefSnapshot = {
+        brandName: data.brandName?.trim() || 'ATELIER Brand',
+        brandTone: data.brandTone?.trim(),
+        priceRange: data.priceRange?.trim(),
+        competitors: data.competitors?.trim(),
+        monthlyAdBudget: data.monthlyAdBudget?.trim(),
+        salesChannel: data.salesChannel?.trim(),
+        kpiTarget: data.kpiTarget?.trim(),
+        seasonalEvent: data.seasonalEvent?.trim(),
+        attachedAssetUrls: data.attachedAssetUrls || [],
+      };
+
       const playbook = await synthesizePlaybook({
         title: data.title,
         targetRegion: data.targetRegion,
@@ -337,8 +386,9 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         language: data.language,
         industryNiche: data.industryNiche,
         objective: data.objective,
-        brandName: data.brandName?.trim() || 'ATELIER Brand',
+        brandName: enterpriseBrief.brandName || 'ATELIER Brand',
         brief: researchBrief,
+        enterpriseBrief,
       });
 
       const record: CampaignRecord = {
@@ -350,7 +400,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         language: data.language.trim(),
         industryNiche: data.industryNiche.trim(),
         objective: data.objective,
-        brandKitSnapshot: { brandName: data.brandName?.trim() || 'ATELIER Brand' },
+        brandKitSnapshot: enterpriseBrief,
         researchBrief,
         playbook,
         chatTurnsUsed: 0,
@@ -432,7 +482,7 @@ export const listMyCampaigns = createServerFn({ method: 'POST' })
         language: string;
         industry_niche: string;
         objective: 'sales' | 'awareness' | 'leads' | 'launch';
-        brand_kit_snapshot: { brandName?: string };
+        brand_kit_snapshot: CampaignBriefSnapshot;
         research_brief: MarketIntelligenceBrief;
         playbook: CampaignPlaybook;
         chat_turns_used: number;
