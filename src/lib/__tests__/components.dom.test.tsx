@@ -140,7 +140,7 @@ describe('Phase 2 DOM Component Tests', () => {
   it('CampaignComposer renders ATELIER Marketing Team and opens launch modal', () => {
     render(<CampaignComposer />);
 
-    expect(screen.getByText('ATELIER Marketing Team')).toBeTruthy();
+    expect(screen.getByText('Marketing Campaigns')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
     expect(screen.getByText('Launch ATELIER Marketing Campaign')).toBeTruthy();
     fireEvent.change(
