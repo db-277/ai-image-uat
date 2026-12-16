@@ -140,17 +140,20 @@ describe('Phase 2 DOM Component Tests', () => {
   it('CampaignComposer renders SOLO-style interactive kickoff studio', () => {
     render(<CampaignComposer />);
 
-    expect(screen.getByText('Interactive Growth Studio')).toBeTruthy();
+    expect(screen.getByText('Promotional Growth Studio')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
-    expect(screen.getByText('What are we growing today?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Launch Drop/i }));
+    expect(screen.getByText('What are we promoting and where?')).toBeTruthy();
     fireEvent.change(
-      screen.getByPlaceholderText(/Launch our festive mulberry silk saree/i),
-      { target: { value: 'Monsoon Silk Monograph in Mumbai' } }
+      screen.getByPlaceholderText(/Type any product, city\/country, language, and goal/i),
+      { target: { value: 'Monsoon Silk Monograph in Surat in Gujarati' } }
     );
     expect(
-      (screen.getByPlaceholderText(/Launch our festive mulberry silk saree/i) as HTMLTextAreaElement).value
-    ).toBe('Monsoon Silk Monograph in Mumbai');
+      (
+        screen.getByPlaceholderText(
+          /Type any product, city\/country, language, and goal/i
+        ) as HTMLInputElement
+      ).value
+    ).toBe('Monsoon Silk Monograph in Surat in Gujarati');
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

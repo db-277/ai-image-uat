@@ -39,17 +39,51 @@ export interface ReelScriptItem {
   beats?: ProductionScriptBeat[];
 }
 
+export interface PromotionalAssetItem {
+  id: string;
+  format: 'ad_photo' | 'story' | 'carousel' | 'before_after' | 'informative';
+  formatLabel: string;
+  title: string;
+  whereToPost: string;
+  whenToPost: string;
+  howToPublish: string;
+  hook: string;
+  caption: string;
+  hashtags: string[];
+  cta: string;
+  interactivePrompt?: string;
+  slides?: string[];
+  visualPrompt: string;
+  aspectRatio: '1:1' | '4:5' | '9:16';
+  generatedImageUrl?: string;
+}
+
+export interface GrowthProjections {
+  targetReach: string;
+  estImpressions: string;
+  targetCtr: string;
+  estCpc: string;
+  estCpa: string;
+  targetRoas: string;
+  budgetSplit: string;
+}
+
 export interface CampaignPlaybook {
   executiveSummary: string;
   buyerPersonas: Array<{ name: string; profile: string; painPoint: string; trigger: string }>;
   contentCalendar: Array<{ week: number; theme: string; cadence: string; deliverables: string[] }>;
   reelScripts: ReelScriptItem[];
+  promotionalAssets?: PromotionalAssetItem[];
+  growthProjections?: GrowthProjections;
   metaAdsPlan: {
     objective: string;
     dailyBudgetSuggestion: string;
     targetingSummary: string;
     primaryText: string;
     headline: string;
+    placement?: string;
+    ctaButton?: string;
+    howToSetup?: string;
   };
 }
 
@@ -185,6 +219,94 @@ Return ONLY valid JSON:
       ]
     }
   ],
+  "promotionalAssets": [
+    {
+      "id": "promo-ad-photo",
+      "format": "ad_photo",
+      "formatLabel": "Ad Photo (4:5)",
+      "title": "...",
+      "whereToPost": "Instagram Feed & Meta Advantage+ Ads",
+      "whenToPost": "Day 1 · 7:30 PM local time",
+      "howToPublish": "Exact upload steps, aspect ratio, product tag & ad CTA",
+      "hook": "Opening first line",
+      "caption": "Full ready-to-paste caption in target language",
+      "hashtags": ["#tag1", "#tag2", "#tag3", "#tag4", "#tag5"],
+      "cta": "Exact CTA",
+      "visualPrompt": "High-fashion studio promo photo prompt",
+      "aspectRatio": "4:5"
+    },
+    {
+      "id": "promo-story",
+      "format": "story",
+      "formatLabel": "Interactive Story (9:16)",
+      "title": "...",
+      "whereToPost": "Instagram & Facebook Stories",
+      "whenToPost": "Day 2 · 1:00 PM local time",
+      "howToPublish": "Upload 9:16 visual + add Poll / Q&A sticker",
+      "hook": "...",
+      "caption": "...",
+      "hashtags": ["#tag1", "#tag2"],
+      "cta": "Vote or DM keyword",
+      "interactivePrompt": "Poll: Which styling? A) Classic / B) Festive",
+      "visualPrompt": "Vertical 9:16 editorial story frame prompt",
+      "aspectRatio": "9:16"
+    },
+    {
+      "id": "promo-carousel",
+      "format": "carousel",
+      "formatLabel": "Multi-Slide Carousel (4:5)",
+      "title": "...",
+      "whereToPost": "Instagram Feed Carousel",
+      "whenToPost": "Day 3 · 8:00 PM local time",
+      "howToPublish": "Upload 4-5 slides in order with save-worthy CTA",
+      "hook": "...",
+      "caption": "...",
+      "hashtags": ["#tag1", "#tag2", "#tag3"],
+      "cta": "Save this guide",
+      "slides": ["Slide 1: Hero Look", "Slide 2: Macro Fabric", "Slide 3: 3 Ways to Style", "Slide 4: Fit & Offer"],
+      "visualPrompt": "Editorial carousel cover photo prompt",
+      "aspectRatio": "4:5"
+    },
+    {
+      "id": "promo-before-after",
+      "format": "before_after",
+      "formatLabel": "Before / After Proof (1:1)",
+      "title": "...",
+      "whereToPost": "Instagram Feed & Meta Retargeting",
+      "whenToPost": "Day 5 · 7:00 PM local time",
+      "howToPublish": "Pair flat-lay garment with on-model studio look",
+      "hook": "...",
+      "caption": "...",
+      "hashtags": ["#tag1", "#tag2"],
+      "cta": "Shop the real fit",
+      "visualPrompt": "Split flat-lay vs on-model studio comparison prompt",
+      "aspectRatio": "1:1"
+    },
+    {
+      "id": "promo-informative",
+      "format": "informative",
+      "formatLabel": "Informative Craft Post (4:5)",
+      "title": "...",
+      "whereToPost": "Instagram Feed & Pinterest",
+      "whenToPost": "Day 6 · 11:30 AM local time",
+      "howToPublish": "Post clean macro detail with fabric/care caption",
+      "hook": "...",
+      "caption": "...",
+      "hashtags": ["#tag1", "#tag2"],
+      "cta": "DM for fabric & sizing details",
+      "visualPrompt": "Macro studio textile & craftsmanship close-up prompt",
+      "aspectRatio": "4:5"
+    }
+  ],
+  "growthProjections": {
+    "targetReach": "45,000 – 75,000",
+    "estImpressions": "90,000 – 140,000",
+    "targetCtr": "1.6% – 2.4%",
+    "estCpc": "₹8 – ₹16 / click",
+    "estCpa": "₹320 – ₹580 / order",
+    "targetRoas": "3.0x – 4.2x",
+    "budgetSplit": "65% Prospecting Reels/Ads · 25% Retargeting Before/After · 10% Story Boost"
+  },
   "metaAdsPlan": {
     "objective": "OUTCOME_SALES",
     "dailyBudgetSuggestion": "₹500 - ₹1,200 / day",
@@ -381,12 +503,113 @@ Return ONLY valid JSON:
         ],
       },
     ],
+    promotionalAssets: [
+      {
+        id: 'promo-ad-photo',
+        format: 'ad_photo',
+        formatLabel: 'Ad Photo (4:5)',
+        title: `Hero Studio Promo — ${params.industryNiche}`,
+        whereToPost: 'Instagram Feed & Meta Advantage+ Ads',
+        whenToPost: `Day 1 · 7:30 PM (${params.targetRegion} prime scroll window)`,
+        howToPublish:
+          'Upload 4:5 vertical portrait, tag product catalog item, set CTA button to "Shop Now", and enable dynamic text optimization.',
+        hook: `See how ${params.industryNiche} actually drapes in real studio daylight.`,
+        caption: `See how ${params.industryNiche} actually drapes in real studio daylight.\n\nCrafted for ${params.targetRegion} — clean tailoring, true-to-life color, and breathable all-day comfort.\n\nTap "Shop Now" or comment "LINK" to get direct sizing & express delivery details.`,
+        hashtags: ['#ATELIERStudio', '#D2CFashion', '#EditorialLookbook', '#ShopTheDrop', '#StyleEdit'],
+        cta: 'Shop Now — Express Dispatch Live',
+        visualPrompt: `High-fashion commercial studio promotional photograph for ${params.industryNiche}, warm plaster architectural backdrop, editorial daylight, crisp garment texture, luxury D2C campaign aesthetic, 4:5 composition`,
+        aspectRatio: '4:5',
+      },
+      {
+        id: 'promo-story',
+        format: 'story',
+        formatLabel: 'Interactive Story (9:16)',
+        title: 'Style Vote & DM Trigger Story',
+        whereToPost: 'Instagram Stories & Facebook Stories',
+        whenToPost: 'Day 2 · 1:00 PM (lunchtime high-reply window)',
+        howToPublish:
+          'Upload 9:16 vertical visual, place a Poll sticker in the lower third, and follow up via DM with voters within 2 hours.',
+        hook: 'Which look wins for this weekend?',
+        caption: 'Vote below and we will DM you the exact styling & price breakdown.',
+        hashtags: ['#StylePoll', '#OutfitCheck', '#NewDrop'],
+        cta: 'Vote in Poll or Reply "SIZE"',
+        interactivePrompt: 'Poll Sticker: "How would you wear this?" → Option A: Day Brunch | Option B: Evening Festive  ·  Q&A Sticker: "Ask anything about fabric or fit"',
+        visualPrompt: `Vertical 9:16 editorial Instagram Story fashion photo showcasing ${params.industryNiche} with clean negative space at bottom for interactive poll sticker, warm natural light`,
+        aspectRatio: '9:16',
+      },
+      {
+        id: 'promo-carousel',
+        format: 'carousel',
+        formatLabel: 'Multi-Slide Carousel (4:5)',
+        title: '4-Slide Fabric, Fit & Styling Breakdown',
+        whereToPost: 'Instagram Feed Carousel (Organic + Boosted)',
+        whenToPost: 'Day 3 · 8:00 PM (peak save-rate evening slot)',
+        howToPublish:
+          'Upload 4 slides in 4:5 ratio. Keep Slide 1 bold with a clean hook title; Slide 4 must end with a Save/Shop CTA.',
+        hook: `4 reasons ${params.targetRegion} buyers are saving this ${params.industryNiche} look`,
+        caption: `Swipe through the full breakdown before ordering →\n1. Full silhouette & real drape\n2. Close-up weave & stitch finish\n3. 3 effortless ways to style it\n4. Fit & care guide\n\nSave this post for your next event or tap the link in bio.`,
+        hashtags: ['#3WaysToStyle', '#WardrobeStaple', '#FabricFirst', '#Lookbook', '#FashionGuide'],
+        cta: 'Save Post & Tap Link in Bio',
+        slides: [
+          'Slide 1: Hero full-length look ("Swipe for Real Fit & Fabric")',
+          'Slide 2: Macro weave & stitch detail',
+          'Slide 3: Day-to-evening styling pairings',
+          'Slide 4: Size chart highlight + Limited Drop CTA',
+        ],
+        visualPrompt: `Clean 4:5 editorial fashion lookbook hero slide for ${params.industryNiche}, crisp studio lighting, neutral stone backdrop`,
+        aspectRatio: '4:5',
+      },
+      {
+        id: 'promo-before-after',
+        format: 'before_after',
+        formatLabel: 'Before / After Proof (1:1)',
+        title: 'Flat-Lay vs. Real On-Model Drape',
+        whereToPost: 'Instagram Feed & Meta Retargeting Ad Set',
+        whenToPost: 'Day 5 · 7:00 PM',
+        howToPublish:
+          'Pair your flat-lay garment photo with your ATELIER on-model render side-by-side to eliminate fit uncertainty for retargeted visitors.',
+        hook: 'Online flat-lay vs. how it actually looks on-model.',
+        caption: `No guesswork before checkout.\nLeft: Original flat-lay garment.\nRight: True drape, proportions, and natural studio color on-model.\n\nOrder with confidence — express shipping live across ${params.targetRegion}.`,
+        hashtags: ['#RealFit', '#BeforeAndAfter', '#TransparentFashion', '#ShopSmart'],
+        cta: 'Order Your Size Today',
+        visualPrompt: `Split editorial studio comparison showing flat-lay garment alongside full-length on-model wearing ${params.industryNiche}, cohesive warm gallery lighting`,
+        aspectRatio: '1:1',
+      },
+      {
+        id: 'promo-informative',
+        format: 'informative',
+        formatLabel: 'Informative Craft Post (4:5)',
+        title: 'Fabric & Cost-Per-Wear Guide',
+        whereToPost: 'Instagram Feed & Pinterest',
+        whenToPost: 'Day 6 · 11:30 AM',
+        howToPublish:
+          'Publish macro texture photo with educational caption answering common fabric & wash-care questions.',
+        hook: 'Why breathable weave & seam finishing justify every rupee.',
+        caption: `Quick fabric & care checklist:\n• Breathable natural finish built for ${params.targetRegion} weather\n• Reinforced seams for repeat wear\n• Easy steam-and-wear maintenance\n\nQuestions on sizing? Drop a comment below.`,
+        hashtags: ['#SlowFashion', '#QualityCraft', '#FabricDetails', '#SmartWardrobe'],
+        cta: 'Comment "CARE" for full garment guide',
+        visualPrompt: `Macro editorial close-up of luxury ${params.industryNiche} textile weave and tailoring detail in soft directional daylight`,
+        aspectRatio: '4:5',
+      },
+    ],
+    growthProjections: {
+      targetReach: '45,000 – 75,000',
+      estImpressions: '90,000 – 145,000',
+      targetCtr: '1.6% – 2.4%',
+      estCpc: '₹9 – ₹16 / click',
+      estCpa: '₹320 – ₹580 / order',
+      targetRoas: '3.0x – 4.2x',
+      budgetSplit: '65% Prospecting Reels & Ad Photo · 25% Retargeting Before/After · 10% Story Boost',
+    },
     metaAdsPlan: {
       objective: params.objective === 'awareness' ? 'OUTCOME_AWARENESS' : 'OUTCOME_SALES',
       dailyBudgetSuggestion: '₹600 – ₹1,200 / day (70% Prospecting, 30% Retargeting)',
       targetingSummary: `${params.targetRegion} (${params.countryCode}) · Ages 22–44 · Fashion & Boutique Shoppers`,
       primaryText: `Studio-crafted ${params.industryNiche} made for ${params.targetRegion}. See the real drape and texture before you order.`,
       headline: `${params.brandName} — New ${params.targetRegion} Drop`,
+      placement: 'Advantage+ Placements (IG Reels, IG Feed, IG Stories, FB Feed)',
+      ctaButton: params.objective === 'leads' ? 'Send Message' : 'Shop Now',
+      howToSetup: '1. Push PAUSED draft to Meta Ads Manager · 2. Attach your generated Ad Photo + 15s Reel · 3. Let run 72 hours before judging ROAS.',
     },
   };
 }
@@ -1015,4 +1238,236 @@ export const saveCampaignWorkflowState = createServerFn({ method: 'POST' })
     });
 
     return { brandKitSnapshot: updatedSnapshot };
+  });
+
+export interface ParsedCampaignIntent {
+  ready: boolean;
+  title: string;
+  productNiche: string;
+  targetRegion: string;
+  countryCode: string;
+  language: string;
+  objective: 'sales' | 'awareness' | 'leads' | 'launch';
+  competitors: string;
+  followUpQuestion: string;
+  confirmationSummary: string;
+}
+
+export const parseCampaignIntent = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string; message: string }) =>
+    z.object({ accessToken: z.string().min(1), message: z.string().min(2).max(1500) }).parse(data)
+  )
+  .handler(async ({ data }): Promise<ParsedCampaignIntent> => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const text = data.message.trim();
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `Extract structured campaign intent from this user message. Return ONLY valid JSON (no fences):
+User message: "${text}"
+
+Schema:
+{
+  "ready": true/false (true if we have at least product/collection AND a city/region/country, otherwise false),
+  "title": "short 3-6 word campaign title",
+  "productNiche": "extracted product or fashion category",
+  "targetRegion": "extracted city/region/country or empty string if missing",
+  "countryCode": "2-letter ISO code like IN, US, UK, AE (default IN if Indian city, US if US, etc.)",
+  "language": "extracted language or English",
+  "objective": "sales" | "launch" | "awareness" | "leads",
+  "competitors": "comma-separated competitors if mentioned else empty string",
+  "followUpQuestion": "if ready=false, ask naturally in 1 sentence what city/country/language or product they want to promote; if ready=true, empty string",
+  "confirmationSummary": "1 concise sentence confirming product, region, language, and goal"
+}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+            }),
+            signal: AbortSignal.timeout(10000),
+          }
+        );
+        if (resp.ok) {
+          const json = (await resp.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (raw) {
+            const parsed = JSON.parse(raw) as ParsedCampaignIntent;
+            if (typeof parsed.ready === 'boolean' && parsed.productNiche) {
+              return parsed;
+            }
+          }
+        }
+      } catch {
+        // Fallback parser below
+      }
+    }
+
+    const lower = text.toLowerCase();
+    const objective: 'sales' | 'awareness' | 'leads' | 'launch' = lower.includes('launch')
+      ? 'launch'
+      : lower.includes('aware') || lower.includes('reach')
+        ? 'awareness'
+        : lower.includes('lead') || lower.includes('wholesale')
+          ? 'leads'
+          : 'sales';
+    const hasRegion = /(mumbai|delhi|surat|ahmedabad|jaipur|bengaluru|india|london|dubai|uae|usa|new york|uk|global)/i.test(text);
+    const regionMatch = text.match(/\bin\s+([A-Za-z\s,&]+?)(?:\s+in\s+|\s+for\s+|,|\.|$)/i);
+    const targetRegion = regionMatch?.[1]?.trim() || (hasRegion ? 'India' : '');
+    const countryCode = /london|uk/i.test(text)
+      ? 'UK'
+      : /dubai|uae/i.test(text)
+        ? 'AE'
+        : /new york|usa|us\b/i.test(text)
+          ? 'US'
+          : 'IN';
+    const langMatch = text.match(/\b(gujarati|hindi|hinglish|marathi|tamil|arabic|french|english)\b/i);
+    const language = langMatch?.[1] ? langMatch[1].charAt(0).toUpperCase() + langMatch[1].slice(1) : 'English';
+
+    return {
+      ready: Boolean(targetRegion),
+      title: text.slice(0, 56),
+      productNiche: text,
+      targetRegion: targetRegion || 'Global',
+      countryCode,
+      language,
+      objective,
+      competitors: '',
+      followUpQuestion: targetRegion
+        ? ''
+        : 'Which city or country, and which language should we target for this promotion?',
+      confirmationSummary: `Ready to research & build promo assets for "${text.slice(0, 48)}" in ${targetRegion || 'Global'} (${countryCode}) · ${language}.`,
+    };
+  });
+
+export const generateCampaignPromoVisual = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      accessToken: string;
+      campaignId: string;
+      assetId: string;
+      prompt: string;
+      aspectRatio?: '1:1' | '4:5' | '9:16';
+    }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          campaignId: z.string().min(1),
+          assetId: z.string().min(1),
+          prompt: z.string().min(4).max(1500),
+          aspectRatio: z.enum(['1:1', '4:5', '9:16']).default('4:5'),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const creditCost = CREDIT_COSTS.IMAGE_1K; // 1 Credit
+    const renderId = crypto.randomUUID();
+    const idemKey = `promo_visual:${data.campaignId}:${data.assetId}:${renderId}`;
+
+    const debit = await consumeWalletCreditsServer({
+      userId: verified.id,
+      credits: creditCost,
+      actionType: 'image_gen',
+      referenceId: renderId,
+      idempotencyKey: idemKey,
+      reason: `Promo creative visual (${data.assetId})`,
+    });
+    if (!debit.ok) {
+      throw new Error(debit.error || `Insufficient credits (${creditCost} Cr required).`);
+    }
+
+    let imageUrl = '';
+    try {
+      const apiKey = process.env.GEMINI_API_KEY?.trim();
+      if (apiKey) {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: data.prompt }] }],
+              generationConfig: {
+                responseModalities: ['IMAGE'],
+                imageConfig: { aspectRatio: data.aspectRatio },
+              },
+            }),
+            signal: AbortSignal.timeout(30000),
+          }
+        );
+        if (resp.ok) {
+          const json = (await resp.json()) as {
+            candidates?: Array<{
+              content?: { parts?: Array<{ inlineData?: { mimeType?: string; data?: string } }> };
+            }>;
+          };
+          const inline = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
+          if (inline?.data) {
+            imageUrl = `data:${inline.mimeType || 'image/png'};base64,${inline.data}`;
+          }
+        }
+      }
+      if (!imageUrl) {
+        throw new Error('Image generation returned empty output.');
+      }
+    } catch (err) {
+      await grantWalletCreditsServer({
+        userId: verified.id,
+        bucket: 'addon',
+        credits: creditCost,
+        actionType: 'refund',
+        referenceId: renderId,
+        idempotencyKey: `refund:${idemKey}`,
+        reason: 'Automatic refund: promo visual generation failed',
+      }).catch(() => undefined);
+      throw err;
+    }
+
+    // Persist generatedImageUrl on the matching promotionalAsset
+    const cfg = getSupabaseServerConfig();
+    if (!cfg) {
+      const camp = getDevStores().campaigns.get(data.campaignId);
+      if (camp && camp.userId === verified.id && camp.playbook.promotionalAssets) {
+        camp.playbook.promotionalAssets = camp.playbook.promotionalAssets.map((a) =>
+          a.id === data.assetId ? { ...a, generatedImageUrl: imageUrl } : a
+        );
+        getDevStores().campaigns.set(camp.id, camp);
+      }
+    } else {
+      const res = await supabaseRest<Array<{ id: string; playbook: CampaignPlaybook }>>(
+        `marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}&user_id=eq.${encodeURIComponent(verified.id)}&limit=1`
+      );
+      const row = Array.isArray(res.data) ? res.data[0] : undefined;
+      if (row?.playbook?.promotionalAssets) {
+        const updatedPlaybook: CampaignPlaybook = {
+          ...row.playbook,
+          promotionalAssets: row.playbook.promotionalAssets.map((a) =>
+            a.id === data.assetId ? { ...a, generatedImageUrl: imageUrl } : a
+          ),
+        };
+        await supabaseRest(`marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ playbook: updatedPlaybook, updated_at: new Date().toISOString() }),
+        });
+      }
+    }
+
+    return { imageUrl, totalCreditsAfter: debit.totalCreditsAfter };
   });

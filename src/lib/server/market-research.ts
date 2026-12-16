@@ -29,6 +29,12 @@ export interface HookWriteupItem {
   sourceAdRef: string;
 }
 
+export interface TrendSignals {
+  googleTrends: string[];
+  instagramTrends: string[];
+  metaAdTrends: string[];
+}
+
 export interface MarketIntelligenceBrief {
   regionSummary: string;
   targetAudienceSnapshot: string;
@@ -39,6 +45,7 @@ export interface MarketIntelligenceBrief {
   recommendedChannels: string[];
   scrapedAds: ScrapedAdItem[];
   hookWriteups: HookWriteupItem[];
+  trendSignals?: TrendSignals;
   dataSourceSummary: string;
   cacheHit: boolean;
   researchedAt: string;
@@ -125,6 +132,99 @@ async function fetchMetaAdLibraryAds(input: RegionalResearchInput): Promise<Scra
   }
 }
 
+async function fetchSerpApiGoogleTrends(input: RegionalResearchInput): Promise<string[]> {
+  const apiKey = process.env.SERPAPI_KEY?.trim();
+  if (!apiKey) return [];
+  try {
+    const geo = input.countryCode.trim().toUpperCase().slice(0, 2) || 'IN';
+    const url =
+      `https://serpapi.com/search.json?engine=google_trends` +
+      `&q=${encodeURIComponent(input.industryNiche)}` +
+      `&geo=${encodeURIComponent(geo)}` +
+      `&data_type=RELATED_QUERIES` +
+      `&api_key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as {
+      related_queries?: {
+        rising?: Array<{ query?: string; value?: string | number }>;
+        top?: Array<{ query?: string; value?: string | number }>;
+      };
+    };
+    const rising = (data.related_queries?.rising || [])
+      .slice(0, 4)
+      .map((q) => `${q.query || ''} (${q.value || 'Rising'})`);
+    const top = (data.related_queries?.top || [])
+      .slice(0, 3)
+      .map((q) => `${q.query || ''} (Top ${q.value || ''})`);
+    return [...rising, ...top].filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchGoogleTrendsRss(input: RegionalResearchInput): Promise<string[]> {
+  try {
+    const geo = input.countryCode.trim().toUpperCase().slice(0, 2) || 'IN';
+    const resp = await fetch(`https://trends.google.com/trending/rss?geo=${encodeURIComponent(geo)}`, {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return [];
+    const xml = await resp.text();
+    const matches = Array.from(xml.matchAll(/<title>([^<]+)<\/title>/g))
+      .slice(1, 6)
+      .map((m) => m[1]?.trim())
+      .filter((t): t is string => Boolean(t));
+    return matches;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchApifyMetaAdLibrary(input: RegionalResearchInput): Promise<ScrapedAdItem[]> {
+  const token = process.env.APIFY_API_TOKEN?.trim();
+  if (!token) return [];
+  try {
+    const country = input.countryCode.trim().toUpperCase().slice(0, 2) || 'IN';
+    const searchUrl = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=${country}&q=${encodeURIComponent(input.industryNiche)}`;
+    const resp = await fetch(
+      `https://api.apify.com/v2/acts/curious_coder~facebook-ads-library-scraper/run-sync-get-dataset-items?token=${encodeURIComponent(token)}&timeout=15`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ urls: [{ url: searchUrl }], count: 5 }),
+        signal: AbortSignal.timeout(16000),
+      }
+    );
+    if (!resp.ok) return [];
+    const items = (await resp.json()) as Array<{
+      adArchiveID?: string;
+      pageName?: string;
+      snapshot?: { body?: { text?: string }; cta_text?: string };
+      publisherPlatform?: string[];
+      startDate?: number;
+    }>;
+    const now = Date.now();
+    return (items || []).slice(0, 5).map((item, idx) => {
+      const startMs = item.startDate ? item.startDate * 1000 : now - 14 * 86_400_000;
+      const daysRunning = Math.max(1, Math.round((now - startMs) / 86_400_000));
+      return {
+        id: `apify_${item.adArchiveID || idx}`,
+        brandName: item.pageName || 'Active Global Brand',
+        platform: (item.publisherPlatform || ['Instagram', 'Facebook']).join(' / '),
+        daysRunning,
+        format: 'Live Meta Ad (Global Scraper)',
+        openingAngle: (item.snapshot?.body?.text || input.industryNiche).slice(0, 180),
+        cta: item.snapshot?.cta_text || 'Shop Now',
+        whyItWorks: `Active ${daysRunning}d in ${country} auction — live scraped creative.`,
+        source: 'meta_ad_library' as const,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 async function fetchTavilyContext(query: string): Promise<string> {
   const apiKey = process.env.TAVILY_API_KEY?.trim();
   if (!apiKey) return '';
@@ -155,7 +255,8 @@ async function fetchTavilyContext(query: string): Promise<string> {
 async function synthesizeResearchWithGemini(
   input: RegionalResearchInput,
   webContext: string,
-  metaAds: ScrapedAdItem[]
+  metaAds: ScrapedAdItem[],
+  googleTrendQueries: string[]
 ): Promise<Omit<MarketIntelligenceBrief, 'cacheHit' | 'researchedAt' | 'dataSourceSummary'> | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
@@ -166,6 +267,10 @@ async function synthesizeResearchWithGemini(
         .join('\n')}`
     : '';
 
+  const trendsContext = googleTrendQueries.length
+    ? `\nLive Google Trends Signals (${input.countryCode}):\n${googleTrendQueries.map((q) => `- ${q}`).join('\n')}`
+    : '';
+
   const prompt = `You are the Head of Ad Spy & Creative Strategy at an enterprise fashion agency.
 Analyze viral ads, winning paid creative patterns, and hook structures for:
 - Region: ${input.targetRegion} (${input.countryCode})
@@ -173,7 +278,7 @@ Analyze viral ads, winning paid creative patterns, and hook structures for:
 - Fashion Niche: ${input.industryNiche}
 - Objective: ${input.objective}
 - Competitors: ${input.competitors || 'Top regional D2C apparel brands'}
-${webContext ? `\nLive Web Trend Snippets:\n${webContext}\n` : ''}${metaContext}
+${webContext ? `\nLive Web Trend Snippets:\n${webContext}\n` : ''}${metaContext}${trendsContext}
 
 Return ONLY valid JSON matching this exact schema (no markdown fences):
 {
@@ -184,6 +289,11 @@ Return ONLY valid JSON matching this exact schema (no markdown fences):
   "seasonalOpportunities": ["seasonal window 1", "seasonal window 2"],
   "competitorAngles": ["positioning gap 1", "positioning gap 2"],
   "recommendedChannels": ["Instagram Reels", "Meta Advantage+ Shopping", "Facebook Catalog"],
+  "trendSignals": {
+    "googleTrends": ["rising search query or demand signal 1", "signal 2"],
+    "instagramTrends": ["trending Reels/Carousel/Story interactive format 1", "trend 2"],
+    "metaAdTrends": ["winning paid ad angle/objective trend 1", "trend 2"]
+  },
   "scrapedAds": [
     {
       "id": "ad-1",
@@ -359,12 +469,27 @@ function buildDeterministicBrief(
     ],
     scrapedAds: metaAds.length > 0 ? [...metaAds, ...defaultAds] : defaultAds,
     hookWriteups,
+    trendSignals: {
+      googleTrends: [
+        `Rising search intent for "${input.industryNiche}" in ${input.targetRegion}`,
+        `High mobile shopping & occasion-wear queries in ${input.countryCode}`,
+      ],
+      instagramTrends: [
+        '9:16 flat-lay → on-model drape transition Reels',
+        'Interactive Story Polls ("Look A vs. Look B") + 5-slide styling Carousels',
+      ],
+      metaAdTrends: [
+        'Before/After Studio visual proof paired with local-language captions',
+        'Meta Advantage+ Shopping with 3 swappable 0–3s hook variants',
+      ],
+    },
   };
 }
 
 /**
- * Free-first Hybrid Ad Spy & Regional Market Intelligence (24h cached).
- * Uses Meta Ad Library API (if META_AD_LIBRARY_TOKEN set) + Gemini 2.5 Flash Google Search grounding + optional Tavily.
+ * Global Hybrid Trends & Ad Spy Engine (24h cached).
+ * Connects SerpApi Google Trends, Apify Global Meta Ad Library, Official Meta Ad Library,
+ * Google Trends RSS, Tavily, and Gemini 2.5 Flash Google Search grounding.
  */
 export async function conductRegionalMarketResearch(
   input: RegionalResearchInput
@@ -377,17 +502,29 @@ export async function conductRegionalMarketResearch(
     return { ...cached.brief, cacheHit: true };
   }
 
-  const query = `${input.industryNiche} winning facebook instagram ads viral reels hooks ${input.targetRegion} ${input.countryCode}`;
-  const [metaAds, webContext] = await Promise.all([
+  const query = `${input.industryNiche} instagram reels trends meta ads google trends ${input.targetRegion} ${input.countryCode}`;
+  const [officialMetaAds, apifyMetaAds, serpTrends, rssTrends, webContext] = await Promise.all([
     fetchMetaAdLibraryAds(input),
+    fetchApifyMetaAdLibrary(input),
+    fetchSerpApiGoogleTrends(input),
+    fetchGoogleTrendsRss(input),
     fetchTavilyContext(query),
   ]);
 
-  const aiBrief = await synthesizeResearchWithGemini(input, webContext, metaAds);
+  const metaAds = [...apifyMetaAds, ...officialMetaAds];
+  const googleTrendQueries = serpTrends.length > 0 ? serpTrends : rssTrends;
+
+  const aiBrief = await synthesizeResearchWithGemini(input, webContext, metaAds, googleTrendQueries);
   const base = aiBrief || buildDeterministicBrief(input, metaAds);
+  if (serpTrends.length > 0 && base.trendSignals) {
+    base.trendSignals.googleTrends = serpTrends;
+  }
 
   const sources: string[] = [];
-  if (metaAds.length > 0) sources.push(`Meta Ad Library (${metaAds.length} live)`);
+  if (apifyMetaAds.length > 0) sources.push(`Apify Global Meta Ads (${apifyMetaAds.length})`);
+  if (officialMetaAds.length > 0) sources.push(`Meta Ad Library (${officialMetaAds.length})`);
+  if (serpTrends.length > 0) sources.push('SerpApi Google Trends');
+  else if (rssTrends.length > 0) sources.push('Google Trends RSS');
   if (webContext) sources.push('Tavily Web Search');
   if (aiBrief) sources.push('Gemini 2.5 Flash Google Grounding');
   if (sources.length === 0) sources.push('Category Benchmark Library');
