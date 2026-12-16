@@ -413,18 +413,40 @@ export const issueLoginSessionIdServerFn = createServerFn({ method: 'POST' })
       lastLoginAt: issuedAt,
     });
 
+    const traceId = `tr_${Date.now().toString(36)}`;
+    const auditAction = effectiveRole === 'ADMIN' ? 'admin.login' : 'user.login';
+    const auditReason = `Issued backend ${effectiveRole} login ID ${loginSessionId} for ${resolvedEmail}`;
+
     await appendServerAuditLog({
       id: `aud_${Date.now().toString(36)}_${rawId.slice(0, 4)}`,
       actorId: resolvedEmail,
-      action: effectiveRole === 'ADMIN' ? 'admin.login' : 'user.login',
+      action: auditAction,
       entityType: 'login_session',
       entityId: loginSessionId,
-      reason: `Issued backend ${effectiveRole} login ID ${loginSessionId} for ${resolvedEmail}`,
-      traceId: `tr_${Date.now().toString(36)}`,
+      reason: auditReason,
+      traceId,
       prevHash: 'server',
       hash: `h_${loginSessionId}`,
       createdAt: issuedAt,
     });
+
+    const sbCfg = getSupabaseServerConfig();
+    if (sbCfg) {
+      await supabaseRest('audit_logs', {
+        method: 'POST',
+        body: JSON.stringify({
+          actor_id: resolvedEmail,
+          action: auditAction,
+          entity_type: 'login_session',
+          entity_id: loginSessionId,
+          reason: auditReason,
+          trace_id: traceId,
+          prev_hash: 'server',
+          hash: `h_${loginSessionId}`,
+          created_at: issuedAt,
+        }),
+      }).catch(() => undefined);
+    }
 
     return { loginSessionId, issuedAt };
   });

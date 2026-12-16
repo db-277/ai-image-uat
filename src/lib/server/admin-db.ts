@@ -57,6 +57,8 @@ async function fetchSupabaseAuthUsers(): Promise<AdminUserRecord[]> {
           id: string;
           email?: string;
           created_at?: string;
+          last_sign_in_at?: string;
+          app_metadata?: { provider?: string };
           user_metadata?: { full_name?: string; name?: string; brand_name?: string };
         }>;
       };
@@ -73,7 +75,9 @@ async function fetchSupabaseAuthUsers(): Promise<AdminUserRecord[]> {
           brandName: u.user_metadata?.brand_name || 'ATELIER Studio',
           status: 'active',
           plan: 'Studio',
+          authProvider: u.app_metadata?.provider || 'email',
           createdAt: u.created_at || new Date().toISOString(),
+          lastLoginAt: u.last_sign_in_at || undefined,
         });
       }
       if (batch.length < perPage) break;
@@ -350,8 +354,12 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
 
     const mergedUsers = [...serverSnap.users];
     for (const au of authUsers) {
-      if (!mergedUsers.some((u) => u.id === au.id || u.email === au.email)) {
+      const existing = mergedUsers.find((u) => u.id === au.id || u.email === au.email);
+      if (!existing) {
         mergedUsers.push(au);
+      } else {
+        existing.authProvider = existing.authProvider || au.authProvider;
+        existing.lastLoginAt = existing.lastLoginAt || au.lastLoginAt;
       }
     }
 

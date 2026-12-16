@@ -76,13 +76,25 @@ function AdminUsersPage() {
                 return (
                   <tr key={u.id}>
                     <td className="px-4 py-3">
-                      <div className="font-medium text-zinc-900">{u.fullName}</div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium text-zinc-900">{u.fullName}</span>
+                        {u.authProvider && (
+                          <span className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[9px] uppercase text-zinc-600">
+                            {u.authProvider}
+                          </span>
+                        )}
+                      </div>
                       <div className="font-mono text-[11px] text-zinc-500">{u.email}</div>
                     </td>
                     <td className="px-4 py-3 text-zinc-700">{u.brandName}</td>
                     <td className="px-4 py-3 text-zinc-700">{u.plan}</td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-zinc-700">
-                      {u.lastLoginId || '—'}
+                      <div>{u.lastLoginId || '—'}</div>
+                      {u.lastLoginAt && (
+                        <div className="text-[10px] text-zinc-400">
+                          {formatIST(u.lastLoginAt, { includeSeconds: false })}
+                        </div>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-zinc-500">
                       {formatIST(u.createdAt, { includeSeconds: false })}

@@ -73,6 +73,7 @@ export interface AdminUserRecord {
   brandName: string;
   status: 'active' | 'suspended' | 'erased';
   plan: string;
+  authProvider?: string;
   createdAt: string;
   lastLoginId?: string;
   lastLoginAt?: string;
