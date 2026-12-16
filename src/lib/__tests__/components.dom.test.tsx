@@ -137,18 +137,20 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(screen.getByText('SS26-099')).toBeTruthy();
   });
 
-  it('CampaignComposer renders enterprise brief intake wizard', () => {
+  it('CampaignComposer renders SOLO-style interactive kickoff studio', () => {
     render(<CampaignComposer />);
 
-    expect(screen.getByText('Marketing Campaigns')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /New Campaign Brief \(5 Cr\)/i }));
-    expect(screen.getByText('Define Strategic Parameters')).toBeTruthy();
+    expect(screen.getByText('Interactive Growth Studio')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
+    expect(screen.getByText('What are we growing today?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Launch Drop/i }));
     fireEvent.change(
-      screen.getByPlaceholderText(/AW26 Bridal Silk Capsule/i),
-      { target: { value: 'Monsoon Silk Monograph' } }
+      screen.getByPlaceholderText(/Launch our festive mulberry silk saree/i),
+      { target: { value: 'Monsoon Silk Monograph in Mumbai' } }
     );
-    fireEvent.click(screen.getByRole('button', { name: /Exit Brief Intake/i }));
-    expect(screen.queryByText('Define Strategic Parameters')).toBeNull();
+    expect(
+      (screen.getByPlaceholderText(/Launch our festive mulberry silk saree/i) as HTMLTextAreaElement).value
+    ).toBe('Monsoon Silk Monograph in Mumbai');
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

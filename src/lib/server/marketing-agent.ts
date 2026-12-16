@@ -63,6 +63,9 @@ export interface CampaignBriefSnapshot {
   kpiTarget?: string;
   seasonalEvent?: string;
   attachedAssetUrls?: string[];
+  approvedAngleIds?: string[];
+  competitorNotes?: string;
+  workflowStage?: number;
 }
 
 export interface CampaignRecord {
@@ -625,10 +628,66 @@ export const listMyCampaigns = createServerFn({ method: 'POST' })
       createdAt: r.created_at,
     }));
 
+    const messagesByCampaign: Record<string, CampaignMessageRecord[]> = {};
+    const checkinsByCampaign: Record<string, WeeklyCheckinRecord[]> = {};
+
+    if (campaigns.length > 0) {
+      const [msgsRes, checkinsRes] = await Promise.all([
+        supabaseRest<
+          Array<{
+            id: string;
+            campaign_id: string;
+            role: 'user' | 'assistant' | 'system';
+            content: string;
+            created_at: string;
+          }>
+        >(
+          `marketing_campaign_messages?user_id=eq.${encodeURIComponent(verified.id)}&order=created_at.asc`
+        ),
+        supabaseRest<
+          Array<{
+            id: string;
+            campaign_id: string;
+            week_number: number;
+            metrics_snapshot: Record<string, number | string>;
+            ai_diagnosis: string;
+            next_week_actions: string[];
+            created_at: string;
+          }>
+        >(
+          `marketing_weekly_checkins?user_id=eq.${encodeURIComponent(verified.id)}&order=week_number.asc`
+        ),
+      ]);
+
+      for (const m of Array.isArray(msgsRes.data) ? msgsRes.data : []) {
+        if (!messagesByCampaign[m.campaign_id]) messagesByCampaign[m.campaign_id] = [];
+        messagesByCampaign[m.campaign_id].push({
+          id: m.id,
+          campaignId: m.campaign_id,
+          role: m.role,
+          content: m.content,
+          createdAt: m.created_at,
+        });
+      }
+
+      for (const ci of Array.isArray(checkinsRes.data) ? checkinsRes.data : []) {
+        if (!checkinsByCampaign[ci.campaign_id]) checkinsByCampaign[ci.campaign_id] = [];
+        checkinsByCampaign[ci.campaign_id].push({
+          id: ci.id,
+          campaignId: ci.campaign_id,
+          weekNumber: ci.week_number,
+          metricsSnapshot: ci.metrics_snapshot || {},
+          aiDiagnosis: ci.ai_diagnosis,
+          nextWeekActions: ci.next_week_actions || [],
+          createdAt: ci.created_at,
+        });
+      }
+    }
+
     return {
       campaigns,
-      messagesByCampaign: {} as Record<string, CampaignMessageRecord[]>,
-      checkinsByCampaign: {} as Record<string, WeeklyCheckinRecord[]>,
+      messagesByCampaign,
+      checkinsByCampaign,
     };
   });
 
@@ -821,17 +880,34 @@ export const runWeeklyGrowthCheckin = createServerFn({ method: 'POST' })
     }
 
     const weekNumber = checkinsUsed + 1;
+    const reach = Number(data.reach ?? 0);
     const ctr = Number(data.ctrPercent ?? 1.4);
-    const diagnosis =
-      ctr >= 1.5
-        ? `Week ${weekNumber} Check-in for "${title}": Strong hook retention (${ctr}% CTR) in ${targetRegion}. Shift 25% more budget to the top-performing 9:16 Reel and launch dynamic retargeting.`
-        : `Week ${weekNumber} Check-in for "${title}": CTR (${ctr}%) indicates the first 3 seconds need a sharper visual contrast. Swap in a 15s Garment-to-Model Reel and localize the opening caption for ${targetRegion}.`;
+    const spendInr = Number(data.spendInr ?? 0);
+    const conversions = Number(data.conversions ?? 0);
+    const estimatedClicks = Math.max(1, Math.round((reach * ctr) / 100));
+    const cpc = spendInr > 0 ? Math.round(spendInr / estimatedClicks) : 0;
+    const cpa = conversions > 0 && spendInr > 0 ? Math.round(spendInr / conversions) : 0;
+    const verdict = ctr >= 1.8 && conversions > 0 ? 'SCALE' : ctr >= 1.2 ? 'KEEP & ITERATE' : 'KILL & SWAP HOOK';
 
-    const actions = [
-      'Rotate top 2 hooks from your Playbook into a fresh 9:16 Reel.',
-      'Exclude past 7-day purchasers from prospecting ad set to reduce CPM.',
-      'Pin highest-converting lookbook post on Instagram profile.',
-    ];
+    const diagnosis =
+      verdict === 'SCALE'
+        ? `Week ${weekNumber} [${verdict}] for "${title}": Strong thumb-stop (${ctr}% CTR, ~₹${cpc} CPC${cpa ? `, ₹${cpa} CPA` : ''}) in ${targetRegion}. Increase budget by 20–25% on your winning 9:16 Reel and duplicate into Advantage+ Shopping.`
+        : verdict === 'KEEP & ITERATE'
+          ? `Week ${weekNumber} [${verdict}] for "${title}": Solid baseline (${ctr}% CTR, ~₹${cpc} CPC${cpa ? `, ₹${cpa} CPA` : ''}) in ${targetRegion}. Keep the core body video, but swap in 2 fresh 0–3s visual hooks to push CTR past 1.8%.`
+          : `Week ${weekNumber} [${verdict}] for "${title}": Low scroll-stop (${ctr}% CTR) in ${targetRegion}. Pause this opening hook immediately, lead with an on-model drape transformation in the first 1.5s, and localize on-screen text.`;
+
+    const actions =
+      verdict === 'SCALE'
+        ? [
+            'Increase daily budget by 20% on top-CTR Reel without resetting learning.',
+            'Launch 7-day ViewContent/AddToCart retargeting carousel.',
+            'Test 1 new price-anchor hook against your winner as a control.',
+          ]
+        : [
+            'Replacement Hook A: "Flat-lay vs. real studio drape in 3 seconds."',
+            'Replacement Hook B: "Before you spend ₹3,000+ online, zoom in on this weave."',
+            'Exclude past 7-day purchasers from prospecting ad set to lower CPM.',
+          ];
 
     const record: WeeklyCheckinRecord = {
       id: crypto.randomUUID(),
@@ -878,4 +954,65 @@ export const runWeeklyGrowthCheckin = createServerFn({ method: 'POST' })
     }
 
     return { checkin: record, checkinsUsed: weekNumber, maxCheckins: MAX_CAMPAIGN_WEEKLY_CHECKINS };
+  });
+
+export const saveCampaignWorkflowState = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      accessToken: string;
+      campaignId: string;
+      approvedAngleIds?: string[];
+      competitorNotes?: string;
+      workflowStage?: number;
+    }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          campaignId: z.string().min(1),
+          approvedAngleIds: z.array(z.string()).max(12).optional(),
+          competitorNotes: z.string().max(1000).optional(),
+          workflowStage: z.number().int().min(1).max(5).optional(),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const cfg = getSupabaseServerConfig();
+    if (!cfg) {
+      const camp = getDevStores().campaigns.get(data.campaignId);
+      if (!camp || camp.userId !== verified.id) throw new Error('Campaign not found.');
+      camp.brandKitSnapshot = {
+        ...(camp.brandKitSnapshot || {}),
+        ...(data.approvedAngleIds !== undefined ? { approvedAngleIds: data.approvedAngleIds } : {}),
+        ...(data.competitorNotes !== undefined ? { competitorNotes: data.competitorNotes } : {}),
+        ...(data.workflowStage !== undefined ? { workflowStage: data.workflowStage } : {}),
+      };
+      getDevStores().campaigns.set(camp.id, camp);
+      return { brandKitSnapshot: camp.brandKitSnapshot };
+    }
+
+    const res = await supabaseRest<Array<{ id: string; brand_kit_snapshot: CampaignBriefSnapshot }>>(
+      `marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}&user_id=eq.${encodeURIComponent(verified.id)}&limit=1`
+    );
+    const row = Array.isArray(res.data) ? res.data[0] : undefined;
+    if (!row) throw new Error('Campaign not found.');
+
+    const updatedSnapshot: CampaignBriefSnapshot = {
+      ...(row.brand_kit_snapshot || {}),
+      ...(data.approvedAngleIds !== undefined ? { approvedAngleIds: data.approvedAngleIds } : {}),
+      ...(data.competitorNotes !== undefined ? { competitorNotes: data.competitorNotes } : {}),
+      ...(data.workflowStage !== undefined ? { workflowStage: data.workflowStage } : {}),
+    };
+
+    await supabaseRest(`marketing_campaigns?id=eq.${encodeURIComponent(data.campaignId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        brand_kit_snapshot: updatedSnapshot,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+
+    return { brandKitSnapshot: updatedSnapshot };
   });
