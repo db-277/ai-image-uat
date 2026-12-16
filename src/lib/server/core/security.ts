@@ -1,3 +1,5 @@
+import { getSupabaseServerConfig, supabaseRest } from './supabase-admin';
+
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
 const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const ALLOWED_UPSTREAM_HOSTS = new Set([
@@ -136,6 +138,48 @@ export function checkRateLimit(
   timestamps.push(now);
   rateBuckets.set(key, timestamps);
   return { allowed: true, retryAfterSeconds: 0 };
+}
+
+/**
+ * Global edge-safe rate limiter backed by Supabase Postgres when configured,
+ * with fast in-memory pre-check on the current Worker isolate.
+ */
+export async function checkDistributedRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  const local = checkRateLimit(key, maxRequests, windowMs);
+  if (!local.allowed) return local;
+
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return local;
+
+  try {
+    const windowSeconds = Math.max(1, Math.ceil(windowMs / 1000));
+    const res = await supabaseRest<Array<{ allowed: boolean; retry_after_seconds: number }>>(
+      'rpc/check_distributed_rate_limit',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          p_key: key,
+          p_max_requests: maxRequests,
+          p_window_seconds: windowSeconds,
+        }),
+      }
+    );
+    const row = Array.isArray(res.data) ? res.data[0] : undefined;
+    if (res.ok && row && typeof row.allowed === 'boolean') {
+      return {
+        allowed: row.allowed,
+        retryAfterSeconds: row.retry_after_seconds || 0,
+      };
+    }
+  } catch {
+    // Fail open on transient DB errors; in-memory limiter still protects isolate
+  }
+
+  return local;
 }
 
 /**

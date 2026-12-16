@@ -1,7 +1,7 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { CREDIT_COSTS } from '../plans';
-import { checkRateLimit } from './core/security';
+import { checkDistributedRateLimit } from './core/security';
 import {
   getSupabaseServerConfig,
   supabaseRest,
@@ -659,7 +659,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
 
-    const rl = checkRateLimit(`campaign_create:${verified.id}`, 10, 60 * 60 * 1000);
+    const rl = await checkDistributedRateLimit(`campaign_create:${verified.id}`, 10, 60 * 60 * 1000);
     if (!rl.allowed) {
       throw new Error(`Rate limit reached. Retry in ${rl.retryAfterSeconds}s.`);
     }
@@ -802,10 +802,17 @@ export const listMyCampaigns = createServerFn({ method: 'POST' })
       const campaigns = Array.from(stores.campaigns.values()).filter(
         (c) => c.userId === verified.id
       );
+      const ownedIds = new Set(campaigns.map((c) => c.id));
+      const messagesByCampaign = Object.fromEntries(
+        Array.from(stores.messages.entries()).filter(([id]) => ownedIds.has(id))
+      );
+      const checkinsByCampaign = Object.fromEntries(
+        Array.from(stores.checkins.entries()).filter(([id]) => ownedIds.has(id))
+      );
       return {
         campaigns,
-        messagesByCampaign: Object.fromEntries(stores.messages.entries()),
-        checkinsByCampaign: Object.fromEntries(stores.checkins.entries()),
+        messagesByCampaign,
+        checkinsByCampaign,
       };
     }
 
@@ -928,6 +935,11 @@ export const sendCampaignPartnerMessage = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const rlChat = await checkDistributedRateLimit(`campaign_chat:${verified.id}`, 40, 60 * 60 * 1000);
+    if (!rlChat.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rlChat.retryAfterSeconds}s.`);
+    }
 
     const cfg = getSupabaseServerConfig();
     let campaign: CampaignRecord | undefined;
@@ -1073,6 +1085,11 @@ export const runWeeklyGrowthCheckin = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const rlCheckin = await checkDistributedRateLimit(`campaign_checkin:${verified.id}`, 15, 60 * 60 * 1000);
+    if (!rlCheckin.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rlCheckin.retryAfterSeconds}s.`);
+    }
 
     const cfg = getSupabaseServerConfig();
     let checkinsUsed = 0;
@@ -1261,6 +1278,11 @@ export const parseCampaignIntent = createServerFn({ method: 'POST' })
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
 
+    const rlIntent = await checkDistributedRateLimit(`intent_parse:${verified.id}`, 30, 60 * 60 * 1000);
+    if (!rlIntent.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rlIntent.retryAfterSeconds}s.`);
+    }
+
     const text = data.message.trim();
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (apiKey) {
@@ -1376,6 +1398,11 @@ export const generateCampaignPromoVisual = createServerFn({ method: 'POST' })
   .handler(async ({ data }) => {
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const rlVisual = await checkDistributedRateLimit(`promo_visual:${verified.id}`, 20, 60 * 60 * 1000);
+    if (!rlVisual.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rlVisual.retryAfterSeconds}s.`);
+    }
 
     const creditCost = CREDIT_COSTS.IMAGE_1K; // 1 Credit
     const renderId = crypto.randomUUID();

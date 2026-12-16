@@ -20,6 +20,7 @@ vi.mock('@tanstack/react-start', () => ({
 }));
 
 import * as supabaseAdmin from '../server/core/supabase-admin';
+import { resetSecurityLimitersForTests } from '../server/core/security';
 import * as walletServer from '../server/wallet';
 import * as marketResearch from '../server/market-research';
 import {
@@ -49,6 +50,7 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
     delete process.env.TAVILY_API_KEY;
     delete process.env.VITE_SUPABASE_URL;
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    resetSecurityLimitersForTests();
 
     // Clear global research & dev campaign caches between tests
     const g = globalThis as Record<string, unknown>;
@@ -253,6 +255,25 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
           data: { accessToken: 'bad-token', message: 'Launch saree in Mumbai' },
         })
       ).rejects.toThrow(/Unauthorized/i);
+    });
+
+    it('[NEGATIVE] enforces 30/hr rate limit on parseCampaignIntent against bot spam', async () => {
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+        id: 'bot-user',
+        email: 'bot@atelier.studio',
+      });
+
+      for (let i = 0; i < 30; i++) {
+        await parseCampaignIntent({
+          data: { accessToken: 'valid-token', message: 'Launch saree in Mumbai' },
+        });
+      }
+
+      await expect(
+        parseCampaignIntent({
+          data: { accessToken: 'valid-token', message: 'Launch saree in Mumbai' },
+        })
+      ).rejects.toThrow(/Rate limit reached/i);
     });
   });
 
