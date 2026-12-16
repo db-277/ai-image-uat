@@ -28,6 +28,7 @@ import { Route as AdminModerationRouteImport } from './routes/admin/moderation'
 import { Route as AdminPlansRouteImport } from './routes/admin/plans'
 import { Route as AdminProfileRouteImport } from './routes/admin/profile'
 import { Route as AdminProvidersRouteImport } from './routes/admin/providers'
+import { Route as AdminQaRouteImport } from './routes/admin/qa'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppBillingRouteImport } from './routes/app/billing'
@@ -135,6 +136,11 @@ const AdminProvidersRoute = AdminProvidersRouteImport.update({
   path: '/providers',
   getParentRoute: () => AdminRouteRoute,
 } as any)
+const AdminQaRoute = AdminQaRouteImport.update({
+  id: '/qa',
+  path: '/qa',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -210,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/admin/plans': typeof AdminPlansRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/providers': typeof AdminProvidersRoute
+  '/admin/qa': typeof AdminQaRoute
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
@@ -240,6 +247,7 @@ export interface FileRoutesByTo {
   '/admin/plans': typeof AdminPlansRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/providers': typeof AdminProvidersRoute
+  '/admin/qa': typeof AdminQaRoute
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
@@ -273,6 +281,7 @@ export interface FileRoutesById {
   '/admin/plans': typeof AdminPlansRoute
   '/admin/profile': typeof AdminProfileRoute
   '/admin/providers': typeof AdminProvidersRoute
+  '/admin/qa': typeof AdminQaRoute
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
@@ -307,6 +316,7 @@ export interface FileRouteTypes {
     | '/admin/plans'
     | '/admin/profile'
     | '/admin/providers'
+    | '/admin/qa'
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
@@ -337,6 +347,7 @@ export interface FileRouteTypes {
     | '/admin/plans'
     | '/admin/profile'
     | '/admin/providers'
+    | '/admin/qa'
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
@@ -369,6 +380,7 @@ export interface FileRouteTypes {
     | '/admin/plans'
     | '/admin/profile'
     | '/admin/providers'
+    | '/admin/qa'
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
@@ -532,6 +544,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminProvidersRouteImport
       parentRoute: typeof AdminRouteRoute
     }
+    '/admin/qa': {
+      id: '/admin/qa'
+      path: '/qa'
+      fullPath: '/admin/qa'
+      preLoaderRoute: typeof AdminQaRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
     '/admin/users': {
       id: '/admin/users'
       path: '/users'
@@ -620,6 +639,7 @@ interface AdminRouteRouteChildren {
   AdminPlansRoute: typeof AdminPlansRoute
   AdminProfileRoute: typeof AdminProfileRoute
   AdminProvidersRoute: typeof AdminProvidersRoute
+  AdminQaRoute: typeof AdminQaRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
@@ -632,6 +652,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminPlansRoute: AdminPlansRoute,
   AdminProfileRoute: AdminProfileRoute,
   AdminProvidersRoute: AdminProvidersRoute,
+  AdminQaRoute: AdminQaRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

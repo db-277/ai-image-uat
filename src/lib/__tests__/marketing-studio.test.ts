@@ -21,6 +21,7 @@ vi.mock('@tanstack/react-start', () => ({
 
 import * as supabaseAdmin from '../server/core/supabase-admin';
 import { resetSecurityLimitersForTests } from '../server/core/security';
+import { runAdminQaDiagnosticsServerFn } from '../server/admin-qa';
 import * as walletServer from '../server/wallet';
 import * as marketResearch from '../server/market-research';
 import {
@@ -722,6 +723,49 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
           },
         })
       ).rejects.toThrow();
+    });
+  });
+
+  // =========================================================================
+  // 5. ADMIN E2E QA DIAGNOSTICS SUITE (POSITIVE + NEGATIVE)
+  // =========================================================================
+  describe('Admin E2E QA Diagnostics Suite (admin-qa.ts)', () => {
+    it('[POSITIVE] runs full backend QA probes with 0 failures for verified admin owner', async () => {
+      vi.spyOn(supabaseAdmin, 'requireAdminSession').mockResolvedValue({
+        ok: true,
+        email: 'dbhatt929@gmail.com',
+      });
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue(null);
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/rest/v1/')) {
+          return new Response(JSON.stringify({ message: 'permission denied' }), { status: 401 });
+        }
+        return new Response(JSON.stringify({ rates: { INR: 84.5 } }), { status: 200 });
+      }) as typeof fetch;
+
+      const report = await runAdminQaDiagnosticsServerFn({
+        data: { adminEmail: 'dbhatt929@gmail.com', accessToken: 'owner-token' },
+      });
+
+      expect(report.checks.filter((c) => c.status === 'FAIL')).toEqual([]);
+      expect(report.failed).toBe(0);
+      expect(report.passed).toBeGreaterThanOrEqual(7);
+      expect(report.checks.some((c) => c.caseType === 'POSITIVE')).toBe(true);
+      expect(report.checks.some((c) => c.caseType === 'NEGATIVE')).toBe(true);
+    });
+
+    it('[NEGATIVE] blocks non-owner from executing Admin QA Diagnostics', async () => {
+      vi.spyOn(supabaseAdmin, 'requireAdminSession').mockResolvedValue({
+        ok: false,
+        error: 'Forbidden: non-owner account',
+      });
+
+      await expect(
+        runAdminQaDiagnosticsServerFn({
+          data: { adminEmail: 'attacker@example.com' },
+        })
+      ).rejects.toThrow(/Forbidden/i);
     });
   });
 });
