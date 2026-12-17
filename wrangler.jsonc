@@ -6,7 +6,9 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
-    "ADMIN_OWNER_EMAIL": "dbhatt929@gmail.com"
+    "ADMIN_OWNER_EMAIL": "dbhatt929@gmail.com",
+    "VITE_SUPABASE_URL": "https://xdldpicqbirzbtzsvgec.supabase.co",
+    "VITE_SUPABASE_ANON_KEY": "sb_publishable_Ug7Vaaw-bW6waHlpsfTR6A_2AZZRgpH"
   },
   "env": {
     "staging": {
