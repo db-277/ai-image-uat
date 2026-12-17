@@ -137,23 +137,23 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(screen.getByText('SS26-099')).toBeTruthy();
   });
 
-  it('CampaignComposer renders SOLO-style interactive kickoff studio', () => {
+  it('CampaignComposer renders clean Garment-to-Instagram Promotional Studio', () => {
     render(<CampaignComposer />);
 
-    expect(screen.getByText('Promotional Growth Studio')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /New Campaign \(5 Cr\)/i }));
-    expect(screen.getByText('What are we promoting and where?')).toBeTruthy();
+    expect(screen.getByText('Garment to Ready-to-Post Content')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Create Content \(5 Cr\)/i }));
+    expect(screen.getByText(/Step 1 · Pick Your Garment/i)).toBeTruthy();
     fireEvent.change(
-      screen.getByPlaceholderText(/Type any product, city\/country, language, and goal/i),
-      { target: { value: 'Monsoon Silk Monograph in Surat in Gujarati' } }
+      screen.getByPlaceholderText(/Festive mulberry silk saree/i),
+      { target: { value: 'Emerald silk saree for Diwali in Surat' } }
     );
     expect(
       (
         screen.getByPlaceholderText(
-          /Type any product, city\/country, language, and goal/i
-        ) as HTMLInputElement
+          /Festive mulberry silk saree/i
+        ) as HTMLTextAreaElement
       ).value
-    ).toBe('Monsoon Silk Monograph in Surat in Gujarati');
+    ).toBe('Emerald silk saree for Diwali in Surat');
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

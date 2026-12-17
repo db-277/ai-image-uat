@@ -1,16 +1,15 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   ArrowUpRight,
   Calendar,
   Check,
   CheckCircle2,
   Copy,
   Download,
-  FileText,
   Globe2,
   Image as ImageIcon,
+  Instagram,
   Loader2,
   Lock,
   MessageSquare,
@@ -18,7 +17,6 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
-  Target,
   TrendingUp,
   Video,
 } from 'lucide-react';
@@ -39,13 +37,10 @@ import {
   listMyCampaigns,
   MAX_CAMPAIGN_CHAT_TURNS,
   MAX_CAMPAIGN_WEEKLY_CHECKINS,
-  parseCampaignIntent,
   runWeeklyGrowthCheckin,
-  saveCampaignWorkflowState,
   sendCampaignPartnerMessage,
   type CampaignMessageRecord,
   type CampaignRecord,
-  type ParsedCampaignIntent,
   type PromotionalAssetItem,
   type WeeklyCheckinRecord,
 } from '../../lib/server/marketing-agent';
@@ -65,27 +60,25 @@ import {
 
 export const Route = createFileRoute('/app/campaigns')({ component: CampaignComposer });
 
-type BoardStage = 1 | 2 | 3 | 4 | 5;
+type StudioFilter =
+  | 'all'
+  | 'ad_photo'
+  | 'carousel'
+  | 'story'
+  | 'before_after'
+  | 'informative'
+  | 'reels'
+  | 'meta_ad'
+  | 'approvals'
+  | 'audit';
 
-const BOARD_STAGES: Array<{ stage: BoardStage; label: string }> = [
-  { stage: 1, label: '1. Trends & Ad Spy' },
-  { stage: 2, label: '2. Produce & Publish Kit' },
-  { stage: 3, label: '3. Meta Ads & Growth Report' },
-  { stage: 4, label: '4. Weekly Growth Audit' },
-  { stage: 5, label: '5. Approval Inbox' },
-];
-
-const EXAMPLE_STARTERS = [
-  'Launch my festive silk saree drop in Surat & Ahmedabad in Gujarati for sales',
-  'Drive D2C orders for tailored kurtis in Delhi NCR, Hinglish copy, ₹50k/mo budget',
-  'Promote our resort linen co-ord set in London & Dubai in English',
-];
-
-interface KickoffTurn {
-  id: string;
-  role: 'user' | 'assistant';
-  text: string;
-}
+const FORMAT_OPTIONS = [
+  { id: 'ad_photo', label: 'Instagram Post (4:5)' },
+  { id: 'carousel', label: 'Carousel (4:5)' },
+  { id: 'story', label: 'Instagram Story (9:16)' },
+  { id: 'reels', label: '15s Reel (9:16)' },
+  { id: 'meta_ad', label: 'Meta Paid Ad' },
+] as const;
 
 export function CampaignComposer() {
   const navigate = useNavigate();
@@ -100,45 +93,60 @@ export function CampaignComposer() {
   const [wallet, setWallet] = useState<WalletSnapshot | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignRecord[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [activeStage, setActiveStage] = useState<BoardStage>(1);
+  const [activeFilter, setActiveFilter] = useState<StudioFilter>('all');
   const [messagesByCampaign, setMessagesByCampaign] = useState<Record<string, CampaignMessageRecord[]>>({});
   const [checkinsByCampaign, setCheckinsByCampaign] = useState<Record<string, WeeklyCheckinRecord[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  // Brand Profile & Approvals
   const [brandProfile, setBrandProfile] = useState<BrandProfileRecord | null>(null);
   const [isBrandModalOpen, setIsBrandModalOpen] = useState(false);
   const [approvals, setApprovals] = useState<ContentApprovalItem[]>([]);
   const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(null);
 
-  // Pure Conversational Kickoff State (zero forms, zero locked presets)
-  const [isKickoffOpen, setIsKickoffOpen] = useState(false);
-  const [kickoffInput, setKickoffInput] = useState('');
-  const [kickoffTurns, setKickoffTurns] = useState<KickoffTurn[]>([]);
-  const [parsedIntent, setParsedIntent] = useState<ParsedCampaignIntent | null>(null);
-  const [isParsingIntent, setIsParsingIntent] = useState(false);
-  const [isStartingCampaign, setIsStartingCampaign] = useState(false);
-  const [showLookPicker, setShowLookPicker] = useState(false);
+  // Step 1: Clean Garment-to-Instagram Creator State
+  const [isCreating, setIsCreating] = useState(false);
   const [attachedAssetUrls, setAttachedAssetUrls] = useState<string[]>([]);
+  const [selectedFormats, setSelectedFormats] = useState<string[]>([
+    'ad_photo',
+    'carousel',
+    'story',
+    'reels',
+    'meta_ad',
+  ]);
+  const [productBrief, setProductBrief] = useState('');
+  const [targetRegion, setTargetRegion] = useState('Mumbai & Delhi NCR');
+  const [countryCode, setCountryCode] = useState('IN');
+  const [language, setLanguage] = useState('English');
+  const [objective, setObjective] = useState<'sales' | 'launch' | 'awareness' | 'leads'>('sales');
+  const [competitors, setCompetitors] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Active Campaign Interactive State
-  const [competitorNotesInput, setCompetitorNotesInput] = useState('');
-  const [isSavingState, setIsSavingState] = useState(false);
+  // Visual / Reel / Meta / Chat / Audit state
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
-
-  // Partner Chat State
+  const [reelModalScript, setReelModalScript] = useState<string | null>(null);
+  const [isPushingMetaAd, setIsPushingMetaAd] = useState(false);
+  const [showTrendsDrawer, setShowTrendsDrawer] = useState(true);
   const [chatInput, setChatInput] = useState('');
   const [isSendingChat, setIsSendingChat] = useState(false);
 
-  // Weekly Growth Audit State
+  // Weekly Audit inputs
   const [reachInput, setReachInput] = useState(25000);
   const [ctrInput, setCtrInput] = useState(1.65);
   const [spendInput, setSpendInput] = useState(12500);
   const [conversionsInput, setConversionsInput] = useState(42);
   const [isRunningCheckin, setIsRunningCheckin] = useState(false);
 
-  // Video Reel & Meta Ads State
-  const [reelModalScript, setReelModalScript] = useState<string | null>(null);
-  const [isPushingMetaAd, setIsPushingMetaAd] = useState(false);
+  const getAccessToken = async (): Promise<string | null> => {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) return data.session.access_token;
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed.session?.access_token) return refreshed.session.access_token;
+    }
+    return tokenStorage.getAccessToken() || null;
+  };
 
   useEffect(() => {
     void syncUserCreationsFromServer();
@@ -168,18 +176,11 @@ export function CampaignComposer() {
         setCheckinsByCampaign(listRes.checkinsByCampaign || {});
         if (listRes.campaigns[0]) {
           setSelectedId(listRes.campaigns[0].id);
-          const savedStage = listRes.campaigns[0].brandKitSnapshot?.workflowStage;
-          if (savedStage && savedStage >= 1 && savedStage <= 5) {
-            setActiveStage(savedStage as BoardStage);
-          }
-          setCompetitorNotesInput(listRes.campaigns[0].brandKitSnapshot?.competitorNotes || '');
         }
       } catch (err) {
         if (active) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : 'Could not sync Marketing Studio session with server.'
+            err instanceof Error ? err.message : 'Could not load Instagram Studio session.'
           );
         }
       } finally {
@@ -194,13 +195,12 @@ export function CampaignComposer() {
 
   const selectedCampaign = campaigns.find((c) => c.id === selectedId) || campaigns[0] || null;
   const hasMarketingAccess = wallet ? wallet.marketingAccess : true;
+  const showCreator = isCreating || (!isLoading && !selectedCampaign);
 
-  const approvedAngleIds = useMemo(() => {
-    if (!selectedCampaign) return [];
-    const saved = selectedCampaign.brandKitSnapshot?.approvedAngleIds;
-    if (saved && saved.length > 0) return saved;
-    return (selectedCampaign.researchBrief?.scrapedAds || []).slice(0, 2).map((a) => a.id);
-  }, [selectedCampaign]);
+  const primaryGarmentPreview =
+    selectedCampaign?.brandKitSnapshot?.attachedAssetUrls?.[0] ||
+    historyItems[0]?.renderImage ||
+    '';
 
   const copyText = (text: string, key: string) => {
     void navigator.clipboard?.writeText(text);
@@ -211,90 +211,60 @@ export function CampaignComposer() {
 
   const toggleAsset = (url: string) => {
     setAttachedAssetUrls((prev) =>
-      prev.includes(url) ? prev.filter((u) => u !== url) : prev.length < 6 ? [...prev, url] : prev
+      prev.includes(url) ? prev.filter((u) => u !== url) : prev.length < 4 ? [...prev, url] : prev
     );
   };
 
-  const getAccessToken = async (): Promise<string | null> => {
-    if (supabase) {
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.access_token) return data.session.access_token;
-      const { data: refreshed } = await supabase.auth.refreshSession();
-      if (refreshed.session?.access_token) return refreshed.session.access_token;
-    }
-    return tokenStorage.getAccessToken() || null;
+  const toggleFormat = (id: string) => {
+    setSelectedFormats((prev) =>
+      prev.includes(id)
+        ? prev.length > 1
+          ? prev.filter((f) => f !== id)
+          : prev
+        : [...prev, id]
+    );
   };
 
-  const handleKickoffSend = async () => {
-    const text = kickoffInput.trim();
-    if (!text) return;
+  const handleGenerateCampaign = async () => {
+    const cleanBrief = productBrief.trim();
+    if (cleanBrief.length < 3) {
+      toast.error('Describe your garment or collection before generating.');
+      return;
+    }
     const token = await getAccessToken();
     if (!token) {
-      toast.error('Session expired — please click Sign out in the sidebar and sign in again.');
+      toast.error('Session expired — please Sign out in the sidebar and sign in again.');
       return;
     }
 
-    const nextTurns: KickoffTurn[] = [
-      ...kickoffTurns,
-      { id: `u-${Date.now()}`, role: 'user', text },
-    ];
-    setKickoffTurns(nextTurns);
-    setKickoffInput('');
-    setIsParsingIntent(true);
-
-    try {
-      const combinedContext = nextTurns
-        .filter((t) => t.role === 'user')
-        .map((t) => t.text)
-        .join('. ');
-      const intent = await parseCampaignIntent({
-        data: { accessToken: token, message: combinedContext },
-      });
-      setParsedIntent(intent);
-      setKickoffTurns((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: intent.ready ? intent.confirmationSummary : intent.followUpQuestion,
-        },
-      ]);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not understand brief.');
-    } finally {
-      setIsParsingIntent(false);
-    }
-  };
-
-  const handleConfirmLaunchCampaign = async () => {
-    if (!parsedIntent) return;
-    const token = await getAccessToken();
-    if (!token) return;
-
-    setIsStartingCampaign(true);
+    setIsSubmitting(true);
     try {
       const res = await createMarketingCampaign({
         data: {
           accessToken: token,
-          title: parsedIntent.title || parsedIntent.productNiche.slice(0, 64),
-          targetRegion: parsedIntent.targetRegion || 'Global',
-          countryCode: parsedIntent.countryCode || 'IN',
-          language: parsedIntent.language || 'English',
-          industryNiche: parsedIntent.productNiche,
-          objective: parsedIntent.objective || 'sales',
-          competitors: parsedIntent.competitors || undefined,
-          attachedAssetUrls,
+          title: cleanBrief.slice(0, 68),
+          targetRegion: targetRegion.trim() || 'Global',
+          countryCode: countryCode.trim().toUpperCase() || 'IN',
+          language: language.trim() || 'English',
+          industryNiche: cleanBrief,
+          objective,
+          brandName: brandProfile?.brandName,
+          brandTone: brandProfile?.tone,
+          competitors: competitors.trim() || undefined,
+          attachedAssetUrls:
+            attachedAssetUrls.length > 0
+              ? attachedAssetUrls
+              : historyItems[0]?.renderImage
+                ? [historyItems[0].renderImage]
+                : [],
         },
       });
       setCampaigns((prev) => [res.campaign, ...prev]);
       setSelectedId(res.campaign.id);
-      setActiveStage(1);
-      setIsKickoffOpen(false);
-      setKickoffTurns([]);
-      setParsedIntent(null);
-      setAttachedAssetUrls([]);
-      setShowLookPicker(false);
-      setCompetitorNotesInput('');
+      setActiveFilter('all');
+      setIsCreating(false);
+      setProductBrief('');
+      setCompetitors('');
       if (typeof res.totalCreditsAfter === 'number') {
         updateCreditBalance(res.totalCreditsAfter);
         setWallet((w) =>
@@ -307,85 +277,11 @@ export function CampaignComposer() {
             : w
         );
       }
-      toast.success(`Trends & Promotional Studio ready (${CAMPAIGN_CREDIT_COST} Cr).`);
+      toast.success(`Instagram Promotional Kit ready (${CAMPAIGN_CREDIT_COST} Cr).`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to generate campaign.');
+      toast.error(err instanceof Error ? err.message : 'Failed to create Instagram kit.');
     } finally {
-      setIsStartingCampaign(false);
-    }
-  };
-
-  const persistWorkflowUpdate = async (patch: {
-    approvedAngleIds?: string[];
-    competitorNotes?: string;
-    workflowStage?: BoardStage;
-  }) => {
-    if (!selectedCampaign) return;
-    setCampaigns((prev) =>
-      prev.map((c) =>
-        c.id === selectedCampaign.id
-          ? {
-              ...c,
-              brandKitSnapshot: {
-                ...(c.brandKitSnapshot || {}),
-                ...patch,
-              },
-            }
-          : c
-      )
-    );
-    const token = await getAccessToken();
-    if (!token) return;
-    setIsSavingState(true);
-    try {
-      await saveCampaignWorkflowState({
-        data: { accessToken: token, campaignId: selectedCampaign.id, ...patch },
-      });
-    } catch {
-      // Optimistic state preserved
-    } finally {
-      setIsSavingState(false);
-    }
-  };
-
-  const toggleAngleSelection = (adId: string) => {
-    const next = approvedAngleIds.includes(adId)
-      ? approvedAngleIds.filter((id) => id !== adId)
-      : [...approvedAngleIds, adId];
-    void persistWorkflowUpdate({ approvedAngleIds: next });
-  };
-
-  const handleAdvanceStage = (nextStage: BoardStage, message?: string) => {
-    setActiveStage(nextStage);
-    void persistWorkflowUpdate({ workflowStage: nextStage });
-    if (message) toast.success(message);
-  };
-
-  const handleSendToApproval = async (asset: PromotionalAssetItem) => {
-    if (!selectedCampaign) return;
-    const token = await getAccessToken();
-    if (!token) return;
-    setSubmittingApprovalId(asset.id);
-    try {
-      const created = await submitDraftToApprovalInbox({
-        data: {
-          accessToken: token,
-          campaignId: selectedCampaign.id,
-          assetId: asset.id,
-          formatLabel: asset.formatLabel,
-          title: asset.title,
-          caption: asset.caption,
-          hashtags: asset.hashtags,
-          cta: asset.cta,
-          mediaUrl: asset.generatedImageUrl || '',
-        },
-      });
-      setApprovals((prev) => [created, ...prev]);
-      toast.success('Sent to Approval Inbox (0 Cr).');
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to submit for approval.');
-    } finally {
-      setSubmittingApprovalId(null);
+      setIsSubmitting(false);
     }
   };
 
@@ -421,11 +317,39 @@ export function CampaignComposer() {
       if (typeof res.totalCreditsAfter === 'number') {
         updateCreditBalance(res.totalCreditsAfter);
       }
-      toast.success(`${asset.formatLabel} visual generated (1 Cr).`);
+      toast.success(`Fresh scene generated for ${asset.formatLabel} (1 Cr).`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to generate visual.');
     } finally {
       setGeneratingAssetId(null);
+    }
+  };
+
+  const handleSendToApproval = async (asset: PromotionalAssetItem) => {
+    if (!selectedCampaign) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    setSubmittingApprovalId(asset.id);
+    try {
+      const created = await submitDraftToApprovalInbox({
+        data: {
+          accessToken: token,
+          campaignId: selectedCampaign.id,
+          assetId: asset.id,
+          formatLabel: asset.formatLabel,
+          title: asset.title,
+          caption: asset.caption,
+          hashtags: asset.hashtags,
+          cta: asset.cta,
+          mediaUrl: asset.generatedImageUrl || primaryGarmentPreview,
+        },
+      });
+      setApprovals((prev) => [created, ...prev]);
+      toast.success('Sent to Approval Inbox (0 Cr).');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to send to approval.');
+    } finally {
+      setSubmittingApprovalId(null);
     }
   };
 
@@ -453,13 +377,12 @@ export function CampaignComposer() {
     }
   };
 
-  const handleSendChat = async (overrideMessage?: string) => {
-    const text = (overrideMessage ?? chatInput).trim();
+  const handleSendChat = async () => {
+    const text = chatInput.trim();
     if (!selectedCampaign || !text) return;
     const token = await getAccessToken();
     if (!token) return;
-
-    if (!overrideMessage) setChatInput('');
+    setChatInput('');
     setIsSendingChat(true);
 
     const optimisticUser: CampaignMessageRecord = {
@@ -498,7 +421,6 @@ export function CampaignComposer() {
     if (!selectedCampaign) return;
     const token = await getAccessToken();
     if (!token) return;
-
     setIsRunningCheckin(true);
     try {
       const res = await runWeeklyGrowthCheckin({
@@ -522,65 +444,42 @@ export function CampaignComposer() {
       );
       toast.success(`Week ${res.checkin.weekNumber} growth verdict ready.`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Failed to run growth audit.');
+      toast.error(err instanceof Error ? err.message : 'Failed to run audit.');
     } finally {
       setIsRunningCheckin(false);
     }
   };
 
-  const handleDownloadGrowthReport = () => {
-    if (!selectedCampaign) return;
-    const gp = selectedCampaign.playbook?.growthProjections;
-    const lines = [
-      `# ATELIER GROWTH & PUBLISH REPORT — ${selectedCampaign.title}`,
-      `Region: ${selectedCampaign.targetRegion} (${selectedCampaign.countryCode}) | Language: ${selectedCampaign.language} | Objective: ${selectedCampaign.objective}`,
-      '',
-      `## 1. End-to-End Funnel Projections`,
-      `- Target Reach: ${gp?.targetReach || '45,000 – 75,000'}`,
-      `- Est. Impressions: ${gp?.estImpressions || '90,000 – 145,000'}`,
-      `- Target CTR: ${gp?.targetCtr || '1.6% – 2.4%'}`,
-      `- Est. CPC / CPA: ${gp?.estCpc || '₹9–₹16'} / ${gp?.estCpa || '₹320–₹580'}`,
-      `- Target ROAS: ${gp?.targetRoas || '3.0x – 4.2x'}`,
-      `- Budget Split: ${gp?.budgetSplit || '65% Prospecting · 25% Retargeting · 10% Stories'}`,
-      '',
-      `## 2. Multi-Format Publish Kit`,
-      ...(selectedCampaign.playbook?.promotionalAssets || []).map(
-        (a) =>
-          `### ${a.formatLabel}: ${a.title}\n- Where: ${a.whereToPost}\n- When: ${a.whenToPost}\n- How: ${a.howToPublish}\n- Hook: ${a.hook}\n- Caption:\n${a.caption}\n- Hashtags: ${a.hashtags.join(' ')}\n- CTA: ${a.cta}\n`
-      ),
-      `## 3. Meta Ads Setup`,
-      `- Objective: ${selectedCampaign.playbook?.metaAdsPlan?.objective}`,
-      `- Placement: ${selectedCampaign.playbook?.metaAdsPlan?.placement || 'Advantage+ Placements'}`,
-      `- Budget: ${selectedCampaign.playbook?.metaAdsPlan?.dailyBudgetSuggestion}`,
-      `- Headline: ${selectedCampaign.playbook?.metaAdsPlan?.headline}`,
-      `- Primary Text: ${selectedCampaign.playbook?.metaAdsPlan?.primaryText}`,
-    ];
-    const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${selectedCampaign.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-growth-report.md`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success('Growth Report downloaded.');
-  };
+  const visibleAssets = useMemo(() => {
+    const all = selectedCampaign?.playbook?.promotionalAssets || [];
+    if (
+      activeFilter === 'ad_photo' ||
+      activeFilter === 'carousel' ||
+      activeFilter === 'story' ||
+      activeFilter === 'before_after' ||
+      activeFilter === 'informative'
+    ) {
+      return all.filter((a) => a.format === activeFilter);
+    }
+    return all;
+  }, [selectedCampaign, activeFilter]);
 
-  const showKickoffView = isKickoffOpen || (!isLoading && !selectedCampaign);
+  const pendingApprovalsCount = approvals.filter((a) => a.status === 'pending').length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 pb-16">
-      {/* Top Header */}
+    <div className="mx-auto max-w-6xl space-y-6 pb-16">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-            ATELIER MARKETING PARTNER
+            ATELIER INSTAGRAM &amp; META STUDIO
           </p>
           <h1 className="mt-0.5 font-serif text-2xl font-normal tracking-tight text-zinc-900">
-            Promotional Growth Studio
+            Garment to Ready-to-Post Content
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
           {wallet && (
             <span className="rounded-full border border-zinc-200 bg-white px-3 py-1 font-mono text-[11px] text-zinc-700">
               {wallet.campaignsUsedThisMonth} / {wallet.campaignQuota} campaigns
@@ -593,39 +492,35 @@ export function CampaignComposer() {
           >
             <ShieldCheck size={14} /> Brand Profile
           </button>
-          {showKickoffView && selectedCampaign ? (
+          {showCreator && selectedCampaign ? (
             <button
               type="button"
-              onClick={() => setIsKickoffOpen(false)}
+              onClick={() => setIsCreating(false)}
               className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
             >
-              Back to Workspace
+              Back to Studio
             </button>
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setKickoffTurns([]);
-                setParsedIntent(null);
-                setIsKickoffOpen(true);
-              }}
+              onClick={() => setIsCreating(true)}
               disabled={!hasMarketingAccess}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
             >
-              <Plus size={14} /> New Campaign ({CAMPAIGN_CREDIT_COST} Cr)
+              <Plus size={14} /> Create Content ({CAMPAIGN_CREDIT_COST} Cr)
             </button>
           )}
         </div>
       </div>
 
-      {/* Starter Studio Plan Gate */}
+      {/* Starter Studio Gate */}
       {!hasMarketingAccess && (
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-amber-200 bg-amber-50 p-4">
           <div className="flex items-start gap-3">
             <Lock size={18} className="mt-0.5 text-amber-700" />
             <div>
               <h2 className="text-sm font-semibold text-zinc-900">
-                Upgrade to Studio Growth or Atelier Pro to unlock Promotional Studio
+                Upgrade to Studio Growth or Atelier Pro to unlock Instagram &amp; Meta Studio
               </h2>
               <p className="mt-0.5 text-xs text-zinc-600">
                 Starter Studio includes Image Generation only (0 Campaigns).
@@ -642,99 +537,26 @@ export function CampaignComposer() {
         </div>
       )}
 
-      {/* PURE CHAT KICKOFF (SOLO-STYLE, FREE TYPING, ZERO LOCKED PRESETS) */}
-      {showKickoffView ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 md:p-10">
-          <div className="mx-auto max-w-2xl space-y-6">
-            <div className="text-center">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-zinc-900 text-white">
-                <Sparkles size={20} />
-              </div>
-              <h2 className="mt-3 font-serif text-2xl text-zinc-900">
-                What are we promoting and where?
+      {/* STEP 1: PICK GARMENT & DEFINE WHAT CONTENT YOU WANT */}
+      {showCreator ? (
+        <div className="rounded-2xl border border-zinc-200 bg-white p-6 md:p-8">
+          <div className="mx-auto max-w-3xl space-y-6">
+            <div>
+              <h2 className="font-serif text-xl text-zinc-900">
+                Step 1 · Pick Your Garment &amp; Define Your Content
               </h2>
               <p className="mt-1 text-xs text-zinc-500">
-                Describe your product, city or country, language, and goal in plain English—I’ll check Google, Instagram &amp; Meta trends and build your publish-ready Photos, Stories, Carousels, Reels &amp; Ads.
+                Choose a generated look from your Studio, pick the Instagram &amp; Ad formats you need, and describe your style &amp; target market. We’ll run accurate market research and build ready-to-post previews.
               </p>
             </div>
 
-            {/* Optional Example Starters (pre-fills input only) */}
-            {kickoffTurns.length === 0 && (
-              <div className="flex flex-wrap justify-center gap-2">
-                {EXAMPLE_STARTERS.map((ex) => (
-                  <button
-                    key={ex}
-                    type="button"
-                    onClick={() => setKickoffInput(ex)}
-                    className="rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-1.5 text-[11px] text-zinc-700 transition hover:border-zinc-900 hover:bg-white"
-                  >
-                    “{ex}”
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {/* Conversational Kickoff Thread */}
-            {kickoffTurns.length > 0 && (
-              <div className="space-y-3 rounded-xl border border-zinc-100 bg-zinc-50 p-4">
-                {kickoffTurns.map((turn) => (
-                  <div
-                    key={turn.id}
-                    className={`rounded-xl px-4 py-2.5 text-xs leading-relaxed ${
-                      turn.role === 'user'
-                        ? 'ml-12 bg-zinc-900 text-white'
-                        : 'mr-12 border border-zinc-200 bg-white text-zinc-800'
-                    }`}
-                  >
-                    {turn.text}
-                  </div>
-                ))}
-
-                {parsedIntent?.ready && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs">
-                    <div>
-                      <strong className="text-zinc-900">
-                        {parsedIntent.productNiche} · {parsedIntent.targetRegion} ({parsedIntent.countryCode}) · {parsedIntent.language}
-                      </strong>
-                      <p className="text-[11px] text-zinc-600">
-                        Click Confirm to run global trend checks &amp; generate your promotional studio ({CAMPAIGN_CREDIT_COST} Cr).
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={isStartingCampaign}
-                      onClick={() => void handleConfirmLaunchCampaign()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-                    >
-                      {isStartingCampaign ? (
-                        <>
-                          <Loader2 size={13} className="animate-spin" /> Building Studio...
-                        </>
-                      ) : (
-                        <>
-                          Confirm &amp; Build Studio ({CAMPAIGN_CREDIT_COST} Cr) <ArrowRight size={13} />
-                        </>
-                      )}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Optional Studio Look Picker Drawer */}
-            {showLookPicker && historyItems.length > 0 && (
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                <div className="mb-2 flex items-center justify-between text-[11px] text-zinc-600">
-                  <span>Select Studio looks to include ({attachedAssetUrls.length} selected)</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowLookPicker(false)}
-                    className="font-medium text-zinc-900"
-                  >
-                    Done
-                  </button>
-                </div>
-                <div className="flex gap-2 overflow-x-auto pb-1">
+            {/* Garment Photo Picker */}
+            <div>
+              <label className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
+                <ImageIcon size={14} /> Pick Garment / Model Look from Creation History
+              </label>
+              {historyItems.length > 0 ? (
+                <div className="flex gap-3 overflow-x-auto pb-1">
                   {historyItems.slice(0, 10).map((item) => {
                     const picked = attachedAssetUrls.includes(item.renderImage);
                     return (
@@ -742,71 +564,168 @@ export function CampaignComposer() {
                         key={item.id}
                         type="button"
                         onClick={() => toggleAsset(item.renderImage)}
-                        className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-lg border ${
-                          picked ? 'border-zinc-900 ring-2 ring-zinc-900/20' : 'border-zinc-200'
+                        className={`relative w-24 shrink-0 overflow-hidden rounded-xl border text-left transition ${
+                          picked
+                            ? 'border-zinc-900 ring-2 ring-zinc-900/20'
+                            : 'border-zinc-200 hover:border-zinc-400'
                         }`}
                       >
                         <img
                           src={item.renderImage}
                           alt={item.title}
-                          className="h-full w-full object-cover"
+                          className="h-24 w-24 object-cover"
                         />
+                        <div className="truncate px-1.5 py-1 text-[10px] text-zinc-700">
+                          {item.title}
+                        </div>
                         {picked && (
-                          <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-900 text-white">
-                            <Check size={10} />
+                          <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-white">
+                            <Check size={11} />
                           </span>
                         )}
                       </button>
                     );
                   })}
                 </div>
-              </div>
-            )}
-
-            {/* Single Clean Composer Bar */}
-            <div className="flex items-center gap-2 rounded-2xl border border-zinc-300 bg-white p-2 shadow-sm focus-within:border-zinc-900">
-              {historyItems.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowLookPicker((v) => !v)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-zinc-200 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                  title="Attach Studio Look"
-                >
-                  <ImageIcon size={14} />
-                  {attachedAssetUrls.length > 0 ? `${attachedAssetUrls.length}` : 'Look'}
-                </button>
+              ) : (
+                <p className="rounded-xl border border-dashed border-zinc-200 p-4 text-xs text-zinc-500">
+                  No looks in Creation History yet—you can still describe your garment below and generate visuals inside the studio.
+                </p>
               )}
-              <input
-                type="text"
-                value={kickoffInput}
-                onChange={(e) => setKickoffInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleKickoffSend();
-                }}
-                disabled={isParsingIntent || !hasMarketingAccess}
-                placeholder="Type any product, city/country, language, and goal..."
-                className="flex-1 bg-transparent px-2 py-2 text-sm focus:outline-none"
-              />
+            </div>
+
+            {/* What Formats to Create */}
+            <div>
+              <label className="mb-2 block text-xs font-semibold text-zinc-800">
+                What do you want to create?
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {FORMAT_OPTIONS.map((fmt) => {
+                  const active = selectedFormats.includes(fmt.id);
+                  return (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() => toggleFormat(fmt.id)}
+                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                        active
+                          ? 'bg-zinc-900 text-white'
+                          : 'border border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400'
+                      }`}
+                    >
+                      {active ? '✓ ' : ''}
+                      {fmt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Free-Text Content & Market Inputs (No Locked Presets) */}
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-zinc-800">
+                  Describe the garment, style vibe &amp; what kind of content you need *
+                </label>
+                <textarea
+                  rows={3}
+                  value={productBrief}
+                  onChange={(e) => setProductBrief(e.target.value)}
+                  placeholder="e.g., Festive mulberry silk saree in emerald green — want luxury wedding styling posts, fabric close-up carousel, and a Diwali offer ad"
+                  className="mt-1.5 w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-zinc-800">
+                    Target City / Region
+                  </label>
+                  <input
+                    value={targetRegion}
+                    onChange={(e) => setTargetRegion(e.target.value)}
+                    placeholder="e.g., Surat, Mumbai, London, Dubai"
+                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-800">Country</label>
+                  <input
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    placeholder="IN / UK / US"
+                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs uppercase"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-800">Language</label>
+                  <input
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    placeholder="English, Gujarati..."
+                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-800">Goal</label>
+                  <select
+                    value={objective}
+                    onChange={(e) =>
+                      setObjective(e.target.value as 'sales' | 'launch' | 'awareness' | 'leads')
+                    }
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
+                  >
+                    <option value="sales">Get Direct Sales / Orders</option>
+                    <option value="launch">New Collection Launch</option>
+                    <option value="awareness">Reach &amp; Brand Awareness</option>
+                    <option value="leads">Wholesale / Bulk Enquiries</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-zinc-800">
+                    Competitor Instagram Handle (optional)
+                  </label>
+                  <input
+                    value={competitors}
+                    onChange={(e) => setCompetitors(e.target.value)}
+                    placeholder="e.g., @raw_mango, @fabindia"
+                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex justify-end border-t border-zinc-100 pt-4">
               <button
                 type="button"
-                disabled={isParsingIntent || !kickoffInput.trim() || !hasMarketingAccess}
-                onClick={() => void handleKickoffSend()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                disabled={isSubmitting || !hasMarketingAccess}
+                onClick={() => void handleGenerateCampaign()}
+                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-6 py-3 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
               >
-                {isParsingIntent ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                Send
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Researching Trends &amp; Building Instagram Kit...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={14} /> Research Trends &amp; Create Content ({CAMPAIGN_CREDIT_COST} Cr)
+                  </>
+                )}
               </button>
             </div>
           </div>
         </div>
       ) : isLoading ? (
         <div className="flex items-center justify-center rounded-2xl border border-zinc-200 bg-white py-20 text-sm text-zinc-500">
-          <Loader2 size={18} className="mr-2 animate-spin" /> Loading Promotional Growth Studio...
+          <Loader2 size={18} className="mr-2 animate-spin" /> Loading your Instagram Studio...
         </div>
       ) : !selectedCampaign ? null : (
-        /* ACTIVE CAMPAIGN SPLIT-SCREEN WORKSPACE */
-        <div className="space-y-4">
-          {/* Campaign Switcher + Stage Stepper */}
+        /* STEP 2 & 3: ACCURATE MARKET RESEARCH STRIP + VISUAL READY-TO-POST PREVIEWS */
+        <div className="space-y-5">
+          {/* Campaign Switcher */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2 overflow-x-auto">
               {campaigns.map((camp) => {
@@ -815,16 +734,7 @@ export function CampaignComposer() {
                   <button
                     key={camp.id}
                     type="button"
-                    onClick={() => {
-                      setSelectedId(camp.id);
-                      const savedStage = camp.brandKitSnapshot?.workflowStage;
-                      setActiveStage(
-                        savedStage && savedStage >= 1 && savedStage <= 4
-                          ? (savedStage as BoardStage)
-                          : 1
-                      );
-                      setCompetitorNotesInput(camp.brandKitSnapshot?.competitorNotes || '');
-                    }}
+                    onClick={() => setSelectedId(camp.id)}
                     className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                       active
                         ? 'border-zinc-900 bg-zinc-900 text-white'
@@ -837,727 +747,531 @@ export function CampaignComposer() {
               })}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 rounded-xl border border-zinc-200 bg-white p-1">
-              {BOARD_STAGES.map((st) => {
-                const active = activeStage === st.stage;
-                const pendingApprovals = approvals.filter((a) => a.status === 'pending').length;
-                return (
-                  <button
-                    key={st.stage}
-                    type="button"
-                    onClick={() => setActiveStage(st.stage)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
-                      active ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-50'
-                    }`}
-                  >
-                    {st.label}
-                    {st.stage === 5 && pendingApprovals > 0 ? ` (${pendingApprovals})` : ''}
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowTrendsDrawer((v) => !v)}
+              className="text-xs font-medium text-zinc-600 underline hover:text-zinc-900"
+            >
+              {showTrendsDrawer ? 'Hide Market Research' : 'Show Market Research'}
+            </button>
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-12">
-            {/* LEFT PANE: CONVERSATIONAL MARKETING PARTNER */}
-            <aside className="flex flex-col justify-between rounded-2xl border border-zinc-200 bg-white p-5 lg:col-span-5">
-              <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 text-white">
-                      <Sparkles size={15} />
-                    </div>
-                    <div>
-                      <h2 className="text-sm font-semibold text-zinc-900">Marketing Partner</h2>
-                      <p className="text-[11px] text-zinc-500">
-                        <Globe2 size={11} className="mr-1 inline" />
-                        {selectedCampaign.targetRegion} ({selectedCampaign.countryCode}) · {selectedCampaign.language}
-                      </p>
-                    </div>
-                  </div>
-                  <span className="font-mono text-[10px] text-zinc-500">
-                    {selectedCampaign.chatTurnsUsed}/{MAX_CAMPAIGN_CHAT_TURNS} turns
+          {/* STEP 2: COMPACT ACCURATE MARKET RESEARCH STRIP */}
+          {showTrendsDrawer && (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900">
+                  <Globe2 size={15} />
+                  Market Research Backing Your Posts · {selectedCampaign.targetRegion} ({selectedCampaign.countryCode}) · {selectedCampaign.language}
+                </div>
+                {selectedCampaign.researchBrief?.dataSourceSummary && (
+                  <span className="rounded-full bg-zinc-100 px-2.5 py-0.5 font-mono text-[10px] text-zinc-600">
+                    {selectedCampaign.researchBrief.dataSourceSummary}
                   </span>
-                </div>
-
-                {(selectedCampaign.brandKitSnapshot?.attachedAssetUrls || []).length > 0 && (
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {(selectedCampaign.brandKitSnapshot?.attachedAssetUrls || []).map((url) => (
-                      <img
-                        key={url}
-                        src={url}
-                        alt="Studio look"
-                        className="h-14 w-14 shrink-0 rounded-lg border border-zinc-200 object-cover"
-                      />
-                    ))}
-                  </div>
                 )}
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-zinc-600">
+                {selectedCampaign.researchBrief?.regionSummary}
+              </p>
 
-                <div className="max-h-[440px] min-h-[280px] space-y-3 overflow-y-auto pr-1">
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs leading-relaxed text-zinc-800">
-                    <strong className="mb-1 block text-zinc-900">
-                      {activeStage === 1 && 'Step 1 · Trends & Ad Spy'}
-                      {activeStage === 2 && 'Step 2 · Produce & Publish Kit'}
-                      {activeStage === 3 && 'Step 3 · Meta Ads & Growth Report'}
-                      {activeStage === 4 && 'Step 4 · Weekly Growth Audit'}
-                    </strong>
-                    {activeStage === 1 &&
-                      `I checked Google, Instagram & Meta trends for ${selectedCampaign.targetRegion}. Select the winning angles you like on the right, then click Open Publish Kit.`}
-                    {activeStage === 2 &&
-                      `Your publish-ready Photos, Stories, Carousels, Before/After, Informative Posts, and 15s Reels are ready—each with exact Where, When, How, Captions, Hashtags, and CTAs.`}
-                    {activeStage === 3 &&
-                      `Review your Meta Ads setup, end-to-end funnel projections, and download your full Growth Report.`}
-                    {activeStage === 4 &&
-                      `Log your weekly Reach, CTR, Spend, and Conversions to get a Kill / Keep / Scale verdict and replacement hooks.`}
-                  </div>
+              <div className="mt-3 grid gap-3 md:grid-cols-3 text-xs">
+                <div className="rounded-xl bg-zinc-50 p-3">
+                  <strong className="font-mono text-[10px] uppercase text-zinc-500">
+                    Instagram Trends
+                  </strong>
+                  <ul className="mt-1 space-y-1 text-zinc-700">
+                    {(selectedCampaign.researchBrief?.trendSignals?.instagramTrends || []).slice(0, 2).map((t) => (
+                      <li key={t}>• {t}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-zinc-50 p-3">
+                  <strong className="font-mono text-[10px] uppercase text-zinc-500">
+                    Google Search Demand
+                  </strong>
+                  <ul className="mt-1 space-y-1 text-zinc-700">
+                    {(selectedCampaign.researchBrief?.trendSignals?.googleTrends || []).slice(0, 2).map((t) => (
+                      <li key={t}>• {t}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-xl bg-zinc-50 p-3">
+                  <strong className="font-mono text-[10px] uppercase text-zinc-500">
+                    Upcoming Regional Window
+                  </strong>
+                  {getCuratedTrendIdeas({
+                    countryCode: selectedCampaign.countryCode,
+                    buyerType: brandProfile?.buyerType || 'brand',
+                    industryNiche: selectedCampaign.industryNiche,
+                  })
+                    .slice(0, 1)
+                    .map((ev) => (
+                      <div key={ev.id} className="mt-1 text-zinc-700">
+                        <strong>{ev.title}</strong> ({ev.eventDate})
+                      </div>
+                    ))}
+                </div>
+              </div>
+            </div>
+          )}
 
-                  {(messagesByCampaign[selectedCampaign.id] || []).map((msg) => (
+          {/* STEP 3: FORMAT FILTER PILLS */}
+          <div className="flex flex-wrap gap-1.5 rounded-xl border border-zinc-200 bg-white p-1.5">
+            {(
+              [
+                ['all', 'All Formats'],
+                ['ad_photo', 'IG Post (4:5)'],
+                ['carousel', 'Carousel'],
+                ['story', 'Story (9:16)'],
+                ['before_after', 'Before / After'],
+                ['reels', '15s Reels'],
+                ['meta_ad', 'Meta Ads'],
+                [
+                  'approvals',
+                  `Approvals${pendingApprovalsCount > 0 ? ` (${pendingApprovalsCount})` : ''}`,
+                ],
+                ['audit', 'Growth Audit'],
+              ] as Array<[StudioFilter, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveFilter(id)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                  activeFilter === id
+                    ? 'bg-zinc-900 text-white'
+                    : 'text-zinc-600 hover:bg-zinc-50'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* VISUAL READY-TO-POST CARDS (MOCKUP LEFT · COPY & PUBLISH RIGHT) */}
+          {activeFilter !== 'approvals' && activeFilter !== 'audit' && (
+            <div className="space-y-5">
+              {activeFilter !== 'reels' &&
+                activeFilter !== 'meta_ad' &&
+                visibleAssets.map((asset) => {
+                  const previewImage = asset.generatedImageUrl || primaryGarmentPreview;
+                  const isGenerating = generatingAssetId === asset.id;
+                  const fullCopy = `${asset.caption}\n\n${asset.hashtags.join(' ')}\n\n${asset.cta}`;
+                  const approvalMatch = approvals.find(
+                    (a) => a.campaignId === selectedCampaign.id && a.assetId === asset.id
+                  );
+
+                  return (
                     <div
-                      key={msg.id}
-                      className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
-                        msg.role === 'user'
-                          ? 'ml-8 bg-zinc-900 text-white'
-                          : 'mr-6 border border-zinc-200 bg-white text-zinc-800'
-                      }`}
+                      key={asset.id}
+                      className="grid gap-6 rounded-2xl border border-zinc-200 bg-white p-5 md:grid-cols-12"
                     >
-                      {msg.content}
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="mt-4 flex gap-2 border-t border-zinc-100 pt-3">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') void handleSendChat();
-                  }}
-                  disabled={
-                    isSendingChat || selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
-                  }
-                  placeholder="Ask to rewrite a caption, translate hashtags, or adjust budget..."
-                  className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-xs focus:border-zinc-900 focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => void handleSendChat()}
-                  disabled={
-                    isSendingChat ||
-                    !chatInput.trim() ||
-                    selectedCampaign.chatTurnsUsed >= MAX_CAMPAIGN_CHAT_TURNS
-                  }
-                  className="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                >
-                  {isSendingChat ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                </button>
-              </div>
-            </aside>
-
-            {/* RIGHT PANE: LIVE PROMOTIONAL STUDIO & PUBLISH KIT */}
-            <section className="rounded-2xl border border-zinc-200 bg-white p-6 lg:col-span-7">
-              {/* STAGE 1: GLOBAL TRENDS & AD SPY */}
-              {activeStage === 1 && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="flex items-center gap-1.5 text-base font-semibold text-zinc-900">
-                      <Target size={16} /> Global Trends &amp; Competitor Ad Spy
-                    </h3>
-                    {selectedCampaign.researchBrief?.dataSourceSummary && (
-                      <span className="rounded-full bg-zinc-100 px-2.5 py-1 font-mono text-[10px] text-zinc-600">
-                        {selectedCampaign.researchBrief.dataSourceSummary}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Google / IG / Meta Trend Signals */}
-                  {selectedCampaign.researchBrief?.trendSignals && (
-                    <div className="grid gap-3 md:grid-cols-3">
-                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs">
-                        <strong className="font-mono text-[10px] uppercase text-zinc-500">
-                          Google Trends
-                        </strong>
-                        <ul className="mt-1.5 space-y-1 text-zinc-700">
-                          {(selectedCampaign.researchBrief.trendSignals.googleTrends || []).map((t) => (
-                            <li key={t}>• {t}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs">
-                        <strong className="font-mono text-[10px] uppercase text-zinc-500">
-                          Instagram Trends
-                        </strong>
-                        <ul className="mt-1.5 space-y-1 text-zinc-700">
-                          {(selectedCampaign.researchBrief.trendSignals.instagramTrends || []).map((t) => (
-                            <li key={t}>• {t}</li>
-                          ))}
-                        </ul>
-                      </div>
-                      <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs">
-                        <strong className="font-mono text-[10px] uppercase text-zinc-500">
-                          Meta Ad Trends
-                        </strong>
-                        <ul className="mt-1.5 space-y-1 text-zinc-700">
-                          {(selectedCampaign.researchBrief.trendSignals.metaAdTrends || []).map((t) => (
-                            <li key={t}>• {t}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Curated Country Fashion & Holiday Calendar (0 Cr, verifiable source + date) */}
-                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs">
-                    <div className="mb-2.5 flex items-center justify-between">
-                      <strong className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">
-                        Curated Regional Calendar ({selectedCampaign.countryCode}) · Buyer: {brandProfile?.buyerType || 'brand'}
-                      </strong>
-                      <span className="font-mono text-[10px] text-emerald-700">0 Cr · Verified Dates</span>
-                    </div>
-                    <div className="grid gap-2.5 md:grid-cols-2">
-                      {getCuratedTrendIdeas({
-                        countryCode: selectedCampaign.countryCode,
-                        buyerType: brandProfile?.buyerType || 'brand',
-                        industryNiche: selectedCampaign.industryNiche,
-                      }).map((idea) => (
-                        <div key={idea.id} className="rounded-lg border border-zinc-200 bg-white p-3">
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="text-zinc-900">{idea.title}</strong>
-                            <span className="rounded bg-amber-50 px-2 py-0.5 font-mono text-[10px] text-amber-800">
-                              {idea.eventDate}
-                            </span>
-                          </div>
-                          <p className="mt-1 text-zinc-600">{idea.reason}</p>
-                          <p className="mt-1 font-mono text-[10px] text-zinc-400">
-                            Source: {idea.source}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Selectable Winning Angles */}
-                  <div className="grid gap-3 md:grid-cols-2">
-                    {(selectedCampaign.researchBrief?.scrapedAds || []).map((ad) => {
-                      const picked = approvedAngleIds.includes(ad.id);
-                      return (
-                        <button
-                          key={ad.id}
-                          type="button"
-                          onClick={() => toggleAngleSelection(ad.id)}
-                          className={`rounded-xl border p-4 text-left text-xs transition ${
-                            picked
-                              ? 'border-zinc-900 bg-zinc-50 ring-2 ring-zinc-900/10'
-                              : 'border-zinc-200 hover:border-zinc-400'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <strong className="text-sm text-zinc-900">{ad.brandName}</strong>
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold ${
-                                picked ? 'bg-zinc-900 text-white' : 'bg-zinc-100 text-zinc-600'
-                              }`}
-                            >
-                              {picked ? 'Selected ✓' : 'Select'}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 flex flex-wrap gap-1.5 font-mono text-[10px]">
-                            <span className="rounded bg-amber-50 px-2 py-0.5 text-amber-800">
-                              {ad.daysRunning}d active
-                            </span>
-                            <span className="rounded bg-zinc-100 px-2 py-0.5 text-zinc-600">
-                              {ad.format}
-                            </span>
-                          </div>
-                          <p className="mt-2 text-zinc-800">{ad.openingAngle}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Competitor Reference Input */}
-                  <div className="flex gap-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
-                    <input
-                      value={competitorNotesInput}
-                      onChange={(e) => setCompetitorNotesInput(e.target.value)}
-                      placeholder="Paste competitor ad link or Instagram reel URL (optional)"
-                      className="flex-1 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={isSavingState}
-                      onClick={() => {
-                        void persistWorkflowUpdate({ competitorNotes: competitorNotesInput });
-                        toast.success('Saved to brief.');
-                      }}
-                      className="rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700"
-                    >
-                      Save
-                    </button>
-                  </div>
-
-                  <div className="flex justify-end border-t border-zinc-100 pt-4">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAdvanceStage(2, 'Angles approved — Produce & Publish Kit unlocked.')
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800"
-                    >
-                      Approve Angles &amp; Open Publish Kit <ArrowRight size={14} />
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* STAGE 2: PRODUCE & PUBLISH KIT (PHOTO, STORY, CAROUSEL, BEFORE/AFTER, INFORMATIVE, REEL) */}
-              {activeStage === 2 && (
-                <div className="space-y-5">
-                  <div>
-                    <h3 className="text-base font-semibold text-zinc-900">
-                      Multi-Format Promotional Studio &amp; Publish Kit
-                    </h3>
-                    <p className="mt-0.5 text-xs text-zinc-500">
-                      Generate visuals or 15s Reels, and copy exact Where, When, How, Captions, Hashtags &amp; CTAs.
-                    </p>
-                  </div>
-
-                  {/* Multi-Format Cards */}
-                  <div className="space-y-4">
-                    {(selectedCampaign.playbook?.promotionalAssets || []).map((asset) => {
-                      const fullKit = `WHERE: ${asset.whereToPost}\nWHEN: ${asset.whenToPost}\nHOW: ${asset.howToPublish}\n\nCAPTION:\n${asset.caption}\n\nHASHTAGS:\n${asset.hashtags.join(' ')}\n\nCTA: ${asset.cta}`;
-                      const isGenerating = generatingAssetId === asset.id;
-                      return (
-                        <div
-                          key={asset.id}
-                          className="rounded-xl border border-zinc-200 p-4 text-xs"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-100 pb-3">
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                                  {asset.formatLabel}
-                                </span>
-                                {(() => {
-                                  const match = approvals.find(
-                                    (a) => a.campaignId === selectedCampaign.id && a.assetId === asset.id
-                                  );
-                                  if (!match) return null;
-                                  return (
-                                    <span
-                                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
-                                        match.status === 'approved'
-                                          ? 'bg-emerald-50 text-emerald-700'
-                                          : match.status === 'rejected'
-                                            ? 'bg-rose-50 text-rose-700'
-                                            : 'bg-amber-50 text-amber-800'
-                                      }`}
-                                    >
-                                      {match.status === 'approved' ? 'Approved ✓' : match.status}
-                                    </span>
-                                  );
-                                })()}
-                              </div>
-                              <h4 className="mt-1.5 text-sm font-semibold text-zinc-900">
-                                {asset.title}
-                              </h4>
+                      {/* LEFT: REALISTIC INSTAGRAM VISUAL MOCKUP */}
+                      <div className="space-y-3 md:col-span-5">
+                        <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 shadow-sm">
+                          {/* Mock Instagram Header */}
+                          <div className="flex items-center justify-between border-b border-zinc-100 bg-white px-3.5 py-2.5 text-xs">
+                            <div className="flex items-center gap-2">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-900 text-[10px] font-bold text-white">
+                                {(brandProfile?.brandName || 'A').slice(0, 1).toUpperCase()}
+                              </span>
+                              <span className="font-semibold text-zinc-900">
+                                {brandProfile?.instagramHandle || brandProfile?.brandName || 'atelier.studio'}
+                              </span>
                             </div>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() => copyText(fullKit, asset.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 hover:bg-zinc-50"
-                              >
-                                {copiedKey === asset.id ? <Check size={12} /> : <Copy size={12} />}
-                                Copy Publish Kit
-                              </button>
-                              <button
-                                type="button"
-                                disabled={submittingApprovalId === asset.id}
-                                onClick={() => void handleSendToApproval(asset)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
-                              >
-                                <ShieldCheck size={12} />
-                                {submittingApprovalId === asset.id ? 'Sending...' : 'Send to Approval'}
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isGenerating}
-                                onClick={() => void handleGeneratePromoVisual(asset)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-                              >
-                                {isGenerating ? (
-                                  <Loader2 size={12} className="animate-spin" />
-                                ) : (
-                                  <ImageIcon size={12} />
-                                )}
-                                {asset.generatedImageUrl ? 'Regenerate (1 Cr)' : 'Generate Visual (1 Cr)'}
-                              </button>
-                            </div>
+                            <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[10px] text-zinc-600">
+                              {asset.formatLabel}
+                            </span>
                           </div>
 
-                          <div className="mt-3 grid gap-4 md:grid-cols-12">
-                            {asset.generatedImageUrl && (
-                              <div className="md:col-span-4">
-                                <img
-                                  src={asset.generatedImageUrl}
-                                  alt={asset.title}
-                                  className="w-full rounded-lg border border-zinc-200 object-cover"
-                                />
-                                <a
-                                  href={asset.generatedImageUrl}
-                                  download={`${asset.id}.png`}
-                                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-zinc-700 hover:text-zinc-900"
-                                >
-                                  <Download size={12} /> Download Asset
-                                </a>
+                          {/* Visual Frame */}
+                          <div className="relative bg-zinc-100">
+                            {previewImage ? (
+                              <img
+                                src={previewImage}
+                                alt={asset.title}
+                                className={`w-full object-cover ${
+                                  asset.format === 'story' ? 'aspect-[9/14]' : 'aspect-[4/5]'
+                                }`}
+                              />
+                            ) : (
+                              <div className="flex aspect-[4/5] items-center justify-center p-6 text-center text-xs text-zinc-400">
+                                Click “Generate Fresh Scene (1 Cr)” below to render this visual.
                               </div>
                             )}
 
-                            <div className={`space-y-2 ${asset.generatedImageUrl ? 'md:col-span-8' : 'md:col-span-12'}`}>
-                              <div className="grid gap-2 rounded-lg bg-zinc-50 p-3 sm:grid-cols-2">
-                                <div>
-                                  <strong className="text-zinc-500">WHERE:</strong>{' '}
-                                  <span className="text-zinc-900">{asset.whereToPost}</span>
-                                </div>
-                                <div>
-                                  <strong className="text-zinc-500">WHEN:</strong>{' '}
-                                  <span className="text-zinc-900">{asset.whenToPost}</span>
-                                </div>
-                                <div className="sm:col-span-2">
-                                  <strong className="text-zinc-500">HOW TO UPLOAD:</strong>{' '}
-                                  <span className="text-zinc-800">{asset.howToPublish}</span>
-                                </div>
+                            {/* Interactive Story Poll Overlay Preview */}
+                            {asset.format === 'story' && asset.interactivePrompt && (
+                              <div className="absolute inset-x-4 bottom-4 rounded-xl bg-white/95 p-3 text-center text-[11px] shadow-md backdrop-blur">
+                                <strong className="block text-zinc-900">Interactive Sticker</strong>
+                                <span className="text-zinc-600">{asset.interactivePrompt}</span>
                               </div>
+                            )}
 
-                              {asset.interactivePrompt && (
-                                <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-amber-950">
-                                  <strong>Interactive Sticker:</strong> {asset.interactivePrompt}
-                                </p>
+                            {/* Carousel Slide Pill */}
+                            {asset.format === 'carousel' && asset.slides && (
+                              <span className="absolute right-3 top-3 rounded-full bg-black/75 px-2.5 py-0.5 font-mono text-[10px] text-white">
+                                1 / {asset.slides.length}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Mock Instagram Footer */}
+                          <div className="bg-white px-3.5 py-2.5 text-[11px] text-zinc-600">
+                            <div className="flex items-center justify-between font-medium text-zinc-900">
+                              <span className="flex items-center gap-1">
+                                <Instagram size={12} /> {asset.cta}
+                              </span>
+                              {approvalMatch && (
+                                <span
+                                  className={`rounded-full px-2 py-0.5 font-mono text-[9px] uppercase ${
+                                    approvalMatch.status === 'approved'
+                                      ? 'bg-emerald-50 text-emerald-700'
+                                      : 'bg-amber-50 text-amber-800'
+                                  }`}
+                                >
+                                  {approvalMatch.status === 'approved' ? 'Approved ✓' : approvalMatch.status}
+                                </span>
                               )}
-
-                              {asset.slides && asset.slides.length > 0 && (
-                                <ul className="space-y-1 rounded-lg border border-zinc-100 p-2.5 text-zinc-700">
-                                  {asset.slides.map((s) => (
-                                    <li key={s}>• {s}</li>
-                                  ))}
-                                </ul>
-                              )}
-
-                              <div className="rounded-lg border border-zinc-100 p-3">
-                                <strong className="block text-[10px] font-mono uppercase text-zinc-400">
-                                  Caption &amp; Hook
-                                </strong>
-                                <p className="mt-1 whitespace-pre-line text-zinc-800">{asset.caption}</p>
-                                <p className="mt-2 font-mono text-[11px] text-blue-700">
-                                  {asset.hashtags.join(' ')}
-                                </p>
-                                <p className="mt-1.5 font-semibold text-amber-800">
-                                  CTA: {asset.cta}
-                                </p>
-                                {(brandProfile?.aiDisclosureEnabled ?? true) && (
-                                  <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
-                                    Disclosure: {DEFAULT_AI_DISCLOSURE_LABEL}
-                                  </p>
-                                )}
-                              </div>
                             </div>
+                            {(brandProfile?.aiDisclosureEnabled ?? true) && (
+                              <p className="mt-1 font-mono text-[9px] text-zinc-400">
+                                {DEFAULT_AI_DISCLOSURE_LABEL}
+                              </p>
+                            )}
                           </div>
                         </div>
-                      );
-                    })}
-                  </div>
 
-                  {/* 15s Reel Scripts */}
-                  <div className="space-y-3 border-t border-zinc-100 pt-4">
-                    <h4 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                      Reels &amp; Short Video Scripts (9:16)
-                    </h4>
+                        {/* Visual Action Buttons */}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            disabled={isGenerating}
+                            onClick={() => void handleGeneratePromoVisual(asset)}
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                          >
+                            {isGenerating ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <ImageIcon size={13} />
+                            )}
+                            {asset.generatedImageUrl ? 'Regenerate Scene (1 Cr)' : 'Generate Fresh Scene (1 Cr)'}
+                          </button>
+                          {previewImage && (
+                            <a
+                              href={previewImage}
+                              download={`${asset.id}.png`}
+                              className="inline-flex items-center justify-center rounded-lg border border-zinc-300 px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+                              title="Download visual"
+                            >
+                              <Download size={14} />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* RIGHT: READY-TO-POST PUBLISH DETAILS */}
+                      <div className="flex flex-col justify-between space-y-4 text-xs md:col-span-7">
+                        <div className="space-y-3">
+                          <div>
+                            <h3 className="text-base font-semibold text-zinc-900">{asset.title}</h3>
+                            <p className="mt-1 text-zinc-500">
+                              <Calendar size={12} className="mr-1 inline" />
+                              <strong>Where:</strong> {asset.whereToPost} · <strong>When:</strong> {asset.whenToPost}
+                            </p>
+                          </div>
+
+                          <div className="rounded-xl bg-zinc-50 p-3 text-zinc-700">
+                            <strong className="text-zinc-900">How to Post:</strong> {asset.howToPublish}
+                          </div>
+
+                          {asset.slides && asset.slides.length > 0 && (
+                            <div className="rounded-xl border border-zinc-100 p-3">
+                              <strong className="font-mono text-[10px] uppercase text-zinc-400">
+                                Carousel Slide Plan
+                              </strong>
+                              <ul className="mt-1.5 space-y-1 text-zinc-700">
+                                {asset.slides.map((s) => (
+                                  <li key={s}>• {s}</li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+
+                          <div className="rounded-xl border border-zinc-200 p-3.5">
+                            <strong className="font-mono text-[10px] uppercase text-zinc-400">
+                              Ready-to-Post Caption
+                            </strong>
+                            <p className="mt-1.5 whitespace-pre-line text-zinc-800">{asset.caption}</p>
+                            <p className="mt-2.5 font-mono text-[11px] text-blue-700">
+                              {asset.hashtags.join(' ')}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 border-t border-zinc-100 pt-3">
+                          <button
+                            type="button"
+                            onClick={() => copyText(fullCopy, asset.id)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
+                          >
+                            {copiedKey === asset.id ? <Check size={13} /> : <Copy size={13} />}
+                            Copy Caption &amp; Hashtags
+                          </button>
+                          <button
+                            type="button"
+                            disabled={submittingApprovalId === asset.id}
+                            onClick={() => void handleSendToApproval(asset)}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                          >
+                            <ShieldCheck size={13} />
+                            {submittingApprovalId === asset.id ? 'Saving...' : 'Send to Approval (0 Cr)'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+              {/* 15s REELS SECTION */}
+              {(activeFilter === 'all' || activeFilter === 'reels') && (
+                <div className="space-y-3 rounded-2xl border border-zinc-200 bg-white p-5">
+                  <h3 className="flex items-center gap-1.5 text-base font-semibold text-zinc-900">
+                    <Video size={16} /> 15s Instagram Reels Scripts &amp; Video Studio
+                  </h3>
+                  <div className="grid gap-4 md:grid-cols-3">
                     {(selectedCampaign.playbook?.reelScripts || []).map((script, idx) => {
                       const fullScript = `${script.hook} ${script.body} ${script.cta}`;
                       return (
-                        <div key={script.id} className="rounded-xl border border-zinc-200 p-4 text-xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <strong className="text-sm text-zinc-900">
+                        <div
+                          key={script.id}
+                          className="flex flex-col justify-between rounded-xl border border-zinc-200 p-4 text-xs"
+                        >
+                          <div className="space-y-2">
+                            <strong className="block text-sm text-zinc-900">
                               Reel 0{idx + 1}: {script.title}
                             </strong>
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => copyText(fullScript, script.id)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px] text-zinc-700"
-                              >
-                                {copiedKey === script.id ? <Check size={12} /> : <Copy size={12} />} Copy
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setReelModalScript(fullScript)}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
-                              >
-                                <Video size={12} /> Make 15s Reel ({VIDEO_REEL_CREDIT_COST} Cr)
-                              </button>
-                            </div>
+                            <p className="text-zinc-800">
+                              <strong>0–3s Hook:</strong> {script.hook}
+                            </p>
+                            <p className="text-zinc-600">{script.body}</p>
+                            <p className="font-medium text-amber-800">CTA: {script.cta}</p>
                           </div>
-                          <p className="mt-2 text-zinc-700">
-                            <strong>0–3s Hook:</strong> {script.hook}
-                          </p>
-                          <p className="mt-1 text-zinc-600">{script.body}</p>
+                          <div className="mt-4 flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => copyText(fullScript, script.id)}
+                              className="rounded-lg border border-zinc-200 px-2.5 py-2 text-zinc-600 hover:bg-zinc-50"
+                              title="Copy script"
+                            >
+                              {copiedKey === script.id ? <Check size={13} /> : <Copy size={13} />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setReelModalScript(fullScript)}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                            >
+                              <Video size={12} /> Render 15s Reel ({VIDEO_REEL_CREDIT_COST} Cr)
+                            </button>
+                          </div>
                         </div>
                       );
                     })}
                   </div>
-
-                  <div className="flex justify-end border-t border-zinc-100 pt-4">
-                    <button
-                      type="button"
-                      onClick={() => handleAdvanceStage(3)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800"
-                    >
-                      Open Meta Ads &amp; Growth Report <ArrowRight size={14} />
-                    </button>
-                  </div>
                 </div>
               )}
 
-              {/* STAGE 3: META ADS SETUP & END-TO-END GROWTH REPORT */}
-              {activeStage === 3 && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h3 className="flex items-center gap-1.5 text-base font-semibold text-zinc-900">
-                      <Calendar size={16} /> Meta Ads Setup &amp; Growth Report
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={handleDownloadGrowthReport}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-1.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50"
-                    >
-                      <FileText size={13} /> Export Growth Report
-                    </button>
-                  </div>
-
-                  {/* End-to-End Funnel Projections */}
-                  {selectedCampaign.playbook?.growthProjections && (
-                    <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs sm:grid-cols-3">
-                      <div>
-                        <span className="text-zinc-500">Target Reach</span>
-                        <strong className="mt-0.5 block text-sm text-zinc-900">
-                          {selectedCampaign.playbook.growthProjections.targetReach}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500">Target CTR</span>
-                        <strong className="mt-0.5 block text-sm text-zinc-900">
-                          {selectedCampaign.playbook.growthProjections.targetCtr}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500">Target ROAS</span>
-                        <strong className="mt-0.5 block text-sm text-emerald-700">
-                          {selectedCampaign.playbook.growthProjections.targetRoas}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500">Est. CPC</span>
-                        <strong className="mt-0.5 block text-zinc-900">
-                          {selectedCampaign.playbook.growthProjections.estCpc}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500">Est. CPA</span>
-                        <strong className="mt-0.5 block text-zinc-900">
-                          {selectedCampaign.playbook.growthProjections.estCpa}
-                        </strong>
-                      </div>
-                      <div>
-                        <span className="text-zinc-500">Budget Split</span>
-                        <strong className="mt-0.5 block text-[11px] text-zinc-800">
-                          {selectedCampaign.playbook.growthProjections.budgetSplit}
-                        </strong>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Meta Ads Operational Setup */}
-                  <div className="rounded-xl border border-zinc-200 p-5 text-xs">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div className="space-y-1.5">
-                        <strong className="text-sm text-zinc-900">
-                          Meta Ads Manager Execution (PAUSED Safety)
-                        </strong>
-                        <p className="text-zinc-700">
-                          <strong>Placement:</strong>{' '}
-                          {selectedCampaign.playbook?.metaAdsPlan?.placement || 'Advantage+ Placements'}
-                        </p>
-                        <p className="text-zinc-700">
-                          <strong>Audience:</strong> {selectedCampaign.playbook?.metaAdsPlan?.targetingSummary}
-                        </p>
-                        <p className="text-zinc-700">
-                          <strong>Headline:</strong> {selectedCampaign.playbook?.metaAdsPlan?.headline} ·{' '}
-                          <strong>CTA:</strong> {selectedCampaign.playbook?.metaAdsPlan?.ctaButton || 'Shop Now'}
-                        </p>
-                        <p className="text-zinc-600">
-                          <strong>Primary Text:</strong> {selectedCampaign.playbook?.metaAdsPlan?.primaryText}
-                        </p>
-                        {selectedCampaign.playbook?.metaAdsPlan?.howToSetup && (
-                          <p className="text-zinc-500">
-                            <strong>Setup Steps:</strong> {selectedCampaign.playbook.metaAdsPlan.howToSetup}
-                          </p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isPushingMetaAd}
-                        onClick={() => void handlePushMetaAdDraft()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-                      >
-                        {isPushingMetaAd ? (
-                          <Loader2 size={13} className="animate-spin" />
-                        ) : (
-                          <ArrowUpRight size={13} />
-                        )}
-                        Push PAUSED Draft to Meta
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 4-Week Schedule */}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {(selectedCampaign.playbook?.contentCalendar || []).map((wk) => (
-                      <div key={wk.week} className="rounded-xl border border-zinc-200 p-4 text-xs">
-                        <div className="flex items-center justify-between">
-                          <strong className="text-zinc-900">
-                            Week {wk.week}: {wk.theme}
-                          </strong>
-                          <span className="font-mono text-[10px] text-zinc-500">{wk.cadence}</span>
-                        </div>
-                        <ul className="mt-2 space-y-1 text-zinc-600">
-                          {wk.deliverables.map((d) => (
-                            <li key={d}>• {d}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* STAGE 4: WEEKLY GROWTH AUDIT */}
-              {activeStage === 4 && (
-                <div className="space-y-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <h3 className="flex items-center gap-1.5 text-base font-semibold text-zinc-900">
-                        <TrendingUp size={16} /> Weekly Growth Audit (Kill / Keep / Scale)
+              {/* META PAID ADS SECTION */}
+              {(activeFilter === 'all' || activeFilter === 'meta_ad') && (
+                <div className="rounded-2xl border border-zinc-200 bg-white p-5 text-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <h3 className="text-base font-semibold text-zinc-900">
+                        Meta Paid Ad Draft (Instagram + Facebook · Starts PAUSED)
                       </h3>
-                      <p className="mt-0.5 text-xs text-zinc-500">
-                        Enter Reach, CTR %, Spend (₹), and Conversions to calculate CPC, CPA &amp; next hooks.
+                      <p className="text-zinc-700">
+                        <strong>Headline:</strong> {selectedCampaign.playbook?.metaAdsPlan?.headline} ·{' '}
+                        <strong>Budget:</strong> {selectedCampaign.playbook?.metaAdsPlan?.dailyBudgetSuggestion}
+                      </p>
+                      <p className="text-zinc-600">
+                        <strong>Primary Text:</strong> {selectedCampaign.playbook?.metaAdsPlan?.primaryText}
+                      </p>
+                      <p className="text-zinc-500">
+                        <strong>Targeting:</strong> {selectedCampaign.playbook?.metaAdsPlan?.targetingSummary}
                       </p>
                     </div>
-                    <span className="font-mono text-[11px] text-zinc-500">
-                      {selectedCampaign.checkinsUsed} / {MAX_CAMPAIGN_WEEKLY_CHECKINS} audits
-                    </span>
-                  </div>
-
-                  <div className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
-                    <div>
-                      <label className="block text-[11px] font-medium text-zinc-600">Reach</label>
-                      <input
-                        type="number"
-                        value={reachInput}
-                        onChange={(e) => setReachInput(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-zinc-600">CTR (%)</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        value={ctrInput}
-                        onChange={(e) => setCtrInput(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-zinc-600">Spend (₹)</label>
-                      <input
-                        type="number"
-                        value={spendInput}
-                        onChange={(e) => setSpendInput(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-medium text-zinc-600">Conversions</label>
-                      <input
-                        type="number"
-                        value={conversionsInput}
-                        onChange={(e) => setConversionsInput(Number(e.target.value))}
-                        className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                      />
-                    </div>
-                    <div className="flex items-end">
-                      <button
-                        type="button"
-                        onClick={() => void handleRunCheckin()}
-                        disabled={
-                          isRunningCheckin ||
-                          selectedCampaign.checkinsUsed >= MAX_CAMPAIGN_WEEKLY_CHECKINS
-                        }
-                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
-                      >
-                        {isRunningCheckin ? (
-                          <Loader2 size={14} className="animate-spin" />
-                        ) : (
-                          <MessageSquare size={14} />
-                        )}
-                        Run Audit
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3">
-                    {(checkinsByCampaign[selectedCampaign.id] || []).length === 0 ? (
-                      <div className="rounded-xl border border-dashed border-zinc-200 p-8 text-center text-xs text-zinc-400">
-                        No weekly audits logged yet.
-                      </div>
-                    ) : (
-                      (checkinsByCampaign[selectedCampaign.id] || []).map((ci) => (
-                        <div key={ci.id} className="rounded-xl border border-zinc-200 p-5 text-xs">
-                          <div className="flex items-center justify-between">
-                            <strong className="flex items-center gap-1.5 text-sm text-zinc-900">
-                              <CheckCircle2 size={16} className="text-emerald-600" />
-                              Week {ci.weekNumber} Verdict
-                            </strong>
-                            <span className="font-mono text-[10px] text-zinc-400">
-                              {new Date(ci.createdAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                          <p className="mt-2 text-sm text-zinc-800">{ci.aiDiagnosis}</p>
-                          <ul className="mt-3 space-y-1 rounded-lg bg-zinc-50 p-3 text-zinc-700">
-                            {ci.nextWeekActions.map((a) => (
-                              <li key={a}>→ {a}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))
-                    )}
+                    <button
+                      type="button"
+                      disabled={isPushingMetaAd}
+                      onClick={() => void handlePushMetaAdDraft()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      {isPushingMetaAd ? (
+                        <Loader2 size={13} className="animate-spin" />
+                      ) : (
+                        <ArrowUpRight size={13} />
+                      )}
+                      Push PAUSED Draft to Meta
+                    </button>
                   </div>
                 </div>
               )}
-              {/* STAGE 5: APPROVAL INBOX & COMPLIANCE GATE */}
-              {activeStage === 5 && (
-                <ApprovalInboxPanel
-                  items={approvals}
-                  onUpdated={(updated) =>
-                    setApprovals((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
-                  }
-                  onGoToLaunch={() => handleAdvanceStage(3)}
-                />
-              )}
-            </section>
-          </div>
+
+              {/* QUICK ASK STRATEGIST BAR */}
+              <div className="rounded-2xl border border-zinc-200 bg-white p-4">
+                <div className="mb-2 flex items-center justify-between text-xs">
+                  <strong className="text-zinc-900">Need a tweak? Ask your Marketing Partner (0 Cr)</strong>
+                  <span className="font-mono text-[10px] text-zinc-400">
+                    {selectedCampaign.chatTurnsUsed}/{MAX_CAMPAIGN_CHAT_TURNS} turns
+                  </span>
+                </div>
+                {(messagesByCampaign[selectedCampaign.id] || []).slice(-4).map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`mb-2 rounded-xl px-3.5 py-2 text-xs ${
+                      msg.role === 'user'
+                        ? 'ml-12 bg-zinc-900 text-white'
+                        : 'mr-12 border border-zinc-100 bg-zinc-50 text-zinc-800'
+                    }`}
+                  >
+                    {msg.content}
+                  </div>
+                ))}
+                <div className="flex gap-2">
+                  <input
+                    value={chatInput}
+                    onChange={(e) => setChatInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void handleSendChat();
+                    }}
+                    placeholder="e.g., Rewrite the Instagram Post caption in Gujarati or add a festive offer..."
+                    className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    disabled={isSendingChat || !chatInput.trim()}
+                    onClick={() => void handleSendChat()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {isSendingChat ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                    Ask
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* APPROVAL INBOX */}
+          {activeFilter === 'approvals' && (
+            <div className="rounded-2xl border border-zinc-200 bg-white p-6">
+              <ApprovalInboxPanel
+                items={approvals}
+                onUpdated={(updated) =>
+                  setApprovals((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
+                }
+                onGoToLaunch={() => setActiveFilter('meta_ad')}
+              />
+            </div>
+          )}
+
+          {/* WEEKLY GROWTH AUDIT */}
+          {activeFilter === 'audit' && (
+            <div className="space-y-5 rounded-2xl border border-zinc-200 bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-base font-semibold text-zinc-900">
+                    <TrendingUp size={16} /> Weekly Growth Audit (Kill / Keep / Scale)
+                  </h3>
+                  <p className="mt-0.5 text-xs text-zinc-500">
+                    Enter Reach, CTR %, Spend (₹), and Conversions to calculate CPC, CPA &amp; next hooks.
+                  </p>
+                </div>
+                <span className="font-mono text-[11px] text-zinc-500">
+                  {selectedCampaign.checkinsUsed} / {MAX_CAMPAIGN_WEEKLY_CHECKINS} audits
+                </span>
+              </div>
+
+              <div className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-4 sm:grid-cols-2 lg:grid-cols-5">
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600">Reach</label>
+                  <input
+                    type="number"
+                    value={reachInput}
+                    onChange={(e) => setReachInput(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600">CTR (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={ctrInput}
+                    onChange={(e) => setCtrInput(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600">Spend (₹)</label>
+                  <input
+                    type="number"
+                    value={spendInput}
+                    onChange={(e) => setSpendInput(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-zinc-600">Conversions</label>
+                  <input
+                    type="number"
+                    value={conversionsInput}
+                    onChange={(e) => setConversionsInput(Number(e.target.value))}
+                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
+                  />
+                </div>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleRunCheckin()}
+                    disabled={
+                      isRunningCheckin ||
+                      selectedCampaign.checkinsUsed >= MAX_CAMPAIGN_WEEKLY_CHECKINS
+                    }
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                  >
+                    {isRunningCheckin ? (
+                      <Loader2 size={14} className="animate-spin" />
+                    ) : (
+                      <MessageSquare size={14} />
+                    )}
+                    Run Audit
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {(checkinsByCampaign[selectedCampaign.id] || []).map((ci) => (
+                  <div key={ci.id} className="rounded-xl border border-zinc-200 p-5 text-xs">
+                    <div className="flex items-center justify-between">
+                      <strong className="flex items-center gap-1.5 text-sm text-zinc-900">
+                        <CheckCircle2 size={16} className="text-emerald-600" />
+                        Week {ci.weekNumber} Verdict
+                      </strong>
+                      <span className="font-mono text-[10px] text-zinc-400">
+                        {new Date(ci.createdAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-zinc-800">{ci.aiDiagnosis}</p>
+                    <ul className="mt-3 space-y-1 rounded-lg bg-zinc-50 p-3 text-zinc-700">
+                      {ci.nextWeekActions.map((a) => (
+                        <li key={a}>→ {a}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1569,7 +1283,6 @@ export function CampaignComposer() {
         onSaved={(saved) => setBrandProfile(saved)}
       />
 
-      {/* Agency Video Reel Modal (18 Cr) */}
       <ReelGeneratorModal
         key={reelModalScript || 'closed'}
         open={reelModalScript !== null}
