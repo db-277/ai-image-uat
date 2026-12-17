@@ -33,6 +33,7 @@ import {
 import * as walletServer from '../server/wallet';
 import * as marketResearch from '../server/market-research';
 import {
+  analyzeCampaignIdea,
   CAMPAIGN_CREDIT_COST,
   createMarketingCampaign,
   generateCampaignPromoVisual,
@@ -956,6 +957,48 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
           },
         })
       ).rejects.toThrow();
+    });
+
+    it('[POSITIVE & NEGATIVE] analyzeCampaignIdea (0 Cr) returns trend-backed go-ahead & recommendations', async () => {
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+        id: 'user-idea-1',
+        email: 'idea@atelier.studio',
+      });
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error('offline'));
+
+      const analysis = await analyzeCampaignIdea({
+        data: {
+          accessToken: 'valid-token',
+          idea: 'Festive emerald mulberry silk saree drop for Diwali weddings',
+          targetRegion: 'Surat',
+          countryCode: 'IN',
+          language: 'English',
+          objective: 'sales',
+          selectedFormat: 'reels',
+        },
+      });
+
+      expect(analysis.verdict).toBe('strong_go');
+      expect(analysis.headline).toContain('Surat');
+      expect(analysis.recommendedAngles.length).toBeGreaterThanOrEqual(2);
+      expect(analysis.trendingSignals.googleTrend.length).toBeGreaterThan(0);
+      expect(analysis.trendingSignals.instagramTrend.length).toBeGreaterThan(0);
+      expect(analysis.trendingSignals.viralHook.length).toBeGreaterThan(0);
+      expect(analysis.recommendedFormat).toBe('reels');
+
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValueOnce(null);
+      await expect(
+        analyzeCampaignIdea({
+          data: {
+            accessToken: 'bad-token',
+            idea: 'Silk saree',
+            targetRegion: 'Surat',
+            countryCode: 'IN',
+            language: 'English',
+            objective: 'sales',
+          },
+        })
+      ).rejects.toThrow(/Unauthorized/i);
     });
   });
 });

@@ -1401,6 +1401,231 @@ Schema:
     };
   });
 
+export interface CampaignIdeaRecommendation {
+  id: string;
+  label: string;
+  detail: string;
+  promptAddition: string;
+}
+
+export interface CampaignIdeaAnalysis {
+  verdict: 'strong_go' | 'refine_recommended';
+  headline: string;
+  assistantMessage: string;
+  recommendedFormat:
+    | 'full_pack'
+    | 'ad_photo'
+    | 'carousel'
+    | 'story'
+    | 'reels'
+    | 'meta_ad';
+  recommendedAngles: CampaignIdeaRecommendation[];
+  trendingSignals: {
+    googleTrend: string;
+    instagramTrend: string;
+    viralHook: string;
+    bestPostingWindow: string;
+  };
+  refinedBrief: string;
+}
+
+const analyzeIdeaInputSchema = z.object({
+  accessToken: z.string().min(1),
+  idea: z.string().trim().min(3).max(2000),
+  targetRegion: z.string().trim().min(2).max(100).default('Global'),
+  countryCode: z.string().trim().min(2).max(4).default('IN'),
+  language: z.string().trim().min(2).max(40).default('English'),
+  objective: z.enum(['sales', 'awareness', 'leads', 'launch']).default('sales'),
+  selectedFormat: z
+    .enum(['full_pack', 'ad_photo', 'carousel', 'story', 'reels', 'meta_ad'])
+    .optional(),
+  competitors: z.string().max(300).optional(),
+  previousMessages: z
+    .array(
+      z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string().max(1500),
+      })
+    )
+    .max(12)
+    .optional(),
+});
+
+export const analyzeCampaignIdea = createServerFn({ method: 'POST' })
+  .validator((data: z.infer<typeof analyzeIdeaInputSchema>) => analyzeIdeaInputSchema.parse(data))
+  .handler(async ({ data }): Promise<CampaignIdeaAnalysis> => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+
+    const rlAnalyze = await checkDistributedRateLimit(`idea_analyze:${verified.id}`, 30, 60 * 60 * 1000);
+    if (!rlAnalyze.allowed) {
+      throw new Error(`Rate limit reached. Retry in ${rlAnalyze.retryAfterSeconds}s.`);
+    }
+
+    const research = await conductRegionalMarketResearch({
+      targetRegion: data.targetRegion,
+      countryCode: data.countryCode,
+      language: data.language,
+      industryNiche: data.idea.slice(0, 140),
+      objective: data.objective,
+      competitors: data.competitors,
+    });
+
+    const topGoogle =
+      research.trendSignals?.googleTrends?.[0] ||
+      `${data.idea.slice(0, 32)} demand rising in ${data.targetRegion}`;
+    const topIg =
+      research.trendSignals?.instagramTrends?.[0] ||
+      'Macro fabric close-up + movement Reel (9:16)';
+    const topHook = research.hookWriteups?.[0]
+      ? `"${research.hookWriteups[0].spokenHook}" (${research.hookWriteups[0].pattern})`
+      : research.viralHooks?.[0] ||
+        `"Stop scrolling — look at how this ${data.idea.slice(0, 28)} moves in natural light"`;
+    const bestPostingWindow = '7:30 PM – 9:15 PM local time';
+
+    const recommendedFormat: CampaignIdeaAnalysis['recommendedFormat'] =
+      data.selectedFormat ||
+      (data.objective === 'awareness' ? 'reels' : data.objective === 'leads' ? 'meta_ad' : 'full_pack');
+
+    const defaultAngles: CampaignIdeaRecommendation[] = (research.hookWriteups || [])
+      .slice(0, 3)
+      .map((h, idx) => ({
+        id: `angle-${idx + 1}`,
+        label: h.pattern,
+        detail: `${h.spokenHook} — ${h.psychologyTrigger}`,
+        promptAddition: `Use "${h.pattern}" angle with hook: "${h.spokenHook}"`,
+      }));
+
+    if (defaultAngles.length === 0) {
+      defaultAngles.push(
+        {
+          id: 'angle-1',
+          label: 'Macro Texture + Real Drape',
+          detail: 'Open with a 1.5s fabric close-up before revealing the full silhouette.',
+          promptAddition: 'Lead with macro fabric texture close-up and natural daylight drape.',
+        },
+        {
+          id: 'angle-2',
+          label: 'Styling & Occasion Proof',
+          detail: `Show 2 ways to style for ${data.targetRegion} buyers.`,
+          promptAddition: `Highlight 2 versatile styling looks tailored for ${data.targetRegion}.`,
+        }
+      );
+    }
+
+    const historyText = (data.previousMessages || [])
+      .slice(-6)
+      .map((m) => `${m.role === 'user' ? 'User' : 'Strategist'}: ${m.content}`)
+      .join('\n');
+
+    const verdict: CampaignIdeaAnalysis['verdict'] =
+      data.idea.trim().length >= 15 ? 'strong_go' : 'refine_recommended';
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (apiKey) {
+      try {
+        const resp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [
+                {
+                  parts: [
+                    {
+                      text: `You are ATELIER's Senior Fashion Marketing Strategist. Analyze the user's idea against real scraped trend signals and give a clear go-ahead + specific recommendations (no generic fluff). Return ONLY valid JSON:
+
+User Idea / Latest Input: "${data.idea}"
+Region: ${data.targetRegion} (${data.countryCode}) · Language: ${data.language} · Goal: ${data.objective} · Format: ${recommendedFormat}
+${historyText ? `Conversation So Far:\n${historyText}\n` : ''}
+Scraped Trend Signals:
+- Google Trend: ${topGoogle}
+- Instagram Trend: ${topIg}
+- Viral Hook: ${topHook}
+- Top Scraped Ad Pattern: ${research.scrapedAds?.[0]?.openingAngle || 'Texture-first garment spotlight'}
+
+JSON Schema:
+{
+  "verdict": "strong_go" | "refine_recommended",
+  "headline": "concise 6-10 word go-ahead verdict",
+  "assistantMessage": "2-3 crisp sentences analyzing their idea against the scraped trends, recommending what will convert best, and inviting them to apply a suggestion or reply with tweaks",
+  "refinedBrief": "1-2 sentence enhanced brief combining their idea with their latest chat refinements",
+  "recommendedAngles": [
+    { "id": "a1", "label": "short 3-4 word angle", "detail": "1 sentence why it wins right now", "promptAddition": "concise instruction to append to brief" }
+  ]
+}`,
+                    },
+                  ],
+                },
+              ],
+              generationConfig: { temperature: 0.35, responseMimeType: 'application/json' },
+            }),
+            signal: AbortSignal.timeout(12000),
+          }
+        );
+
+        if (resp.ok) {
+          const json = (await resp.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          const raw = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (raw) {
+            const parsed = JSON.parse(raw) as {
+              verdict?: 'strong_go' | 'refine_recommended';
+              headline?: string;
+              assistantMessage?: string;
+              refinedBrief?: string;
+              recommendedAngles?: CampaignIdeaRecommendation[];
+            };
+            if (parsed.assistantMessage && parsed.headline) {
+              return {
+                verdict: parsed.verdict === 'refine_recommended' ? 'refine_recommended' : 'strong_go',
+                headline: parsed.headline,
+                assistantMessage: parsed.assistantMessage,
+                recommendedFormat,
+                recommendedAngles:
+                  Array.isArray(parsed.recommendedAngles) && parsed.recommendedAngles.length > 0
+                    ? parsed.recommendedAngles.slice(0, 4)
+                    : defaultAngles,
+                trendingSignals: {
+                  googleTrend: topGoogle,
+                  instagramTrend: topIg,
+                  viralHook: topHook,
+                  bestPostingWindow,
+                },
+                refinedBrief: parsed.refinedBrief?.trim() || data.idea,
+              };
+            }
+          }
+        }
+      } catch {
+        // Deterministic trend-grounded fallback below
+      }
+    }
+
+    return {
+      verdict,
+      headline:
+        verdict === 'strong_go'
+          ? `Go-Ahead: Strong Trend Fit for ${data.targetRegion}`
+          : `Refine Your Idea for Higher ${data.targetRegion} Conversion`,
+      assistantMessage:
+        verdict === 'strong_go'
+          ? `Your idea aligns well with live ${data.targetRegion} demand (${topGoogle}). On Instagram right now, "${topIg}" is outperforming static catalog shots — I recommend leading with ${topHook} and posting around ${bestPostingWindow}. Pick a recommended angle below or reply in the chatbox to fine-tune before we create your content.`
+          : `Good starting spark, though adding fabric/occasion detail will sharpen your ${data.targetRegion} hook. Live trends show "${topIg}" is converting best right now — pick an angle below or tell me your price point, occasion, or vibe in the chatbox before we generate.`,
+      recommendedFormat,
+      recommendedAngles: defaultAngles,
+      trendingSignals: {
+        googleTrend: topGoogle,
+        instagramTrend: topIg,
+        viralHook: topHook,
+        bestPostingWindow,
+      },
+      refinedBrief: data.idea,
+    };
+  });
+
 export const generateCampaignPromoVisual = createServerFn({ method: 'POST' })
   .validator(
     (data: {

@@ -158,6 +158,10 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(uploadInput.accept).toContain('image/png');
     expect(uploadInput.accept).toContain('video/mp4');
 
+    // Analyze Idea & Trends (0 Cr) primary flow + Skip & Create option
+    expect(screen.getByRole('button', { name: /Analyze Idea & Trends \(0 Cr\)/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Skip & Create \(5 Cr\)/i })).toBeTruthy();
+
     fireEvent.change(
       screen.getByPlaceholderText(/Festive mulberry silk saree/i),
       { target: { value: 'Emerald silk saree for Diwali in Surat' } }

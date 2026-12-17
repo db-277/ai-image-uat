@@ -34,6 +34,7 @@ import {
 } from '../../stores/useCatalogHistoryStore';
 import { getMyWallet, type WalletSnapshot } from '../../lib/server/wallet';
 import {
+  analyzeCampaignIdea,
   CAMPAIGN_CREDIT_COST,
   createMarketingCampaign,
   generateCampaignPromoVisual,
@@ -42,6 +43,8 @@ import {
   MAX_CAMPAIGN_WEEKLY_CHECKINS,
   runWeeklyGrowthCheckin,
   sendCampaignPartnerMessage,
+  type CampaignIdeaAnalysis,
+  type CampaignIdeaRecommendation,
   type CampaignMessageRecord,
   type CampaignRecord,
   type PromotionalAssetItem,
@@ -130,6 +133,14 @@ export function CampaignComposer() {
   const [objective, setObjective] = useState<'sales' | 'launch' | 'awareness' | 'leads'>('sales');
   const [competitors, setCompetitors] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Pre-Creation Trend Analysis & Interactive Chatbox (0 Cr)
+  const [ideaAnalysis, setIdeaAnalysis] = useState<CampaignIdeaAnalysis | null>(null);
+  const [isAnalyzingIdea, setIsAnalyzingIdea] = useState(false);
+  const [ideaChatMessages, setIdeaChatMessages] = useState<
+    Array<{ role: 'user' | 'assistant'; content: string }>
+  >([]);
+  const [ideaChatInput, setIdeaChatInput] = useState('');
 
   // Visual / Reel / Meta / Chat / Audit state
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
@@ -270,6 +281,81 @@ export function CampaignComposer() {
     setUploadedMedia((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  const handleAnalyzeIdea = async (customFollowUp?: string) => {
+    const baseIdea = productBrief.trim();
+    const followUp = customFollowUp?.trim() || '';
+    const combinedIdea = followUp
+      ? baseIdea
+        ? `${baseIdea}. Refinement: ${followUp}`
+        : followUp
+      : baseIdea;
+
+    if (combinedIdea.length < 3) {
+      toast.error('Share your garment or campaign idea first so we can analyze market trends.');
+      return;
+    }
+
+    const token = await getAccessToken();
+    if (!token) {
+      toast.error('Session expired — please Sign out in the sidebar and sign in again.');
+      return;
+    }
+
+    const userTurnText = followUp || baseIdea;
+    const nextHistory = [...ideaChatMessages, { role: 'user' as const, content: userTurnText }];
+    setIdeaChatMessages(nextHistory);
+    if (followUp) {
+      setIdeaChatInput('');
+      setProductBrief(combinedIdea);
+    }
+
+    setIsAnalyzingIdea(true);
+    try {
+      const analysis = await analyzeCampaignIdea({
+        data: {
+          accessToken: token,
+          idea: combinedIdea,
+          targetRegion: targetRegion.trim() || 'Global',
+          countryCode: countryCode.trim().toUpperCase() || 'IN',
+          language: language.trim() || 'English',
+          objective,
+          selectedFormat,
+          competitors: competitors.trim() || undefined,
+          previousMessages: nextHistory,
+        },
+      });
+      setIdeaAnalysis(analysis);
+      setIdeaChatMessages((prev) => [
+        ...prev,
+        { role: 'assistant', content: analysis.assistantMessage },
+      ]);
+      if (analysis.refinedBrief && !followUp) {
+        setProductBrief(analysis.refinedBrief);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to analyze idea right now.');
+    } finally {
+      setIsAnalyzingIdea(false);
+    }
+  };
+
+  const applyRecommendedAngle = (angle: CampaignIdeaRecommendation) => {
+    setProductBrief((prev) => {
+      const clean = prev.trim();
+      if (clean.includes(angle.promptAddition)) return clean;
+      return clean ? `${clean}. ${angle.promptAddition}` : angle.promptAddition;
+    });
+    setIdeaChatMessages((prev) => [
+      ...prev,
+      { role: 'user', content: `Applied recommendation: ${angle.label}` },
+      {
+        role: 'assistant',
+        content: `Added "${angle.label}" to your brief. Reply below with any more tweaks, or click "Proceed & Create Content (${CAMPAIGN_CREDIT_COST} Cr)" whenever you're ready.`,
+      },
+    ]);
+    toast.success(`Applied "${angle.label}" to your brief`);
+  };
+
   const handleGenerateCampaign = async () => {
     const cleanBrief = productBrief.trim();
     if (cleanBrief.length < 3) {
@@ -307,6 +393,10 @@ export function CampaignComposer() {
       setIsCreating(false);
       setProductBrief('');
       setCompetitors('');
+      setUploadedMedia([]);
+      setIdeaAnalysis(null);
+      setIdeaChatMessages([]);
+      setIdeaChatInput('');
       if (typeof res.totalCreditsAfter === 'number') {
         updateCreditBalance(res.totalCreditsAfter);
         setWallet((w) =>
@@ -812,24 +902,173 @@ export function CampaignComposer() {
               </div>
             </div>
 
-            <div className="flex justify-end border-t border-zinc-100 pt-4">
-              <button
-                type="button"
-                disabled={isSubmitting || !hasMarketingAccess}
-                onClick={() => void handleGenerateCampaign()}
-                className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-6 py-3 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" /> Researching Trends &amp; Building Instagram Kit...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={14} /> Research Trends &amp; Create Content ({CAMPAIGN_CREDIT_COST} Cr)
-                  </>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
+              <p className="text-[11px] text-zinc-500">
+                Step 1: Analyze your idea against live scraped trends for free (0 Cr), refine via chat, then proceed to creation.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={isAnalyzingIdea || isSubmitting || !hasMarketingAccess}
+                  onClick={() => void handleAnalyzeIdea()}
+                  className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  {isAnalyzingIdea ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" /> Analyzing Trends &amp; Viral Hooks...
+                    </>
+                  ) : (
+                    <>
+                      <TrendingUp size={14} /> {ideaAnalysis ? 'Re-Analyze Idea (0 Cr)' : 'Analyze Idea & Trends (0 Cr)'}
+                    </>
+                  )}
+                </button>
+                {!ideaAnalysis && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting || isAnalyzingIdea || !hasMarketingAccess}
+                    onClick={() => void handleGenerateCampaign()}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 size={13} className="animate-spin" /> Creating...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={13} /> Skip &amp; Create ({CAMPAIGN_CREDIT_COST} Cr)
+                      </>
+                    )}
+                  </button>
                 )}
-              </button>
+              </div>
             </div>
+
+            {/* Interactive Pre-Creation Trend Analysis & Strategy Chatbox */}
+            {ideaAnalysis && (
+              <div className="space-y-4 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                        ideaAnalysis.verdict === 'strong_go'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {ideaAnalysis.verdict === 'strong_go' ? 'Go Ahead · Strong Trend Fit' : 'Refine Recommended'}
+                    </span>
+                    <h4 className="text-sm font-semibold text-zinc-900">{ideaAnalysis.headline}</h4>
+                  </div>
+                  <span className="text-[11px] text-zinc-500">Free Consultation (0 Cr)</span>
+                </div>
+
+                {/* Live Scraped Trend Snapshot */}
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
+                    <span className="font-semibold text-zinc-900">Google Trend</span>
+                    <p className="mt-0.5 text-zinc-600">{ideaAnalysis.trendingSignals.googleTrend}</p>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
+                    <span className="font-semibold text-zinc-900">Instagram Trend</span>
+                    <p className="mt-0.5 text-zinc-600">{ideaAnalysis.trendingSignals.instagramTrend}</p>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
+                    <span className="font-semibold text-zinc-900">Viral Hook</span>
+                    <p className="mt-0.5 text-zinc-600">{ideaAnalysis.trendingSignals.viralHook}</p>
+                  </div>
+                  <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
+                    <span className="font-semibold text-zinc-900">Best Window</span>
+                    <p className="mt-0.5 text-zinc-600">{ideaAnalysis.trendingSignals.bestPostingWindow}</p>
+                  </div>
+                </div>
+
+                {/* Consultation Chat Thread */}
+                <div className="max-h-56 space-y-2.5 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3.5 text-xs">
+                  {ideaChatMessages.map((msg, idx) => (
+                    <div
+                      key={`${msg.role}-${idx}`}
+                      className={`rounded-xl px-3 py-2 ${
+                        msg.role === 'user'
+                          ? 'ml-8 bg-zinc-900 text-white'
+                          : 'mr-8 bg-zinc-100 text-zinc-800'
+                      }`}
+                    >
+                      <span className="mb-0.5 block font-mono text-[9px] uppercase opacity-70">
+                        {msg.role === 'user' ? 'You' : 'ATELIER Trend Strategist'}
+                      </span>
+                      <p className="leading-relaxed">{msg.content}</p>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Clickable Trend Recommendations */}
+                <div>
+                  <span className="mb-2 block text-[11px] font-semibold text-zinc-700">
+                    Recommended Angles from Viral Trends (click to apply to your brief):
+                  </span>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {ideaAnalysis.recommendedAngles.map((angle) => (
+                      <button
+                        key={angle.id}
+                        type="button"
+                        onClick={() => applyRecommendedAngle(angle)}
+                        className="rounded-xl border border-zinc-200 bg-white p-3 text-left transition hover:border-zinc-900"
+                      >
+                        <div className="flex items-center justify-between gap-1 text-xs font-semibold text-zinc-900">
+                          <span>{angle.label}</span>
+                          <span className="text-[10px] font-medium text-emerald-700">+ Apply</span>
+                        </div>
+                        <p className="mt-1 text-[11px] text-zinc-600">{angle.detail}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Custom Reply / Refinement Chatbox + Proceed to Creation */}
+                <div className="flex flex-col gap-3 border-t border-zinc-200 pt-3 sm:flex-row sm:items-center">
+                  <div className="flex flex-1 gap-2">
+                    <input
+                      type="text"
+                      value={ideaChatInput}
+                      onChange={(e) => setIdeaChatInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          if (ideaChatInput.trim()) void handleAnalyzeIdea(ideaChatInput);
+                        }
+                      }}
+                      placeholder="Reply with custom changes, e.g. focus on bridal buyers or hinge on 15s Reel..."
+                      className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs focus:border-zinc-900 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={isAnalyzingIdea || !ideaChatInput.trim()}
+                      onClick={() => void handleAnalyzeIdea(ideaChatInput)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                    >
+                      <Send size={13} /> Refine (0 Cr)
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isSubmitting || isAnalyzingIdea || !hasMarketingAccess}
+                    onClick={() => void handleGenerateCampaign()}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" /> Building Content Kit...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles size={14} /> Proceed &amp; Create Content ({CAMPAIGN_CREDIT_COST} Cr)
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       ) : isLoading ? (
