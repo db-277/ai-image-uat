@@ -141,6 +141,8 @@ export function CampaignComposer() {
     Array<{ role: 'user' | 'assistant'; content: string }>
   >([]);
   const [ideaChatInput, setIdeaChatInput] = useState('');
+  const [showHistoryPicker, setShowHistoryPicker] = useState(false);
+  const [showTargetOptions, setShowTargetOptions] = useState(true);
 
   // Visual / Reel / Meta / Chat / Audit state
   const [generatingAssetId, setGeneratingAssetId] = useState<string | null>(null);
@@ -692,153 +694,35 @@ export function CampaignComposer() {
         </div>
       )}
 
-      {/* STEP 1: PICK GARMENT & DEFINE WHAT CONTENT YOU WANT */}
+      {/* STEP 1: INTERACTIVE CHATBOX MARKETING STRATEGIST */}
       {showCreator ? (
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 md:p-8">
-          <div className="mx-auto max-w-3xl space-y-6">
-            <div>
-              <h2 className="font-serif text-xl text-zinc-900">
-                Step 1 · Pick Your Garment &amp; Define Your Content
-              </h2>
-              <p className="mt-1 text-xs text-zinc-500">
-                Choose a generated look from your Studio, pick the Instagram &amp; Ad formats you need, and describe your style &amp; target market. We’ll run accurate market research and build ready-to-post previews.
-              </p>
-            </div>
-
-            {/* Garment Photo Picker (Optional) */}
-            <div>
-              <label className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                <ImageIcon size={14} /> Pick from Creation History (optional)
-              </label>
-              {historyItems.length > 0 ? (
-                <div className="flex gap-3 overflow-x-auto pb-1">
-                  {historyItems.slice(0, 10).map((item) => {
-                    const picked = attachedAssetUrls.includes(item.renderImage);
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => toggleAsset(item.renderImage)}
-                        className={`relative w-24 shrink-0 overflow-hidden rounded-xl border text-left transition ${
-                          picked
-                            ? 'border-zinc-900 ring-2 ring-zinc-900/20'
-                            : 'border-zinc-200 hover:border-zinc-400'
-                        }`}
-                      >
-                        <img
-                          src={item.renderImage}
-                          alt={item.title}
-                          className="h-24 w-24 object-cover"
-                        />
-                        <div className="truncate px-1.5 py-1 text-[10px] text-zinc-700">
-                          {item.title}
-                        </div>
-                        {picked && (
-                          <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-zinc-900 text-white">
-                            <Check size={11} />
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="rounded-xl border border-dashed border-zinc-200 p-4 text-xs text-zinc-500">
-                  No looks in Creation History yet—upload your own images/videos below or simply describe your garment to generate content.
+        <div className="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+          {/* Chatbox Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50/70 px-5 py-3.5">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-900 text-white">
+                <Sparkles size={15} />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-zinc-900">
+                  ATELIER Marketing Strategist
+                </h2>
+                <p className="text-[11px] text-zinc-500">
+                  Chat your idea · Get trend-backed go-ahead &amp; viral hooks (0 Cr) · Proceed to create ({CAMPAIGN_CREDIT_COST} Cr)
                 </p>
-              )}
+              </div>
             </div>
 
-            {/* Optional Local Image / Video Upload */}
-            <div>
-              <label
-                htmlFor="campaign-media-upload"
-                className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
-              >
-                <Upload size={14} /> Upload Your Own Images or Videos (optional · up to 4)
-              </label>
-              <label
-                htmlFor="campaign-media-upload"
-                className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50/70 px-4 py-4 text-center transition hover:border-zinc-500 hover:bg-zinc-50"
-              >
-                <div className="flex items-center gap-2 text-xs font-medium text-zinc-800">
-                  <Upload size={14} />
-                  <span>Choose images or videos (PNG, JPG, WEBP, MP4, MOV, WEBM)</span>
-                </div>
-                <span className="mt-1 text-[11px] text-zinc-500">
-                  Not compulsory—you can run the marketing engine with uploaded media, Creation History looks, or text brief alone.
-                </span>
-                <input
-                  id="campaign-media-upload"
-                  type="file"
-                  multiple
-                  accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"
-                  onChange={(e) => {
-                    void handleMediaUpload(e.target.files);
-                    e.currentTarget.value = '';
-                  }}
-                  className="sr-only"
-                />
-              </label>
-              {uploadedMedia.length > 0 && (
-                <div className="mt-3 flex flex-wrap gap-3">
-                  {uploadedMedia.map((media, idx) => {
-                    const isVideo = media.mimeType.startsWith('video/');
-                    return (
-                      <div
-                        key={`${media.name}-${idx}`}
-                        className="relative w-28 overflow-hidden rounded-xl border border-zinc-200 bg-white"
-                      >
-                        {isVideo ? (
-                          <div className="relative flex h-24 w-28 items-center justify-center bg-zinc-900 text-white">
-                            <video
-                              src={media.url}
-                              muted
-                              playsInline
-                              className="h-24 w-28 object-cover opacity-85"
-                            />
-                            <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] text-white">
-                              <Film size={10} /> Video
-                            </span>
-                          </div>
-                        ) : (
-                          <img
-                            src={media.url}
-                            alt={media.name}
-                            className="h-24 w-28 object-cover"
-                          />
-                        )}
-                        <div className="truncate px-2 py-1 text-[10px] text-zinc-700">
-                          {media.name}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => removeUploadedMedia(idx)}
-                          aria-label={`Remove ${media.name}`}
-                          className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black"
-                        >
-                          <X size={11} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
-            {/* What Format to Create (Dropdown) */}
-            <div>
-              <label
-                htmlFor="campaign-format-select"
-                className="mb-2 block text-xs font-semibold text-zinc-800"
-              >
+            <div className="flex items-center gap-2">
+              <label htmlFor="campaign-format-select" className="sr-only">
                 What do you want to create?
               </label>
               <select
                 id="campaign-format-select"
+                aria-label="What do you want to create?"
                 value={selectedFormat}
                 onChange={(e) => setSelectedFormat(e.target.value as CampaignFormatChoice)}
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+                className="rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none"
               >
                 {FORMAT_OPTIONS.map((fmt) => (
                   <option key={fmt.id} value={fmt.id}>
@@ -847,131 +731,68 @@ export function CampaignComposer() {
                 ))}
               </select>
             </div>
+          </div>
 
-            {/* Free-Text Content & Market Inputs (No Locked Presets) */}
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-zinc-800">
-                  Describe the garment, style vibe &amp; what kind of content you need *
-                </label>
-                <textarea
-                  rows={3}
-                  value={productBrief}
-                  onChange={(e) => setProductBrief(e.target.value)}
-                  placeholder="e.g., Festive mulberry silk saree in emerald green — want luxury wedding styling posts, fabric close-up carousel, and a Diwali offer ad"
-                  className="mt-1.5 w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:outline-none"
-                />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-zinc-800">
-                    Target City / Region
-                  </label>
-                  <input
-                    value={targetRegion}
-                    onChange={(e) => setTargetRegion(e.target.value)}
-                    placeholder="e.g., Surat, Mumbai, London, Dubai"
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-800">Country</label>
-                  <input
-                    value={countryCode}
-                    onChange={(e) => setCountryCode(e.target.value)}
-                    placeholder="IN / UK / US"
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs uppercase"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-800">Language</label>
-                  <input
-                    value={language}
-                    onChange={(e) => setLanguage(e.target.value)}
-                    placeholder="English, Gujarati..."
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-zinc-800">Goal</label>
-                  <select
-                    value={objective}
-                    onChange={(e) =>
-                      setObjective(e.target.value as 'sales' | 'launch' | 'awareness' | 'leads')
-                    }
-                    className="mt-1 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-xs"
-                  >
-                    <option value="sales">Get Direct Sales / Orders</option>
-                    <option value="launch">New Collection Launch</option>
-                    <option value="awareness">Reach &amp; Brand Awareness</option>
-                    <option value="leads">Wholesale / Bulk Enquiries</option>
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="campaign-reference-url" className="block text-xs font-semibold text-zinc-800">
-                    Reference Link / URL (optional)
-                  </label>
-                  <input
-                    id="campaign-reference-url"
-                    type="url"
-                    value={referenceUrl}
-                    onChange={(e) => setReferenceUrl(e.target.value)}
-                    placeholder="e.g., https://instagram.com/brand or https://example.com/lookbook"
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
-              <p className="text-[11px] text-zinc-500">
-                Step 1: Analyze your idea against live scraped trends for free (0 Cr), refine via chat, then proceed to creation.
+          {/* Chat Thread */}
+          <div className="max-h-[460px] min-h-[260px] space-y-4 overflow-y-auto p-5">
+            {/* Initial Strategist Welcome Bubble */}
+            <div className="mr-8 rounded-2xl rounded-tl-sm bg-zinc-100 p-4 text-xs text-zinc-800">
+              <span className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                ATELIER Trend Strategist · Free Consultation (0 Cr)
+              </span>
+              <p className="leading-relaxed">
+                Tell me what garment or collection you want to promote. I’ll analyze live Google, Instagram &amp; Meta ad trends, inspect any reference link you share, and recommend the best viral angles before you spend credits creating content.
               </p>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={isAnalyzingIdea || isSubmitting || !hasMarketingAccess}
-                  onClick={() => void handleAnalyzeIdea()}
-                  className="inline-flex items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
-                >
-                  {isAnalyzingIdea ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" /> Analyzing Trends &amp; Viral Hooks...
-                    </>
-                  ) : (
-                    <>
-                      <TrendingUp size={14} /> {ideaAnalysis ? 'Re-Analyze Idea (0 Cr)' : 'Analyze Idea & Trends (0 Cr)'}
-                    </>
-                  )}
-                </button>
-                {!ideaAnalysis && (
-                  <button
-                    type="button"
-                    disabled={isSubmitting || isAnalyzingIdea || !hasMarketingAccess}
-                    onClick={() => void handleGenerateCampaign()}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-4 py-2.5 text-xs font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 size={13} className="animate-spin" /> Creating...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={13} /> Skip &amp; Create ({CAMPAIGN_CREDIT_COST} Cr)
-                      </>
-                    )}
-                  </button>
-                )}
-              </div>
+              {ideaChatMessages.length === 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {[
+                    'Festive emerald mulberry silk saree in Surat & Mumbai',
+                    'Resort linen co-ord set for London & Dubai buyers',
+                    'Wholesale cotton kurti catalog launch in Delhi NCR',
+                  ].map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      onClick={() => {
+                        setProductBrief(starter);
+                        void handleAnalyzeIdea(starter);
+                      }}
+                      className="rounded-full border border-zinc-300 bg-white px-3 py-1 text-[11px] font-medium text-zinc-700 transition hover:border-zinc-900 hover:text-zinc-900"
+                    >
+                      “{starter}”
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Interactive Pre-Creation Trend Analysis & Strategy Chatbox */}
+            {/* Conversation Messages */}
+            {ideaChatMessages.map((msg, idx) => (
+              <div
+                key={`${msg.role}-${idx}`}
+                className={`rounded-2xl px-4 py-3 text-xs leading-relaxed ${
+                  msg.role === 'user'
+                    ? 'ml-12 rounded-tr-sm bg-zinc-900 text-white'
+                    : 'mr-8 rounded-tl-sm bg-zinc-100 text-zinc-800'
+                }`}
+              >
+                <span className="mb-1 block font-mono text-[9px] uppercase tracking-wider opacity-70">
+                  {msg.role === 'user' ? 'You' : 'ATELIER Trend Strategist'}
+                </span>
+                <p>{msg.content}</p>
+              </div>
+            ))}
+
+            {isAnalyzingIdea && (
+              <div className="mr-8 flex items-center gap-2 rounded-2xl rounded-tl-sm bg-zinc-100 px-4 py-3 text-xs text-zinc-600">
+                <Loader2 size={14} className="animate-spin" />
+                Analyzing live Google, Instagram &amp; Meta trends for your idea...
+              </div>
+            )}
+
+            {/* Trend-Backed Go-Ahead & Clickable Recommendations Card inside Chat */}
             {ideaAnalysis && (
-              <div className="space-y-4 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5">
+              <div className="mr-4 space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span
@@ -983,19 +804,18 @@ export function CampaignComposer() {
                     >
                       {ideaAnalysis.verdict === 'strong_go' ? 'Go Ahead · Strong Trend Fit' : 'Refine Recommended'}
                     </span>
-                    <h4 className="text-sm font-semibold text-zinc-900">{ideaAnalysis.headline}</h4>
+                    <strong className="text-xs text-zinc-900">{ideaAnalysis.headline}</strong>
                   </div>
-                  <span className="text-[11px] text-zinc-500">Free Consultation (0 Cr)</span>
                 </div>
 
-                {/* Live Scraped Trend Snapshot */}
                 {ideaAnalysis.referenceSummary && (
                   <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] text-zinc-700">
                     <strong className="text-zinc-900">Reference Link Inspected:</strong>{' '}
                     {ideaAnalysis.referenceSummary}
                   </div>
                 )}
-                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
                     <span className="font-semibold text-zinc-900">Google Trend</span>
                     <p className="mt-0.5 text-zinc-600">{ideaAnalysis.trendingSignals.googleTrend}</p>
@@ -1014,29 +834,9 @@ export function CampaignComposer() {
                   </div>
                 </div>
 
-                {/* Consultation Chat Thread */}
-                <div className="max-h-56 space-y-2.5 overflow-y-auto rounded-xl border border-zinc-200 bg-white p-3.5 text-xs">
-                  {ideaChatMessages.map((msg, idx) => (
-                    <div
-                      key={`${msg.role}-${idx}`}
-                      className={`rounded-xl px-3 py-2 ${
-                        msg.role === 'user'
-                          ? 'ml-8 bg-zinc-900 text-white'
-                          : 'mr-8 bg-zinc-100 text-zinc-800'
-                      }`}
-                    >
-                      <span className="mb-0.5 block font-mono text-[9px] uppercase opacity-70">
-                        {msg.role === 'user' ? 'You' : 'ATELIER Trend Strategist'}
-                      </span>
-                      <p className="leading-relaxed">{msg.content}</p>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Clickable Trend Recommendations */}
                 <div>
-                  <span className="mb-2 block text-[11px] font-semibold text-zinc-700">
-                    Recommended Angles from Viral Trends (click to apply to your brief):
+                  <span className="mb-1.5 block text-[11px] font-semibold text-zinc-700">
+                    Suggested Viral Angles (click to apply):
                   </span>
                   <div className="grid gap-2 sm:grid-cols-3">
                     {ideaAnalysis.recommendedAngles.map((angle) => (
@@ -1044,62 +844,262 @@ export function CampaignComposer() {
                         key={angle.id}
                         type="button"
                         onClick={() => applyRecommendedAngle(angle)}
-                        className="rounded-xl border border-zinc-200 bg-white p-3 text-left transition hover:border-zinc-900"
+                        className="rounded-xl border border-zinc-200 bg-white p-2.5 text-left transition hover:border-zinc-900"
                       >
-                        <div className="flex items-center justify-between gap-1 text-xs font-semibold text-zinc-900">
+                        <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-zinc-900">
                           <span>{angle.label}</span>
                           <span className="text-[10px] font-medium text-emerald-700">+ Apply</span>
                         </div>
-                        <p className="mt-1 text-[11px] text-zinc-600">{angle.detail}</p>
+                        <p className="mt-0.5 text-[10px] text-zinc-600">{angle.detail}</p>
                       </button>
                     ))}
                   </div>
                 </div>
+              </div>
+            )}
+          </div>
 
-                {/* Custom Reply / Refinement Chatbox + Proceed to Creation */}
-                <div className="flex flex-col gap-3 border-t border-zinc-200 pt-3 sm:flex-row sm:items-center">
-                  <div className="flex flex-1 gap-2">
-                    <input
-                      type="text"
-                      value={ideaChatInput}
-                      onChange={(e) => setIdeaChatInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey) {
-                          e.preventDefault();
-                          if (ideaChatInput.trim()) void handleAnalyzeIdea(ideaChatInput);
-                        }
-                      }}
-                      placeholder="Reply with custom changes, e.g. focus on bridal buyers or hinge on 15s Reel..."
-                      className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs focus:border-zinc-900 focus:outline-none"
-                    />
+          {/* Composer Footer: Attachments, Optional Market/Reference Bar & Chat Input */}
+          <div className="space-y-3 border-t border-zinc-200 bg-zinc-50/70 p-4">
+            {/* Uploaded Media & Creation History Preview Chips */}
+            {(uploadedMedia.length > 0 || attachedAssetUrls.length > 0) && (
+              <div className="flex flex-wrap gap-2">
+                {uploadedMedia.map((media, idx) => (
+                  <div
+                    key={`${media.name}-${idx}`}
+                    className="relative flex items-center gap-2 rounded-lg border border-zinc-200 bg-white py-1 pl-1.5 pr-6 text-[11px] text-zinc-700"
+                  >
+                    {media.mimeType.startsWith('video/') ? (
+                      <Film size={13} className="text-zinc-600" />
+                    ) : (
+                      <img src={media.url} alt={media.name} className="h-6 w-6 rounded object-cover" />
+                    )}
+                    <span className="max-w-[120px] truncate">{media.name}</span>
                     <button
                       type="button"
-                      disabled={isAnalyzingIdea || !ideaChatInput.trim()}
-                      onClick={() => void handleAnalyzeIdea(ideaChatInput)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 disabled:opacity-50"
+                      onClick={() => removeUploadedMedia(idx)}
+                      aria-label={`Remove ${media.name}`}
+                      className="absolute right-1 text-zinc-400 hover:text-zinc-900"
                     >
-                      <Send size={13} /> Refine (0 Cr)
+                      <X size={12} />
                     </button>
                   </div>
+                ))}
+                {attachedAssetUrls.map((url, idx) => (
+                  <div
+                    key={`${url}-${idx}`}
+                    className="relative flex items-center gap-2 rounded-lg border border-zinc-200 bg-white py-1 pl-1.5 pr-6 text-[11px] text-zinc-700"
+                  >
+                    <img src={url} alt="Studio look" className="h-6 w-6 rounded object-cover" />
+                    <span>Studio Look #{idx + 1}</span>
+                    <button
+                      type="button"
+                      onClick={() => toggleAsset(url)}
+                      aria-label="Remove studio look"
+                      className="absolute right-1 text-zinc-400 hover:text-zinc-900"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Expandable Creation History Picker */}
+            {showHistoryPicker && (
+              <div className="rounded-xl border border-zinc-200 bg-white p-3">
+                <div className="mb-2 flex items-center justify-between text-[11px] font-semibold text-zinc-800">
+                  <span>Pick from Creation History (optional)</span>
                   <button
                     type="button"
-                    disabled={isSubmitting || isAnalyzingIdea || !hasMarketingAccess}
-                    onClick={() => void handleGenerateCampaign()}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                    onClick={() => setShowHistoryPicker(false)}
+                    className="text-zinc-500 hover:text-zinc-900"
                   >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin" /> Building Content Kit...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={14} /> Proceed &amp; Create Content ({CAMPAIGN_CREDIT_COST} Cr)
-                      </>
-                    )}
+                    Close
                   </button>
+                </div>
+                {historyItems.length > 0 ? (
+                  <div className="flex gap-2.5 overflow-x-auto pb-1">
+                    {historyItems.slice(0, 10).map((item) => {
+                      const picked = attachedAssetUrls.includes(item.renderImage);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleAsset(item.renderImage)}
+                          className={`relative w-20 shrink-0 overflow-hidden rounded-lg border text-left transition ${
+                            picked ? 'border-zinc-900 ring-2 ring-zinc-900/20' : 'border-zinc-200 hover:border-zinc-400'
+                          }`}
+                        >
+                          <img src={item.renderImage} alt={item.title} className="h-16 w-20 object-cover" />
+                          <div className="truncate px-1 py-0.5 text-[9px] text-zinc-700">{item.title}</div>
+                          {picked && (
+                            <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-zinc-900 text-white">
+                              <Check size={10} />
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-zinc-500">
+                    No looks in Creation History yet—upload your own images/videos or just chat your idea.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Compact Target Market & Reference Link Row */}
+            {showTargetOptions && (
+              <div className="grid gap-2 rounded-xl border border-zinc-200 bg-white p-2.5 sm:grid-cols-12">
+                <input
+                  aria-label="Target City / Region"
+                  value={targetRegion}
+                  onChange={(e) => setTargetRegion(e.target.value)}
+                  placeholder="City / Region (e.g., Surat)"
+                  className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px] sm:col-span-3"
+                />
+                <input
+                  aria-label="Country"
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  placeholder="IN"
+                  className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px] uppercase sm:col-span-1"
+                />
+                <input
+                  aria-label="Language"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  placeholder="English"
+                  className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px] sm:col-span-2"
+                />
+                <select
+                  aria-label="Goal"
+                  value={objective}
+                  onChange={(e) =>
+                    setObjective(e.target.value as 'sales' | 'launch' | 'awareness' | 'leads')
+                  }
+                  className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-[11px] sm:col-span-2"
+                >
+                  <option value="sales">Sales / Orders</option>
+                  <option value="launch">Launch</option>
+                  <option value="awareness">Awareness</option>
+                  <option value="leads">Wholesale Leads</option>
+                </select>
+                <div className="sm:col-span-4">
+                  <label htmlFor="campaign-reference-url" className="sr-only">
+                    Reference Link / URL (optional)
+                  </label>
+                  <input
+                    id="campaign-reference-url"
+                    aria-label="Reference Link / URL (optional)"
+                    type="url"
+                    value={referenceUrl}
+                    onChange={(e) => setReferenceUrl(e.target.value)}
+                    placeholder="Reference Link / URL (optional)"
+                    className="w-full rounded-lg border border-zinc-200 px-2.5 py-1.5 text-[11px]"
+                  />
                 </div>
               </div>
             )}
+
+            {/* Main Chat Input & Action Bar */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="campaign-media-upload"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                  title="Upload images or videos (optional, up to 4)"
+                >
+                  <Upload size={13} /> Media
+                  <input
+                    id="campaign-media-upload"
+                    type="file"
+                    multiple
+                    accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"
+                    onChange={(e) => {
+                      void handleMediaUpload(e.target.files);
+                      e.currentTarget.value = '';
+                    }}
+                    className="sr-only"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowHistoryPicker((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                  title="Pick from Creation History (optional)"
+                >
+                  <ImageIcon size={13} /> Looks
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTargetOptions((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-white px-2.5 py-2 text-[11px] font-medium text-zinc-700 hover:bg-zinc-100"
+                  title="Toggle target market & reference link"
+                >
+                  <Globe2 size={13} />
+                </button>
+              </div>
+
+              <div className="flex flex-1 gap-2">
+                <input
+                  type="text"
+                  aria-label="Chat with ATELIER Marketing Strategist"
+                  value={ideaChatInput}
+                  onChange={(e) => {
+                    setIdeaChatInput(e.target.value);
+                    if (ideaChatMessages.length === 0) {
+                      setProductBrief(e.target.value);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      if (ideaChatInput.trim()) void handleAnalyzeIdea(ideaChatInput);
+                    }
+                  }}
+                  placeholder={
+                    ideaAnalysis
+                      ? 'Reply with tweaks, ask for another angle, or refine...'
+                      : 'Describe your garment idea, vibe & what content you need...'
+                  }
+                  className="flex-1 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs focus:border-zinc-900 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={isAnalyzingIdea || isSubmitting || !hasMarketingAccess || (!ideaChatInput.trim() && !productBrief.trim())}
+                  onClick={() => void handleAnalyzeIdea(ideaChatInput || productBrief)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  {isAnalyzingIdea ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />}
+                  {ideaAnalysis ? 'Reply (0 Cr)' : 'Analyze (0 Cr)'}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={isSubmitting || isAnalyzingIdea || !hasMarketingAccess || (!productBrief.trim() && !ideaChatInput.trim())}
+                onClick={() => {
+                  if (!productBrief.trim() && ideaChatInput.trim()) {
+                    setProductBrief(ideaChatInput.trim());
+                  }
+                  void handleGenerateCampaign();
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 size={13} className="animate-spin" /> Creating...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles size={13} /> {ideaAnalysis ? `Proceed & Create (${CAMPAIGN_CREDIT_COST} Cr)` : `Create (${CAMPAIGN_CREDIT_COST} Cr)`}
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       ) : isLoading ? (

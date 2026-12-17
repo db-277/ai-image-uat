@@ -142,7 +142,7 @@ describe('Phase 2 DOM Component Tests', () => {
 
     expect(screen.getByText('Garment to Ready-to-Post Content')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Create Content \(5 Cr\)/i }));
-    expect(screen.getByText(/Step 1 · Pick Your Garment/i)).toBeTruthy();
+    expect(screen.getByText(/ATELIER Marketing Strategist/i)).toBeTruthy();
 
     // Dropdown for format selection (replaces pill buttons)
     const formatSelect = screen.getByLabelText(/What do you want to create\?/i) as HTMLSelectElement;
@@ -163,21 +163,14 @@ describe('Phase 2 DOM Component Tests', () => {
     const refInput = screen.getByLabelText(/Reference Link \/ URL \(optional\)/i) as HTMLInputElement;
     expect(refInput.type).toBe('url');
 
-    // Analyze Idea & Trends (0 Cr) primary flow + Skip & Create option
-    expect(screen.getByRole('button', { name: /Analyze Idea & Trends \(0 Cr\)/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Skip & Create \(5 Cr\)/i })).toBeTruthy();
-
-    fireEvent.change(
-      screen.getByPlaceholderText(/Festive mulberry silk saree/i),
-      { target: { value: 'Emerald silk saree for Diwali in Surat' } }
-    );
-    expect(
-      (
-        screen.getByPlaceholderText(
-          /Festive mulberry silk saree/i
-        ) as HTMLTextAreaElement
-      ).value
-    ).toBe('Emerald silk saree for Diwali in Surat');
+    // Chatbox input + Analyze (0 Cr) & Create (5 Cr)
+    const chatInput = screen.getByLabelText(/Chat with ATELIER Marketing Strategist/i) as HTMLInputElement;
+    fireEvent.change(chatInput, {
+      target: { value: 'Emerald silk saree for Diwali in Surat' },
+    });
+    expect(chatInput.value).toBe('Emerald silk saree for Diwali in Surat');
+    expect(screen.getByRole('button', { name: /Analyze \(0 Cr\)/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Create \(5 Cr\)$/i })).toBeTruthy();
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {
