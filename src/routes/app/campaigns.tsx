@@ -837,6 +837,7 @@ export function CampaignComposer() {
             <div className="flex flex-wrap gap-1.5 rounded-xl border border-zinc-200 bg-white p-1">
               {BOARD_STAGES.map((st) => {
                 const active = activeStage === st.stage;
+                const pendingApprovals = approvals.filter((a) => a.status === 'pending').length;
                 return (
                   <button
                     key={st.stage}
@@ -847,6 +848,7 @@ export function CampaignComposer() {
                     }`}
                   >
                     {st.label}
+                    {st.stage === 5 && pendingApprovals > 0 ? ` (${pendingApprovals})` : ''}
                   </button>
                 );
               })}
@@ -1130,9 +1132,30 @@ export function CampaignComposer() {
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-100 pb-3">
                             <div>
-                              <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
-                                {asset.formatLabel}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <span className="rounded bg-zinc-900 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                                  {asset.formatLabel}
+                                </span>
+                                {(() => {
+                                  const match = approvals.find(
+                                    (a) => a.campaignId === selectedCampaign.id && a.assetId === asset.id
+                                  );
+                                  if (!match) return null;
+                                  return (
+                                    <span
+                                      className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold uppercase ${
+                                        match.status === 'approved'
+                                          ? 'bg-emerald-50 text-emerald-700'
+                                          : match.status === 'rejected'
+                                            ? 'bg-rose-50 text-rose-700'
+                                            : 'bg-amber-50 text-amber-800'
+                                      }`}
+                                    >
+                                      {match.status === 'approved' ? 'Approved ✓' : match.status}
+                                    </span>
+                                  );
+                                })()}
+                              </div>
                               <h4 className="mt-1.5 text-sm font-semibold text-zinc-900">
                                 {asset.title}
                               </h4>
@@ -1527,6 +1550,7 @@ export function CampaignComposer() {
                   onUpdated={(updated) =>
                     setApprovals((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
                   }
+                  onGoToLaunch={() => handleAdvanceStage(3)}
                 />
               )}
             </section>
