@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
+import { tokenStorage } from '../../lib/api/client';
 import { useAuthStore } from '../../stores/useAuthStore';
 import {
   filterCreationsForUser,
@@ -148,9 +149,7 @@ export function CampaignComposer() {
     async function load() {
       setIsLoading(true);
       try {
-        if (!supabase) return;
-        const { data } = await supabase.auth.getSession();
-        const token = data.session?.access_token;
+        const token = await getAccessToken();
         if (!token) return;
 
         const [walletSnap, listRes, brandRes, approvalsRes] = await Promise.all([
@@ -216,10 +215,14 @@ export function CampaignComposer() {
     );
   };
 
-  const getAccessToken = async () => {
-    if (!supabase) return null;
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token || null;
+  const getAccessToken = async (): Promise<string | null> => {
+    if (supabase) {
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) return data.session.access_token;
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      if (refreshed.session?.access_token) return refreshed.session.access_token;
+    }
+    return tokenStorage.getAccessToken() || null;
   };
 
   const handleKickoffSend = async () => {
@@ -227,7 +230,7 @@ export function CampaignComposer() {
     if (!text) return;
     const token = await getAccessToken();
     if (!token) {
-      toast.error('Please sign in to chat with your Marketing Partner.');
+      toast.error('Session expired — please click Sign out in the sidebar and sign in again.');
       return;
     }
 
