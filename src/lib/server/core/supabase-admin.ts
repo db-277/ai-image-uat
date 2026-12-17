@@ -14,9 +14,21 @@ export interface VerifiedSupabaseUser {
  * Resolves Supabase REST/Auth configuration from server environment variables.
  */
 export function getSupabaseServerConfig(): SupabaseServerConfig | null {
-  const url = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL)?.trim();
+  const isVitest = Boolean(process.env.VITEST);
+  const metaEnv = !isVitest
+    ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+    : undefined;
+  const url = (
+    process.env.VITE_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    metaEnv?.VITE_SUPABASE_URL
+  )?.trim();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const anonKey = (process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY)?.trim();
+  const anonKey = (
+    process.env.VITE_SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    metaEnv?.VITE_SUPABASE_ANON_KEY
+  )?.trim();
   if (!url || (!serviceKey && !anonKey)) return null;
   return {
     url: url.replace(/\/$/, ''),

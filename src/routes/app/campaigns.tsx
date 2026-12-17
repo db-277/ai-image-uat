@@ -175,8 +175,14 @@ export function CampaignComposer() {
           }
           setCompetitorNotesInput(listRes.campaigns[0].brandKitSnapshot?.competitorNotes || '');
         }
-      } catch {
-        // Safe preview fallback
+      } catch (err) {
+        if (active) {
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : 'Could not sync Marketing Studio session with server.'
+          );
+        }
       } finally {
         if (active) setIsLoading(false);
       }
