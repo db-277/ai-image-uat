@@ -157,10 +157,15 @@ export function CampaignComposer() {
   const [conversionsInput, setConversionsInput] = useState(42);
   const [isRunningCheckin, setIsRunningCheckin] = useState(false);
 
-  const getAccessToken = async (): Promise<string | null> => {
+  const getAccessToken = async (forceRefresh = false): Promise<string | null> => {
     if (supabase) {
-      const { data } = await supabase.auth.getSession();
-      if (data.session?.access_token) return data.session.access_token;
+      if (!forceRefresh) {
+        const { data } = await supabase.auth.getSession();
+        const expiresAtMs = (data.session?.expires_at ?? 0) * 1000;
+        if (data.session?.access_token && (!expiresAtMs || expiresAtMs > Date.now() + 60_000)) {
+          return data.session.access_token;
+        }
+      }
       const { data: refreshed } = await supabase.auth.refreshSession();
       if (refreshed.session?.access_token) return refreshed.session.access_token;
     }
@@ -311,19 +316,37 @@ export function CampaignComposer() {
 
     setIsAnalyzingIdea(true);
     try {
-      const analysis = await analyzeCampaignIdea({
-        data: {
-          accessToken: token,
-          idea: combinedIdea,
-          targetRegion: targetRegion.trim() || 'Global',
-          countryCode: countryCode.trim().toUpperCase() || 'IN',
-          language: language.trim() || 'English',
-          objective,
-          selectedFormat,
-          referenceUrl: referenceUrl.trim() || undefined,
-          previousMessages: nextHistory,
-        },
-      });
+      const invokeAnalyze = (activeToken: string) =>
+        analyzeCampaignIdea({
+          data: {
+            accessToken: activeToken,
+            idea: combinedIdea,
+            targetRegion: targetRegion.trim() || 'Global',
+            countryCode: countryCode.trim().toUpperCase() || 'IN',
+            language: language.trim() || 'English',
+            objective,
+            selectedFormat,
+            referenceUrl: referenceUrl.trim() || undefined,
+            previousMessages: nextHistory,
+          },
+        });
+
+      let analysis: CampaignIdeaAnalysis;
+      try {
+        analysis = await invokeAnalyze(token);
+      } catch (firstErr) {
+        if (firstErr instanceof Error && /unauthorized/i.test(firstErr.message)) {
+          const freshToken = await getAccessToken(true);
+          if (freshToken && freshToken !== token) {
+            analysis = await invokeAnalyze(freshToken);
+          } else {
+            throw new Error('Session expired — please Sign out in the sidebar and sign in again.');
+          }
+        } else {
+          throw firstErr;
+        }
+      }
+
       setIdeaAnalysis(analysis);
       setIdeaChatMessages((prev) => [
         ...prev,
