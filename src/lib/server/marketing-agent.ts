@@ -98,6 +98,7 @@ export interface CampaignBriefSnapshot {
   brandTone?: string;
   priceRange?: string;
   competitors?: string;
+  referenceUrl?: string;
   monthlyAdBudget?: string;
   salesChannel?: string;
   kpiTarget?: string;
@@ -636,6 +637,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
       brandTone?: string;
       priceRange?: string;
       competitors?: string;
+      referenceUrl?: string;
       monthlyAdBudget?: string;
       salesChannel?: string;
       kpiTarget?: string;
@@ -657,6 +659,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
           brandTone: z.string().optional(),
           priceRange: z.string().optional(),
           competitors: z.string().optional(),
+          referenceUrl: z.string().max(500).optional(),
           monthlyAdBudget: z.string().optional(),
           salesChannel: z.string().optional(),
           kpiTarget: z.string().optional(),
@@ -725,6 +728,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         industryNiche: data.industryNiche,
         objective: data.objective,
         competitors: data.competitors,
+        referenceUrl: data.referenceUrl,
       });
 
       const enterpriseBrief: CampaignBriefSnapshot = {
@@ -732,6 +736,7 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         brandTone: data.brandTone?.trim(),
         priceRange: data.priceRange?.trim(),
         competitors: data.competitors?.trim(),
+        referenceUrl: data.referenceUrl?.trim(),
         monthlyAdBudget: data.monthlyAdBudget?.trim(),
         salesChannel: data.salesChannel?.trim(),
         kpiTarget: data.kpiTarget?.trim(),
@@ -1426,6 +1431,7 @@ export interface CampaignIdeaAnalysis {
     viralHook: string;
     bestPostingWindow: string;
   };
+  referenceSummary?: string;
   refinedBrief: string;
 }
 
@@ -1440,6 +1446,7 @@ const analyzeIdeaInputSchema = z.object({
     .enum(['full_pack', 'ad_photo', 'carousel', 'story', 'reels', 'meta_ad'])
     .optional(),
   competitors: z.string().max(300).optional(),
+  referenceUrl: z.string().max(500).optional(),
   previousMessages: z
     .array(
       z.object({
@@ -1469,6 +1476,7 @@ export const analyzeCampaignIdea = createServerFn({ method: 'POST' })
       industryNiche: data.idea.slice(0, 140),
       objective: data.objective,
       competitors: data.competitors,
+      referenceUrl: data.referenceUrl,
     });
 
     const topGoogle =
@@ -1543,7 +1551,7 @@ Scraped Trend Signals:
 - Google Trend: ${topGoogle}
 - Instagram Trend: ${topIg}
 - Viral Hook: ${topHook}
-- Top Scraped Ad Pattern: ${research.scrapedAds?.[0]?.openingAngle || 'Texture-first garment spotlight'}
+- Top Scraped Ad Pattern: ${research.scrapedAds?.[0]?.openingAngle || 'Texture-first garment spotlight'}${research.referenceSummary ? `\n- Reference Link Context: ${research.referenceSummary}` : ''}
 
 JSON Schema:
 {
@@ -1594,6 +1602,7 @@ JSON Schema:
                   viralHook: topHook,
                   bestPostingWindow,
                 },
+                referenceSummary: research.referenceSummary,
                 refinedBrief: parsed.refinedBrief?.trim() || data.idea,
               };
             }
@@ -1622,6 +1631,7 @@ JSON Schema:
         viralHook: topHook,
         bestPostingWindow,
       },
+      referenceSummary: research.referenceSummary,
       refinedBrief: data.idea,
     };
   });

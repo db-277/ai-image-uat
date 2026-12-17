@@ -1000,5 +1000,21 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
         })
       ).rejects.toThrow(/Unauthorized/i);
     });
+
+    it('[POSITIVE & NEGATIVE] fetchReferenceUrlContext extracts public page metadata and blocks localhost/private URLs', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () =>
+          '<html><head><title>LoomHouse Silk Lookbook</title><meta name="description" content="Handwoven Banarasi silk drapes for festive weddings."></head><body>Explore emerald sarees.</body></html>',
+      }) as unknown as typeof fetch;
+
+      const summary = await marketResearch.fetchReferenceUrlContext('https://loomhouse.example.com/lookbook');
+      expect(summary).toContain('loomhouse.example.com');
+      expect(summary).toContain('LoomHouse Silk Lookbook');
+      expect(summary).toContain('Handwoven Banarasi silk drapes');
+
+      const blocked = await marketResearch.fetchReferenceUrlContext('http://127.0.0.1:8080/internal');
+      expect(blocked).toBe('');
+    });
   });
 });

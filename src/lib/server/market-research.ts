@@ -5,6 +5,7 @@ export interface RegionalResearchInput {
   industryNiche: string;
   objective: 'sales' | 'awareness' | 'leads' | 'launch';
   competitors?: string;
+  referenceUrl?: string;
 }
 
 export interface ScrapedAdItem {
@@ -46,6 +47,7 @@ export interface MarketIntelligenceBrief {
   scrapedAds: ScrapedAdItem[];
   hookWriteups: HookWriteupItem[];
   trendSignals?: TrendSignals;
+  referenceSummary?: string;
   dataSourceSummary: string;
   cacheHit: boolean;
   researchedAt: string;
@@ -71,7 +73,84 @@ function buildCacheKey(input: RegionalResearchInput): string {
     input.industryNiche.trim().toLowerCase(),
     input.language.trim().toLowerCase(),
     (input.competitors || '').trim().toLowerCase(),
+    (input.referenceUrl || '').trim().toLowerCase(),
   ].join('::');
+}
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (
+    lower === 'localhost' ||
+    lower === '127.0.0.1' ||
+    lower === '::1' ||
+    lower.endsWith('.local') ||
+    lower.endsWith('.internal')
+  ) {
+    return true;
+  }
+  if (/^(10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(lower)) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Safely fetches & summarizes a user-supplied public reference URL (brand site, lookbook, or social page)
+ * for grounded creative direction. Rejects private/local hosts and never throws on unreachable links.
+ */
+export async function fetchReferenceUrlContext(rawUrl?: string): Promise<string> {
+  const trimmed = (rawUrl || '').trim();
+  if (!trimmed) return '';
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return '';
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+  if (isPrivateOrLocalHostname(parsed.hostname)) return '';
+
+  try {
+    const resp = await fetch(parsed.toString(), {
+      method: 'GET',
+      headers: {
+        'User-Agent': 'ATELIER-ReferenceInspector/1.0 (+https://atelier.studio)',
+        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return `Reference URL (${parsed.hostname}) returned HTTP ${resp.status}.`;
+    const html = (await resp.text()).slice(0, 45000);
+
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const ogTitleMatch = html.match(
+      /<meta[^>]+(?:property|name)=["']og:title["'][^>]+content=["']([^"']+)["']/i
+    );
+    const descMatch = html.match(
+      /<meta[^>]+(?:name|property)=["'](?:description|og:description)["'][^>]+content=["']([^"']+)["']/i
+    );
+    const title = (ogTitleMatch?.[1] || titleMatch?.[1] || '').replace(/\s+/g, ' ').trim();
+    const desc = (descMatch?.[1] || '').replace(/\s+/g, ' ').trim();
+
+    const bodyText = html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 280);
+
+    const parts = [
+      `Reference (${parsed.hostname})`,
+      title ? `Title: ${title.slice(0, 120)}` : '',
+      desc ? `Summary: ${desc.slice(0, 200)}` : '',
+      !desc && bodyText ? `Excerpt: ${bodyText}` : '',
+    ].filter(Boolean);
+
+    return parts.join(' · ');
+  } catch {
+    return `Reference link provided (${parsed.hostname}); live page fetch timed out or blocked automated preview.`;
+  }
 }
 
 /**
@@ -256,7 +335,8 @@ async function synthesizeResearchWithGemini(
   input: RegionalResearchInput,
   webContext: string,
   metaAds: ScrapedAdItem[],
-  googleTrendQueries: string[]
+  googleTrendQueries: string[],
+  referenceSummary: string
 ): Promise<Omit<MarketIntelligenceBrief, 'cacheHit' | 'researchedAt' | 'dataSourceSummary'> | null> {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) return null;
@@ -277,8 +357,8 @@ Analyze viral ads, winning paid creative patterns, and hook structures for:
 - Language: ${input.language}
 - Fashion Niche: ${input.industryNiche}
 - Objective: ${input.objective}
-- Competitors: ${input.competitors || 'Top regional D2C apparel brands'}
-${webContext ? `\nLive Web Trend Snippets:\n${webContext}\n` : ''}${metaContext}${trendsContext}
+- Competitors / Benchmark: ${input.competitors || 'Top regional D2C apparel brands'}
+${referenceSummary ? `- Inspected Reference Link: ${referenceSummary}\n` : ''}${webContext ? `\nLive Web Trend Snippets:\n${webContext}\n` : ''}${metaContext}${trendsContext}
 
 Return ONLY valid JSON matching this exact schema (no markdown fences):
 {
@@ -503,24 +583,39 @@ export async function conductRegionalMarketResearch(
   }
 
   const query = `${input.industryNiche} instagram reels trends meta ads google trends ${input.targetRegion} ${input.countryCode}`;
-  const [officialMetaAds, apifyMetaAds, serpTrends, rssTrends, webContext] = await Promise.all([
-    fetchMetaAdLibraryAds(input),
-    fetchApifyMetaAdLibrary(input),
-    fetchSerpApiGoogleTrends(input),
-    fetchGoogleTrendsRss(input),
-    fetchTavilyContext(query),
-  ]);
+  const resolvedRefUrl =
+    input.referenceUrl ||
+    (input.competitors && /^https?:\/\//i.test(input.competitors.trim())
+      ? input.competitors.trim()
+      : undefined);
+
+  const [officialMetaAds, apifyMetaAds, serpTrends, rssTrends, webContext, referenceSummary] =
+    await Promise.all([
+      fetchMetaAdLibraryAds(input),
+      fetchApifyMetaAdLibrary(input),
+      fetchSerpApiGoogleTrends(input),
+      fetchGoogleTrendsRss(input),
+      fetchTavilyContext(query),
+      fetchReferenceUrlContext(resolvedRefUrl),
+    ]);
 
   const metaAds = [...apifyMetaAds, ...officialMetaAds];
   const googleTrendQueries = serpTrends.length > 0 ? serpTrends : rssTrends;
 
-  const aiBrief = await synthesizeResearchWithGemini(input, webContext, metaAds, googleTrendQueries);
+  const aiBrief = await synthesizeResearchWithGemini(
+    input,
+    webContext,
+    metaAds,
+    googleTrendQueries,
+    referenceSummary
+  );
   const base = aiBrief || buildDeterministicBrief(input, metaAds);
   if (serpTrends.length > 0 && base.trendSignals) {
     base.trendSignals.googleTrends = serpTrends;
   }
 
   const sources: string[] = [];
+  if (referenceSummary) sources.push('Reference Link Inspection');
   if (apifyMetaAds.length > 0) sources.push(`Apify Global Meta Ads (${apifyMetaAds.length})`);
   if (officialMetaAds.length > 0) sources.push(`Meta Ad Library (${officialMetaAds.length})`);
   if (serpTrends.length > 0) sources.push('SerpApi Google Trends');
@@ -531,6 +626,7 @@ export async function conductRegionalMarketResearch(
 
   const brief: MarketIntelligenceBrief = {
     ...base,
+    referenceSummary: referenceSummary || undefined,
     dataSourceSummary: sources.join(' + '),
     cacheHit: false,
     researchedAt: new Date(now).toISOString(),

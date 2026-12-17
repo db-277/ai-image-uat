@@ -131,7 +131,7 @@ export function CampaignComposer() {
   const [countryCode, setCountryCode] = useState('IN');
   const [language, setLanguage] = useState('English');
   const [objective, setObjective] = useState<'sales' | 'launch' | 'awareness' | 'leads'>('sales');
-  const [competitors, setCompetitors] = useState('');
+  const [referenceUrl, setReferenceUrl] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Pre-Creation Trend Analysis & Interactive Chatbox (0 Cr)
@@ -320,7 +320,7 @@ export function CampaignComposer() {
           language: language.trim() || 'English',
           objective,
           selectedFormat,
-          competitors: competitors.trim() || undefined,
+          referenceUrl: referenceUrl.trim() || undefined,
           previousMessages: nextHistory,
         },
       });
@@ -381,7 +381,7 @@ export function CampaignComposer() {
           objective,
           brandName: brandProfile?.brandName,
           brandTone: brandProfile?.tone,
-          competitors: competitors.trim() || undefined,
+          referenceUrl: referenceUrl.trim() || undefined,
           selectedFormat,
           attachedAssetUrls,
           uploadedMedia: uploadedMedia.length > 0 ? uploadedMedia : undefined,
@@ -392,7 +392,7 @@ export function CampaignComposer() {
       setActiveFilter(selectedFormat === 'full_pack' ? 'all' : selectedFormat);
       setIsCreating(false);
       setProductBrief('');
-      setCompetitors('');
+      setReferenceUrl('');
       setUploadedMedia([]);
       setIdeaAnalysis(null);
       setIdeaChatMessages([]);
@@ -889,13 +889,15 @@ export function CampaignComposer() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-800">
-                    Competitor Instagram Handle (optional)
+                  <label htmlFor="campaign-reference-url" className="block text-xs font-semibold text-zinc-800">
+                    Reference Link / URL (optional)
                   </label>
                   <input
-                    value={competitors}
-                    onChange={(e) => setCompetitors(e.target.value)}
-                    placeholder="e.g., @raw_mango, @fabindia"
+                    id="campaign-reference-url"
+                    type="url"
+                    value={referenceUrl}
+                    onChange={(e) => setReferenceUrl(e.target.value)}
+                    placeholder="e.g., https://instagram.com/brand or https://example.com/lookbook"
                     className="mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-xs"
                   />
                 </div>
@@ -964,6 +966,12 @@ export function CampaignComposer() {
                 </div>
 
                 {/* Live Scraped Trend Snapshot */}
+                {ideaAnalysis.referenceSummary && (
+                  <div className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-[11px] text-zinc-700">
+                    <strong className="text-zinc-900">Reference Link Inspected:</strong>{' '}
+                    {ideaAnalysis.referenceSummary}
+                  </div>
+                )}
                 <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-zinc-200 bg-white p-2.5 text-[11px]">
                     <span className="font-semibold text-zinc-900">Google Trend</span>

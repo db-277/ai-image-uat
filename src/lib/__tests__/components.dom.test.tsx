@@ -158,6 +158,11 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(uploadInput.accept).toContain('image/png');
     expect(uploadInput.accept).toContain('video/mp4');
 
+    // Reference Link / URL field (replaces Competitor Instagram Handle)
+    expect(screen.queryByText(/Competitor Instagram Handle/i)).toBeNull();
+    const refInput = screen.getByLabelText(/Reference Link \/ URL \(optional\)/i) as HTMLInputElement;
+    expect(refInput.type).toBe('url');
+
     // Analyze Idea & Trends (0 Cr) primary flow + Skip & Create option
     expect(screen.getByRole('button', { name: /Analyze Idea & Trends \(0 Cr\)/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Skip & Create \(5 Cr\)/i })).toBeTruthy();
