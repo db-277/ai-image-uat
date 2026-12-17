@@ -22,6 +22,14 @@ vi.mock('@tanstack/react-start', () => ({
 import * as supabaseAdmin from '../server/core/supabase-admin';
 import { resetSecurityLimitersForTests } from '../server/core/security';
 import { runAdminQaDiagnosticsServerFn } from '../server/admin-qa';
+import { getMyBrandProfile, upsertBrandProfile } from '../server/marketing/brand';
+import { getCuratedTrendIdeas } from '../server/marketing/trends-calendar';
+import { runContentSafetyChecks } from '../server/marketing/safety';
+import {
+  decideApprovalItem,
+  listMyApprovals,
+  submitDraftToApprovalInbox,
+} from '../server/marketing/approvals';
 import * as walletServer from '../server/wallet';
 import * as marketResearch from '../server/market-research';
 import {
@@ -59,6 +67,8 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
     delete g.__atelierDevCampaigns;
     delete g.__atelierDevCampaignMsgs;
     delete g.__atelierDevCampaignCheckins;
+    delete g.__atelierBrandProfiles;
+    delete g.__atelierContentApprovals;
   });
 
   afterEach(() => {
@@ -766,6 +776,116 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
           data: { adminEmail: 'attacker@example.com' },
         })
       ).rejects.toThrow(/Forbidden/i);
+    });
+  });
+
+  // =========================================================================
+  // 6. PHASE 1: BRAND PROFILE, CURATED CALENDAR, SAFETY & APPROVAL INBOX (0 CR)
+  // =========================================================================
+  describe('Phase 1 Content Studio Guardrails (0 Cr)', () => {
+    it('[POSITIVE] saves Brand Profile (buyerType, lockedOffers, bannedWords) & generates curated calendar ideas', async () => {
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+        id: 'user-brand-1',
+        email: 'brand@atelier.studio',
+      });
+
+      const saved = await upsertBrandProfile({
+        data: {
+          accessToken: 'valid-token',
+          brandName: 'LoomHouse',
+          buyerType: 'wholesale',
+          tone: 'Trade & Craft',
+          lockedOffers: 'MOQ 25 pieces',
+          bannedWords: 'cheap, replica',
+          aiDisclosureEnabled: true,
+        },
+      });
+      expect(saved.buyerType).toBe('wholesale');
+      expect(saved.bannedWords).toBe('cheap, replica');
+
+      const fetched = await getMyBrandProfile({ data: { accessToken: 'valid-token' } });
+      expect(fetched.brandName).toBe('LoomHouse');
+
+      const ideas = getCuratedTrendIdeas({
+        countryCode: 'IN',
+        buyerType: 'wholesale',
+        industryNiche: 'Mulberry Silk',
+      });
+      expect(ideas.length).toBeGreaterThanOrEqual(2);
+      expect(ideas[0]?.source).toContain('Calendar');
+      expect(ideas[0]?.buyerFocus).toContain('MOQ');
+    });
+
+    it('[NEGATIVE & POSITIVE] blocks approving drafts with banned words until edited clean', async () => {
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+        id: 'user-app-1',
+        email: 'app@atelier.studio',
+      });
+
+      await upsertBrandProfile({
+        data: {
+          accessToken: 'valid-token',
+          brandName: 'LoomHouse',
+          buyerType: 'brand',
+          tone: 'Editorial',
+          lockedOffers: 'Free shipping above ₹2,999',
+          bannedWords: 'cheap',
+          aiDisclosureEnabled: true,
+        },
+      });
+
+      const safetyCheck = runContentSafetyChecks({
+        caption: 'Get this cheap dress at 50% off!',
+        cta: 'Shop now',
+        brand: {
+          bannedWords: 'cheap',
+          lockedOffers: 'Free shipping above ₹2,999',
+          aiDisclosureEnabled: true,
+        },
+      });
+      expect(safetyCheck.passed).toBe(false);
+      expect(safetyCheck.flags.some((f) => f.code === 'BANNED_WORD')).toBe(true);
+      expect(safetyCheck.flags.some((f) => f.code === 'UNVERIFIED_OFFER')).toBe(true);
+
+      const submitted = await submitDraftToApprovalInbox({
+        data: {
+          accessToken: 'valid-token',
+          campaignId: 'camp-1',
+          assetId: 'promo-ad-photo',
+          formatLabel: 'Ad Photo (4:5)',
+          title: 'Hero Promo',
+          caption: 'This cheap silk look is live.',
+          hashtags: ['#ATELIER'],
+          cta: 'Shop Now',
+        },
+      });
+      expect(submitted.status).toBe('pending');
+      expect(submitted.aiDisclosureLabel).toContain('AI-generated model');
+
+      // Cannot approve while banned word is present
+      await expect(
+        decideApprovalItem({
+          data: {
+            accessToken: 'valid-token',
+            approvalId: submitted.id,
+            decision: 'approved',
+          },
+        })
+      ).rejects.toThrow(/banned brand term/i);
+
+      // Edit caption clean and approve
+      const approved = await decideApprovalItem({
+        data: {
+          accessToken: 'valid-token',
+          approvalId: submitted.id,
+          decision: 'approved',
+          editedCaption: 'This handcrafted silk look is live.',
+        },
+      });
+      expect(approved.status).toBe('approved');
+
+      const inbox = await listMyApprovals({ data: { accessToken: 'valid-token' } });
+      expect(inbox[0]?.status).toBe('approved');
     });
   });
 });

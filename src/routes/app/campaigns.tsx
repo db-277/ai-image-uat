@@ -16,6 +16,7 @@ import {
   MessageSquare,
   Plus,
   Send,
+  ShieldCheck,
   Sparkles,
   Target,
   TrendingUp,
@@ -48,18 +49,29 @@ import {
   type WeeklyCheckinRecord,
 } from '../../lib/server/marketing-agent';
 import { ReelGeneratorModal } from '../../components/studio/ReelGeneratorModal';
+import { BrandProfileModal } from '../../components/studio/BrandProfileModal';
+import { ApprovalInboxPanel } from '../../components/studio/ApprovalInboxPanel';
 import { VIDEO_REEL_CREDIT_COST } from '../../lib/server/video-pipeline';
 import { pushMetaAdDraft } from '../../lib/server/meta-publisher';
+import { getMyBrandProfile, type BrandProfileRecord } from '../../lib/server/marketing/brand';
+import { getCuratedTrendIdeas } from '../../lib/server/marketing/trends-calendar';
+import { DEFAULT_AI_DISCLOSURE_LABEL } from '../../lib/server/marketing/safety';
+import {
+  listMyApprovals,
+  submitDraftToApprovalInbox,
+  type ContentApprovalItem,
+} from '../../lib/server/marketing/approvals';
 
 export const Route = createFileRoute('/app/campaigns')({ component: CampaignComposer });
 
-type BoardStage = 1 | 2 | 3 | 4;
+type BoardStage = 1 | 2 | 3 | 4 | 5;
 
 const BOARD_STAGES: Array<{ stage: BoardStage; label: string }> = [
   { stage: 1, label: '1. Trends & Ad Spy' },
   { stage: 2, label: '2. Produce & Publish Kit' },
   { stage: 3, label: '3. Meta Ads & Growth Report' },
   { stage: 4, label: '4. Weekly Growth Audit' },
+  { stage: 5, label: '5. Approval Inbox' },
 ];
 
 const EXAMPLE_STARTERS = [
@@ -92,6 +104,10 @@ export function CampaignComposer() {
   const [checkinsByCampaign, setCheckinsByCampaign] = useState<Record<string, WeeklyCheckinRecord[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [brandProfile, setBrandProfile] = useState<BrandProfileRecord | null>(null);
+  const [isBrandModalOpen, setIsBrandModalOpen] = useState(false);
+  const [approvals, setApprovals] = useState<ContentApprovalItem[]>([]);
+  const [submittingApprovalId, setSubmittingApprovalId] = useState<string | null>(null);
 
   // Pure Conversational Kickoff State (zero forms, zero locked presets)
   const [isKickoffOpen, setIsKickoffOpen] = useState(false);
@@ -137,20 +153,24 @@ export function CampaignComposer() {
         const token = data.session?.access_token;
         if (!token) return;
 
-        const [walletSnap, listRes] = await Promise.all([
+        const [walletSnap, listRes, brandRes, approvalsRes] = await Promise.all([
           getMyWallet({ data: { accessToken: token } }),
           listMyCampaigns({ data: { accessToken: token } }),
+          getMyBrandProfile({ data: { accessToken: token } }).catch(() => null),
+          listMyApprovals({ data: { accessToken: token } }).catch(() => []),
         ]);
         if (!active) return;
         setWallet(walletSnap);
         updateCreditBalance(walletSnap.totalCredits);
         setCampaigns(listRes.campaigns);
+        if (brandRes) setBrandProfile(brandRes);
+        setApprovals(approvalsRes || []);
         setMessagesByCampaign(listRes.messagesByCampaign || {});
         setCheckinsByCampaign(listRes.checkinsByCampaign || {});
         if (listRes.campaigns[0]) {
           setSelectedId(listRes.campaigns[0].id);
           const savedStage = listRes.campaigns[0].brandKitSnapshot?.workflowStage;
-          if (savedStage && savedStage >= 1 && savedStage <= 4) {
+          if (savedStage && savedStage >= 1 && savedStage <= 5) {
             setActiveStage(savedStage as BoardStage);
           }
           setCompetitorNotesInput(listRes.campaigns[0].brandKitSnapshot?.competitorNotes || '');
@@ -330,6 +350,34 @@ export function CampaignComposer() {
     setActiveStage(nextStage);
     void persistWorkflowUpdate({ workflowStage: nextStage });
     if (message) toast.success(message);
+  };
+
+  const handleSendToApproval = async (asset: PromotionalAssetItem) => {
+    if (!selectedCampaign) return;
+    const token = await getAccessToken();
+    if (!token) return;
+    setSubmittingApprovalId(asset.id);
+    try {
+      const created = await submitDraftToApprovalInbox({
+        data: {
+          accessToken: token,
+          campaignId: selectedCampaign.id,
+          assetId: asset.id,
+          formatLabel: asset.formatLabel,
+          title: asset.title,
+          caption: asset.caption,
+          hashtags: asset.hashtags,
+          cta: asset.cta,
+          mediaUrl: asset.generatedImageUrl || '',
+        },
+      });
+      setApprovals((prev) => [created, ...prev]);
+      toast.success('Sent to Approval Inbox (0 Cr).');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to submit for approval.');
+    } finally {
+      setSubmittingApprovalId(null);
+    }
   };
 
   const handleGeneratePromoVisual = async (asset: PromotionalAssetItem) => {
@@ -529,6 +577,13 @@ export function CampaignComposer() {
               {wallet.campaignsUsedThisMonth} / {wallet.campaignQuota} campaigns
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setIsBrandModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-3.5 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+          >
+            <ShieldCheck size={14} /> Brand Profile
+          </button>
           {showKickoffView && selectedCampaign ? (
             <button
               type="button"
@@ -941,6 +996,36 @@ export function CampaignComposer() {
                     </div>
                   )}
 
+                  {/* Curated Country Fashion & Holiday Calendar (0 Cr, verifiable source + date) */}
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-xs">
+                    <div className="mb-2.5 flex items-center justify-between">
+                      <strong className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                        Curated Regional Calendar ({selectedCampaign.countryCode}) · Buyer: {brandProfile?.buyerType || 'brand'}
+                      </strong>
+                      <span className="font-mono text-[10px] text-emerald-700">0 Cr · Verified Dates</span>
+                    </div>
+                    <div className="grid gap-2.5 md:grid-cols-2">
+                      {getCuratedTrendIdeas({
+                        countryCode: selectedCampaign.countryCode,
+                        buyerType: brandProfile?.buyerType || 'brand',
+                        industryNiche: selectedCampaign.industryNiche,
+                      }).map((idea) => (
+                        <div key={idea.id} className="rounded-lg border border-zinc-200 bg-white p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <strong className="text-zinc-900">{idea.title}</strong>
+                            <span className="rounded bg-amber-50 px-2 py-0.5 font-mono text-[10px] text-amber-800">
+                              {idea.eventDate}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-zinc-600">{idea.reason}</p>
+                          <p className="mt-1 font-mono text-[10px] text-zinc-400">
+                            Source: {idea.source}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Selectable Winning Angles */}
                   <div className="grid gap-3 md:grid-cols-2">
                     {(selectedCampaign.researchBrief?.scrapedAds || []).map((ad) => {
@@ -1057,6 +1142,15 @@ export function CampaignComposer() {
                               </button>
                               <button
                                 type="button"
+                                disabled={submittingApprovalId === asset.id}
+                                onClick={() => void handleSendToApproval(asset)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-medium text-zinc-800 hover:bg-zinc-50 disabled:opacity-50"
+                              >
+                                <ShieldCheck size={12} />
+                                {submittingApprovalId === asset.id ? 'Sending...' : 'Send to Approval'}
+                              </button>
+                              <button
+                                type="button"
                                 disabled={isGenerating}
                                 onClick={() => void handleGeneratePromoVisual(asset)}
                                 className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
@@ -1130,6 +1224,11 @@ export function CampaignComposer() {
                                 <p className="mt-1.5 font-semibold text-amber-800">
                                   CTA: {asset.cta}
                                 </p>
+                                {(brandProfile?.aiDisclosureEnabled ?? true) && (
+                                  <p className="mt-1.5 font-mono text-[10px] text-zinc-500">
+                                    Disclosure: {DEFAULT_AI_DISCLOSURE_LABEL}
+                                  </p>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1415,10 +1514,27 @@ export function CampaignComposer() {
                   </div>
                 </div>
               )}
+              {/* STAGE 5: APPROVAL INBOX & COMPLIANCE GATE */}
+              {activeStage === 5 && (
+                <ApprovalInboxPanel
+                  items={approvals}
+                  onUpdated={(updated) =>
+                    setApprovals((prev) => prev.map((a) => (a.id === updated.id ? updated : a)))
+                  }
+                />
+              )}
             </section>
           </div>
         </div>
       )}
+
+      <BrandProfileModal
+        key={isBrandModalOpen ? 'open' : 'closed'}
+        open={isBrandModalOpen}
+        onClose={() => setIsBrandModalOpen(false)}
+        initialProfile={brandProfile}
+        onSaved={(saved) => setBrandProfile(saved)}
+      />
 
       {/* Agency Video Reel Modal (18 Cr) */}
       <ReelGeneratorModal
