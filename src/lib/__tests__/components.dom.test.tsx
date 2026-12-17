@@ -143,6 +143,21 @@ describe('Phase 2 DOM Component Tests', () => {
     expect(screen.getByText('Garment to Ready-to-Post Content')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Create Content \(5 Cr\)/i }));
     expect(screen.getByText(/Step 1 · Pick Your Garment/i)).toBeTruthy();
+
+    // Dropdown for format selection (replaces pill buttons)
+    const formatSelect = screen.getByLabelText(/What do you want to create\?/i) as HTMLSelectElement;
+    expect(formatSelect.tagName).toBe('SELECT');
+    expect(formatSelect.value).toBe('full_pack');
+    fireEvent.change(formatSelect, { target: { value: 'reels' } });
+    expect(formatSelect.value).toBe('reels');
+
+    // Optional local image/video upload input
+    const uploadInput = document.getElementById('campaign-media-upload') as HTMLInputElement;
+    expect(uploadInput).toBeTruthy();
+    expect(uploadInput.type).toBe('file');
+    expect(uploadInput.accept).toContain('image/png');
+    expect(uploadInput.accept).toContain('video/mp4');
+
     fireEvent.change(
       screen.getByPlaceholderText(/Festive mulberry silk saree/i),
       { target: { value: 'Emerald silk saree for Diwali in Surat' } }

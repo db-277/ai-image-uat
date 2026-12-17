@@ -887,5 +887,75 @@ describe('Marketing & Promotional Studio — Positive & Negative Test Cases', ()
       const inbox = await listMyApprovals({ data: { accessToken: 'valid-token' } });
       expect(inbox[0]?.status).toBe('approved');
     });
+
+    it('[POSITIVE & NEGATIVE] persists selectedFormat dropdown & optional uploadedMedia without requiring Creation History', async () => {
+      vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+        id: 'user-media-1',
+        email: 'media@atelier.studio',
+      });
+      vi.spyOn(walletServer, 'getWalletSnapshotForUser').mockResolvedValue({
+        userId: 'user-media-1',
+        planId: 'atelier-pro',
+        planName: 'Atelier Pro',
+        planCredits: 100,
+        addonCredits: 0,
+        totalCredits: 100,
+        campaignQuota: 25,
+        campaignsUsedThisMonth: 0,
+        marketingAccess: true,
+        planStartedAt: null,
+        planExpiresAt: null,
+        preferredCurrency: 'INR',
+      });
+      vi.spyOn(walletServer, 'consumeWalletCreditsServer').mockResolvedValue({
+        ok: true,
+        totalCreditsAfter: 95,
+      });
+
+      const created = await createMarketingCampaign({
+        data: {
+          accessToken: 'valid-token',
+          title: 'Silk Saree Reel Drop',
+          targetRegion: 'Surat',
+          countryCode: 'IN',
+          language: 'English',
+          industryNiche: 'Festive Silk Sarees',
+          objective: 'sales',
+          selectedFormat: 'reels',
+          attachedAssetUrls: [],
+          uploadedMedia: [
+            {
+              name: 'saree-teaser.mp4',
+              mimeType: 'video/mp4',
+              url: 'data:video/mp4;base64,AAAA',
+            },
+          ],
+        },
+      });
+
+      expect(created.campaign.brandKitSnapshot?.selectedFormat).toBe('reels');
+      expect(created.campaign.brandKitSnapshot?.attachedAssetUrls).toEqual([]);
+      expect(created.campaign.brandKitSnapshot?.uploadedMedia).toHaveLength(1);
+      expect(created.campaign.brandKitSnapshot?.uploadedMedia?.[0]?.name).toBe('saree-teaser.mp4');
+
+      await expect(
+        createMarketingCampaign({
+          data: {
+            accessToken: 'valid-token',
+            title: 'Too Many Uploads',
+            targetRegion: 'Surat',
+            countryCode: 'IN',
+            language: 'English',
+            industryNiche: 'Festive Silk Sarees',
+            objective: 'sales',
+            uploadedMedia: [1, 2, 3, 4, 5].map((i) => ({
+              name: `img-${i}.png`,
+              mimeType: 'image/png',
+              url: 'data:image/png;base64,AAAA',
+            })),
+          },
+        })
+      ).rejects.toThrow();
+    });
   });
 });

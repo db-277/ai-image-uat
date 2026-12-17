@@ -87,6 +87,12 @@ export interface CampaignPlaybook {
   };
 }
 
+export interface UploadedCampaignMedia {
+  name: string;
+  mimeType: string;
+  url: string;
+}
+
 export interface CampaignBriefSnapshot {
   brandName?: string;
   brandTone?: string;
@@ -96,7 +102,9 @@ export interface CampaignBriefSnapshot {
   salesChannel?: string;
   kpiTarget?: string;
   seasonalEvent?: string;
+  selectedFormat?: 'full_pack' | 'ad_photo' | 'carousel' | 'story' | 'reels' | 'meta_ad';
   attachedAssetUrls?: string[];
+  uploadedMedia?: UploadedCampaignMedia[];
   approvedAngleIds?: string[];
   competitorNotes?: string;
   workflowStage?: number;
@@ -632,7 +640,9 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
       salesChannel?: string;
       kpiTarget?: string;
       seasonalEvent?: string;
+      selectedFormat?: 'full_pack' | 'ad_photo' | 'carousel' | 'story' | 'reels' | 'meta_ad';
       attachedAssetUrls?: string[];
+      uploadedMedia?: UploadedCampaignMedia[];
     }) =>
       z
         .object({
@@ -651,7 +661,20 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
           salesChannel: z.string().optional(),
           kpiTarget: z.string().optional(),
           seasonalEvent: z.string().optional(),
+          selectedFormat: z
+            .enum(['full_pack', 'ad_photo', 'carousel', 'story', 'reels', 'meta_ad'])
+            .optional(),
           attachedAssetUrls: z.array(z.string()).max(8).optional(),
+          uploadedMedia: z
+            .array(
+              z.object({
+                name: z.string().min(1).max(120),
+                mimeType: z.string().min(1).max(80),
+                url: z.string().min(1),
+              })
+            )
+            .max(4)
+            .optional(),
         })
         .parse(data)
   )
@@ -713,7 +736,9 @@ export const createMarketingCampaign = createServerFn({ method: 'POST' })
         salesChannel: data.salesChannel?.trim(),
         kpiTarget: data.kpiTarget?.trim(),
         seasonalEvent: data.seasonalEvent?.trim(),
+        selectedFormat: data.selectedFormat || 'full_pack',
         attachedAssetUrls: data.attachedAssetUrls || [],
+        uploadedMedia: data.uploadedMedia || [],
       };
 
       const playbook = await synthesizePlaybook({

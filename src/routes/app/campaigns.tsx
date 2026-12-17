@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Film,
   Globe2,
   Image as ImageIcon,
   Instagram,
@@ -18,7 +19,9 @@ import {
   ShieldCheck,
   Sparkles,
   TrendingUp,
+  Upload,
   Video,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '../../lib/supabase';
@@ -42,6 +45,7 @@ import {
   type CampaignMessageRecord,
   type CampaignRecord,
   type PromotionalAssetItem,
+  type UploadedCampaignMedia,
   type WeeklyCheckinRecord,
 } from '../../lib/server/marketing-agent';
 import { ReelGeneratorModal } from '../../components/studio/ReelGeneratorModal';
@@ -72,13 +76,22 @@ type StudioFilter =
   | 'approvals'
   | 'audit';
 
-const FORMAT_OPTIONS = [
+type CampaignFormatChoice =
+  | 'full_pack'
+  | 'ad_photo'
+  | 'carousel'
+  | 'story'
+  | 'reels'
+  | 'meta_ad';
+
+const FORMAT_OPTIONS: ReadonlyArray<{ id: CampaignFormatChoice; label: string }> = [
+  { id: 'full_pack', label: 'Full Instagram & Meta Pack (All Formats)' },
   { id: 'ad_photo', label: 'Instagram Post (4:5)' },
-  { id: 'carousel', label: 'Carousel (4:5)' },
+  { id: 'carousel', label: 'Multi-Slide Carousel (4:5)' },
   { id: 'story', label: 'Instagram Story (9:16)' },
   { id: 'reels', label: '15s Reel (9:16)' },
-  { id: 'meta_ad', label: 'Meta Paid Ad' },
-] as const;
+  { id: 'meta_ad', label: 'Meta Paid Ad (Instagram + Facebook)' },
+];
 
 export function CampaignComposer() {
   const navigate = useNavigate();
@@ -108,13 +121,8 @@ export function CampaignComposer() {
   // Step 1: Clean Garment-to-Instagram Creator State
   const [isCreating, setIsCreating] = useState(false);
   const [attachedAssetUrls, setAttachedAssetUrls] = useState<string[]>([]);
-  const [selectedFormats, setSelectedFormats] = useState<string[]>([
-    'ad_photo',
-    'carousel',
-    'story',
-    'reels',
-    'meta_ad',
-  ]);
+  const [uploadedMedia, setUploadedMedia] = useState<UploadedCampaignMedia[]>([]);
+  const [selectedFormat, setSelectedFormat] = useState<CampaignFormatChoice>('full_pack');
   const [productBrief, setProductBrief] = useState('');
   const [targetRegion, setTargetRegion] = useState('Mumbai & Delhi NCR');
   const [countryCode, setCountryCode] = useState('IN');
@@ -197,9 +205,15 @@ export function CampaignComposer() {
   const hasMarketingAccess = wallet ? wallet.marketingAccess : true;
   const showCreator = isCreating || (!isLoading && !selectedCampaign);
 
+  const primaryUploadedImage = selectedCampaign?.brandKitSnapshot?.uploadedMedia?.find((m) =>
+    m.mimeType.startsWith('image/')
+  )?.url;
+  const primaryUploadedVideo = selectedCampaign?.brandKitSnapshot?.uploadedMedia?.find((m) =>
+    m.mimeType.startsWith('video/')
+  );
   const primaryGarmentPreview =
     selectedCampaign?.brandKitSnapshot?.attachedAssetUrls?.[0] ||
-    historyItems[0]?.renderImage ||
+    primaryUploadedImage ||
     '';
 
   const copyText = (text: string, key: string) => {
@@ -215,14 +229,45 @@ export function CampaignComposer() {
     );
   };
 
-  const toggleFormat = (id: string) => {
-    setSelectedFormats((prev) =>
-      prev.includes(id)
-        ? prev.length > 1
-          ? prev.filter((f) => f !== id)
-          : prev
-        : [...prev, id]
-    );
+  const handleMediaUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const remaining = 4 - uploadedMedia.length;
+    if (remaining <= 0) {
+      toast.error('You can upload up to 4 images or videos per campaign.');
+      return;
+    }
+
+    const chosen = Array.from(files).slice(0, remaining);
+    const nextItems: UploadedCampaignMedia[] = [];
+
+    for (const file of chosen) {
+      if (file.size > 12 * 1024 * 1024) {
+        toast.error(`${file.name} exceeds 12 MB limit.`);
+        continue;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      if (dataUrl) {
+        nextItems.push({
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          url: dataUrl,
+        });
+      }
+    }
+
+    if (nextItems.length > 0) {
+      setUploadedMedia((prev) => [...prev, ...nextItems].slice(0, 4));
+      toast.success(`Added ${nextItems.length} media file${nextItems.length > 1 ? 's' : ''}`);
+    }
+  };
+
+  const removeUploadedMedia = (index: number) => {
+    setUploadedMedia((prev) => prev.filter((_, idx) => idx !== index));
   };
 
   const handleGenerateCampaign = async () => {
@@ -251,17 +296,14 @@ export function CampaignComposer() {
           brandName: brandProfile?.brandName,
           brandTone: brandProfile?.tone,
           competitors: competitors.trim() || undefined,
-          attachedAssetUrls:
-            attachedAssetUrls.length > 0
-              ? attachedAssetUrls
-              : historyItems[0]?.renderImage
-                ? [historyItems[0].renderImage]
-                : [],
+          selectedFormat,
+          attachedAssetUrls,
+          uploadedMedia: uploadedMedia.length > 0 ? uploadedMedia : undefined,
         },
       });
       setCampaigns((prev) => [res.campaign, ...prev]);
       setSelectedId(res.campaign.id);
-      setActiveFilter('all');
+      setActiveFilter(selectedFormat === 'full_pack' ? 'all' : selectedFormat);
       setIsCreating(false);
       setProductBrief('');
       setCompetitors('');
@@ -550,10 +592,10 @@ export function CampaignComposer() {
               </p>
             </div>
 
-            {/* Garment Photo Picker */}
+            {/* Garment Photo Picker (Optional) */}
             <div>
               <label className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-800">
-                <ImageIcon size={14} /> Pick Garment / Model Look from Creation History
+                <ImageIcon size={14} /> Pick from Creation History (optional)
               </label>
               {historyItems.length > 0 ? (
                 <div className="flex gap-3 overflow-x-auto pb-1">
@@ -589,36 +631,108 @@ export function CampaignComposer() {
                 </div>
               ) : (
                 <p className="rounded-xl border border-dashed border-zinc-200 p-4 text-xs text-zinc-500">
-                  No looks in Creation History yet—you can still describe your garment below and generate visuals inside the studio.
+                  No looks in Creation History yet—upload your own images/videos below or simply describe your garment to generate content.
                 </p>
               )}
             </div>
 
-            {/* What Formats to Create */}
+            {/* Optional Local Image / Video Upload */}
             <div>
-              <label className="mb-2 block text-xs font-semibold text-zinc-800">
+              <label
+                htmlFor="campaign-media-upload"
+                className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-zinc-800"
+              >
+                <Upload size={14} /> Upload Your Own Images or Videos (optional · up to 4)
+              </label>
+              <label
+                htmlFor="campaign-media-upload"
+                className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-zinc-50/70 px-4 py-4 text-center transition hover:border-zinc-500 hover:bg-zinc-50"
+              >
+                <div className="flex items-center gap-2 text-xs font-medium text-zinc-800">
+                  <Upload size={14} />
+                  <span>Choose images or videos (PNG, JPG, WEBP, MP4, MOV, WEBM)</span>
+                </div>
+                <span className="mt-1 text-[11px] text-zinc-500">
+                  Not compulsory—you can run the marketing engine with uploaded media, Creation History looks, or text brief alone.
+                </span>
+                <input
+                  id="campaign-media-upload"
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm"
+                  onChange={(e) => {
+                    void handleMediaUpload(e.target.files);
+                    e.currentTarget.value = '';
+                  }}
+                  className="sr-only"
+                />
+              </label>
+              {uploadedMedia.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {uploadedMedia.map((media, idx) => {
+                    const isVideo = media.mimeType.startsWith('video/');
+                    return (
+                      <div
+                        key={`${media.name}-${idx}`}
+                        className="relative w-28 overflow-hidden rounded-xl border border-zinc-200 bg-white"
+                      >
+                        {isVideo ? (
+                          <div className="relative flex h-24 w-28 items-center justify-center bg-zinc-900 text-white">
+                            <video
+                              src={media.url}
+                              muted
+                              playsInline
+                              className="h-24 w-28 object-cover opacity-85"
+                            />
+                            <span className="absolute bottom-1 left-1 inline-flex items-center gap-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px] text-white">
+                              <Film size={10} /> Video
+                            </span>
+                          </div>
+                        ) : (
+                          <img
+                            src={media.url}
+                            alt={media.name}
+                            className="h-24 w-28 object-cover"
+                          />
+                        )}
+                        <div className="truncate px-2 py-1 text-[10px] text-zinc-700">
+                          {media.name}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeUploadedMedia(idx)}
+                          aria-label={`Remove ${media.name}`}
+                          className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-black"
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* What Format to Create (Dropdown) */}
+            <div>
+              <label
+                htmlFor="campaign-format-select"
+                className="mb-2 block text-xs font-semibold text-zinc-800"
+              >
                 What do you want to create?
               </label>
-              <div className="flex flex-wrap gap-2">
-                {FORMAT_OPTIONS.map((fmt) => {
-                  const active = selectedFormats.includes(fmt.id);
-                  return (
-                    <button
-                      key={fmt.id}
-                      type="button"
-                      onClick={() => toggleFormat(fmt.id)}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
-                        active
-                          ? 'bg-zinc-900 text-white'
-                          : 'border border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400'
-                      }`}
-                    >
-                      {active ? '✓ ' : ''}
-                      {fmt.label}
-                    </button>
-                  );
-                })}
-              </div>
+              <select
+                id="campaign-format-select"
+                value={selectedFormat}
+                onChange={(e) => setSelectedFormat(e.target.value as CampaignFormatChoice)}
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              >
+                {FORMAT_OPTIONS.map((fmt) => (
+                  <option key={fmt.id} value={fmt.id}>
+                    {fmt.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Free-Text Content & Market Inputs (No Locked Presets) */}
@@ -891,6 +1005,15 @@ export function CampaignComposer() {
                                 src={previewImage}
                                 alt={asset.title}
                                 className={`w-full object-cover ${
+                                  asset.format === 'story' ? 'aspect-[9/14]' : 'aspect-[4/5]'
+                                }`}
+                              />
+                            ) : primaryUploadedVideo ? (
+                              <video
+                                src={primaryUploadedVideo.url}
+                                controls
+                                playsInline
+                                className={`w-full bg-black object-cover ${
                                   asset.format === 'story' ? 'aspect-[9/14]' : 'aspect-[4/5]'
                                 }`}
                               />
