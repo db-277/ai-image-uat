@@ -96,6 +96,9 @@ function defaultWallet(userId: string): WalletSnapshot {
 export async function getWalletSnapshotForUser(userId: string): Promise<WalletSnapshot> {
   const cfg = getSupabaseServerConfig();
   if (!cfg) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Billing ledger unavailable in production without Supabase configuration.');
+    }
     const map = getDevWalletMap();
     const existing = map.get(userId);
     if (existing) return existing;
@@ -107,6 +110,9 @@ export async function getWalletSnapshotForUser(userId: string): Promise<WalletSn
   const acctRes = await supabaseRest<CreditAccountRow[]>(
     `credit_accounts?user_id=eq.${encodeURIComponent(userId)}&currency=eq.CREDITS&select=user_id,plan_id,plan_credits_micros,addon_credits_micros,available_micros,plan_started_at,plan_expires_at,preferred_currency&limit=1`
   );
+  if (!acctRes.ok) {
+    throw new Error(acctRes.error || 'Unable to query billing ledger.');
+  }
 
   const row = Array.isArray(acctRes.data) ? acctRes.data[0] : undefined;
   if (!row) {
@@ -156,6 +162,9 @@ export async function consumeWalletCreditsServer(params: {
   const cfg = getSupabaseServerConfig();
 
   if (!cfg) {
+    if (process.env.NODE_ENV === 'production') {
+      return { ok: false, error: 'Billing ledger unavailable in production without Supabase configuration.' };
+    }
     const map = getDevWalletMap();
     const keys = globalDevWallets.__atelierDevLedgerKeys!;
     const wallet = map.get(params.userId) || defaultWallet(params.userId);
@@ -214,6 +223,9 @@ export async function grantWalletCreditsServer(params: {
   const cfg = getSupabaseServerConfig();
 
   if (!cfg) {
+    if (process.env.NODE_ENV === 'production') {
+      return { ok: false, error: 'Billing ledger unavailable in production without Supabase configuration.' };
+    }
     const map = getDevWalletMap();
     const keys = globalDevWallets.__atelierDevLedgerKeys!;
     const wallet = map.get(params.userId) || defaultWallet(params.userId);

@@ -24,6 +24,7 @@ import {
   runCatalogShootServerFn,
 } from '../server/generation';
 import { loginServerFn, registerServerFn, verifyOtpServerFn } from '../server/auth';
+import { consumeWalletCreditsServer, getWalletSnapshotForUser } from '../server/wallet';
 
 describe('P0 Authorization & Security Hardening (S-01, S-02, S-04, S-05, Q-01)', () => {
   const originalEnv = { ...process.env };
@@ -111,5 +112,26 @@ describe('P0 Authorization & Security Hardening (S-01, S-02, S-04, S-05, Q-01)',
         data: { email, otp: devOtp },
       })
     ).rejects.toThrow(/AUTH_TOKEN_SECRET is required in production/i);
+  });
+
+  it('[A-04] fails closed on wallet snapshot & credit consumption in production when Supabase is unconfigured', async () => {
+    delete process.env.VITE_SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.NODE_ENV = 'production';
+
+    await expect(getWalletSnapshotForUser('user-prod-no-db')).rejects.toThrow(
+      /Billing ledger unavailable in production/i
+    );
+
+    const debit = await consumeWalletCreditsServer({
+      userId: 'user-prod-no-db',
+      credits: 1,
+      actionType: 'image_gen',
+      referenceId: 'ref-1',
+      idempotencyKey: 'idem-1',
+      reason: 'test',
+    });
+    expect(debit.ok).toBe(false);
+    expect(debit.error).toMatch(/Billing ledger unavailable in production/i);
   });
 });

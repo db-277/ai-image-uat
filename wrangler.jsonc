@@ -6,16 +6,22 @@
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "vars": {
-    "ADMIN_OWNER_EMAIL": "dbhatt929@gmail.com",
+    "VITE_ENABLE_DEMO_AUTH": "false",
     "VITE_SUPABASE_URL": "https://xdldpicqbirzbtzsvgec.supabase.co",
     "VITE_SUPABASE_ANON_KEY": "sb_publishable_Ug7Vaaw-bW6waHlpsfTR6A_2AZZRgpH"
   },
   "env": {
     "staging": {
-      "name": "atelier-platform-staging"
+      "name": "atelier-platform-staging",
+      "vars": {
+        "VITE_ENABLE_DEMO_AUTH": "false"
+      }
     },
     "production": {
-      "name": "atelier-platform-production"
+      "name": "atelier-platform-production",
+      "vars": {
+        "VITE_ENABLE_DEMO_AUTH": "false"
+      }
     }
   }
 }
