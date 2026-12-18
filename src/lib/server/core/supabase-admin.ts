@@ -154,22 +154,38 @@ export async function requireAdminSession(params: {
   | { ok: false; error: string }
 > {
   const email = (params.adminEmail || '').trim().toLowerCase();
-  if (!isAllowedAdminEmail(email)) {
-    return { ok: false, error: 'Unauthorized admin owner' };
-  }
-
   const cfg = getSupabaseServerConfig();
+
   if (cfg) {
     const verified = await verifySupabaseAccessToken(params.accessToken);
     if (!verified) {
       return { ok: false, error: 'Invalid or expired admin session token' };
     }
-    if (verified.email !== email || !isAllowedAdminEmail(verified.email)) {
-      return { ok: false, error: 'Admin session token does not match owner allowlist' };
+    if (email && verified.email !== email) {
+      return { ok: false, error: 'Admin session token does not match requested email' };
+    }
+
+    // S-07: Verify active owner/admin role from public.admin_users table
+    const dbAdmin = await supabaseRest<Array<{ id: string; email: string; role?: string; status?: string }>>(
+      `admin_users?email=eq.${encodeURIComponent(verified.email)}&status=eq.active&select=id,email,role,status&limit=1`
+    );
+    const row = Array.isArray(dbAdmin.data) ? dbAdmin.data[0] : undefined;
+    if (dbAdmin.ok && row && (!row.role || row.role === 'owner' || row.role === 'admin')) {
+      return { ok: true, email: verified.email, userId: verified.id };
+    }
+    if (dbAdmin.ok && !row) {
+      return { ok: false, error: 'Account is not an active admin in admin_users' };
+    }
+    // Fallback if admin_users query failed transiently
+    if (!isAllowedAdminEmail(verified.email)) {
+      return { ok: false, error: 'Unauthorized admin owner' };
     }
     return { ok: true, email: verified.email, userId: verified.id };
   }
 
+  if (!isAllowedAdminEmail(email)) {
+    return { ok: false, error: 'Unauthorized admin owner' };
+  }
   return { ok: true, email };
 }
 
