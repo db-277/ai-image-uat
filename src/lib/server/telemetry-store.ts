@@ -1,5 +1,6 @@
 import type { ProductPlan } from '../plans';
 import { DEFAULT_PRODUCT_PLANS } from '../plans';
+import { getSupabaseServerConfig, supabaseRest } from './core/supabase-admin';
 import type {
   AdminAuditRecord,
   AdminGenerationRecord,
@@ -35,67 +36,63 @@ const memorySnapshot: ServerTelemetrySnapshot = {
   },
 };
 
-const STORE_FILE = '.atelier-telemetry.json';
+const TELEMETRY_STATE_KEY = 'telemetry_snapshot';
 
-async function getFs() {
-  try {
-    const fs = await import('node:fs/promises');
-    const path = await import('node:path');
-    return { fs, filePath: path.resolve(process.cwd(), STORE_FILE) };
-  } catch {
-    return null;
-  }
+function normalizeSnapshot(parsed: Partial<ServerTelemetrySnapshot>): ServerTelemetrySnapshot {
+  memorySnapshot.users = Array.isArray(parsed.users) ? parsed.users : [];
+  memorySnapshot.generations = Array.isArray(parsed.generations) ? parsed.generations : [];
+  memorySnapshot.ledgerEntries = Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : [];
+  memorySnapshot.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
+  memorySnapshot.plans =
+    Array.isArray(parsed.plans) && parsed.plans.length > 0
+      ? parsed.plans
+      : DEFAULT_PRODUCT_PLANS;
+  memorySnapshot.userBalances =
+    parsed.userBalances && typeof parsed.userBalances === 'object'
+      ? parsed.userBalances
+      : {};
+  memorySnapshot.providerSettings =
+    parsed.providerSettings && typeof parsed.providerSettings === 'object'
+      ? {
+          geminiKillSwitch: Boolean(parsed.providerSettings.geminiKillSwitch),
+          disabledModelIds: Array.isArray(parsed.providerSettings.disabledModelIds)
+            ? parsed.providerSettings.disabledModelIds
+            : [],
+        }
+      : { geminiKillSwitch: false, disabledModelIds: [] };
+  return memorySnapshot;
 }
 
 export async function readServerTelemetry(): Promise<ServerTelemetrySnapshot> {
-  const io = await getFs();
-  if (!io) return memorySnapshot;
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return memorySnapshot;
+
   try {
-    const raw = await io.fs.readFile(io.filePath, 'utf8');
-    const parsed = JSON.parse(raw) as Partial<ServerTelemetrySnapshot>;
-    memorySnapshot.users = Array.isArray(parsed.users) ? parsed.users : [];
-    memorySnapshot.generations = Array.isArray(parsed.generations) ? parsed.generations : [];
-    memorySnapshot.ledgerEntries = Array.isArray(parsed.ledgerEntries) ? parsed.ledgerEntries : [];
-    memorySnapshot.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
-    memorySnapshot.plans =
-      Array.isArray(parsed.plans) && parsed.plans.length > 0
-        ? parsed.plans
-        : DEFAULT_PRODUCT_PLANS;
-    memorySnapshot.userBalances =
-      parsed.userBalances && typeof parsed.userBalances === 'object'
-        ? parsed.userBalances
-        : {};
-    memorySnapshot.providerSettings =
-      parsed.providerSettings && typeof parsed.providerSettings === 'object'
-        ? {
-            geminiKillSwitch: Boolean(parsed.providerSettings.geminiKillSwitch),
-            disabledModelIds: Array.isArray(parsed.providerSettings.disabledModelIds)
-              ? parsed.providerSettings.disabledModelIds
-              : [],
-          }
-        : { geminiKillSwitch: false, disabledModelIds: [] };
+    const res = await supabaseRest<Array<{ state_json: Partial<ServerTelemetrySnapshot> }>>(
+      `app_runtime_state?state_key=eq.${TELEMETRY_STATE_KEY}&select=state_json&limit=1`
+    );
+    if (res.ok && Array.isArray(res.data) && res.data[0]?.state_json) {
+      return normalizeSnapshot(res.data[0].state_json);
+    }
   } catch {
-    // File does not exist yet — use in-memory snapshot
+    // Fallback to in-memory snapshot if DB unavailable
   }
   return memorySnapshot;
 }
 
-let writeQueue: Promise<void> = Promise.resolve();
-
 async function writeServerTelemetry(snapshot: ServerTelemetrySnapshot): Promise<void> {
-  const io = await getFs();
-  if (!io) return;
-  const payload = JSON.stringify(snapshot, null, 2);
-  writeQueue = writeQueue
-    .then(async () => {
-      const tmpPath = `${io.filePath}.tmp`;
-      await io.fs.writeFile(tmpPath, payload, 'utf8');
-      await io.fs.rename(tmpPath, io.filePath);
-    })
-    .catch(() => {
-      // Non-fatal in read-only/edge runtimes
-    });
-  await writeQueue;
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return;
+
+  await supabaseRest('app_runtime_state', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({
+      state_key: TELEMETRY_STATE_KEY,
+      state_json: snapshot,
+      updated_at: new Date().toISOString(),
+    }),
+  }).catch(() => {});
 }
 
 export async function appendServerGeneration(gen: AdminGenerationRecord): Promise<void> {

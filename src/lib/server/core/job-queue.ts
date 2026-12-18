@@ -1,4 +1,5 @@
 import type { ProviderAttemptRecord } from '../../admin/gemini-adapter';
+import { getSupabaseServerConfig, supabaseRest } from './supabase-admin';
 
 export type GenerationJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
@@ -22,7 +23,6 @@ export interface GenerationJobRecord {
 }
 
 const STALE_JOB_TIMEOUT_MS = 120_000;
-const JOBS_STORE_FILE = '.atelier-jobs.json';
 
 const VALID_TRANSITIONS: Record<GenerationJobStatus, GenerationJobStatus[]> = {
   queued: ['running', 'cancelled', 'failed'],
@@ -38,64 +38,63 @@ export function canTransitionJob(from: GenerationJobStatus, to: GenerationJobSta
 
 const globalJobs = globalThis as typeof globalThis & {
   __atelierJobs?: Map<string, GenerationJobRecord>;
-  __atelierJobsLoaded?: boolean;
 };
 
-let jobsWriteQueue: Promise<void> = Promise.resolve();
-
-async function getJobsFs() {
-  try {
-    const fs = await import('node:fs/promises');
-    const path = await import('node:path');
-    return { fs, filePath: path.resolve(process.cwd(), JOBS_STORE_FILE) };
-  } catch {
-    return null;
-  }
-}
-
-async function getJobMap(): Promise<Map<string, GenerationJobRecord>> {
+function getMemJobs(): Map<string, GenerationJobRecord> {
   if (!globalJobs.__atelierJobs) {
     globalJobs.__atelierJobs = new Map<string, GenerationJobRecord>();
-  }
-  if (!globalJobs.__atelierJobsLoaded) {
-    globalJobs.__atelierJobsLoaded = true;
-    const io = await getJobsFs();
-    if (io) {
-      try {
-        const raw = await io.fs.readFile(io.filePath, 'utf8');
-        const entries = JSON.parse(raw) as Array<[string, GenerationJobRecord]>;
-        if (Array.isArray(entries)) {
-          for (const [k, v] of entries) {
-            if (k && v) globalJobs.__atelierJobs.set(k, v);
-          }
-        }
-      } catch {
-        // File may not exist yet
-      }
-    }
   }
   return globalJobs.__atelierJobs;
 }
 
-async function persistJobs(map: Map<string, GenerationJobRecord>): Promise<void> {
-  const io = await getJobsFs();
-  if (!io) return;
-  const trimmed = Array.from(map.entries()).slice(-200);
-  const payload = JSON.stringify(trimmed);
-  jobsWriteQueue = jobsWriteQueue
-    .then(async () => {
-      const tmp = `${io.filePath}.tmp`;
-      await io.fs.writeFile(tmp, payload, 'utf8');
-      await io.fs.rename(tmp, io.filePath);
-    })
-    .catch(() => undefined);
-  await jobsWriteQueue;
+async function persistJobToDb(job: GenerationJobRecord): Promise<void> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return;
+  await supabaseRest('generation_jobs', {
+    method: 'POST',
+    headers: { Prefer: 'resolution=merge-duplicates' },
+    body: JSON.stringify({
+      job_id: job.jobId,
+      user_id: job.userId,
+      idempotency_key: job.idempotencyKey ?? null,
+      status: job.status,
+      payload_json: job,
+      updated_at: new Date(job.updatedAtMs).toISOString(),
+    }),
+  }).catch(() => {});
+}
+
+async function loadJobFromDb(jobId: string): Promise<GenerationJobRecord | null> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return null;
+  const res = await supabaseRest<Array<{ payload_json: GenerationJobRecord }>>(
+    `generation_jobs?job_id=eq.${encodeURIComponent(jobId)}&select=payload_json&limit=1`
+  );
+  if (!res.ok || !Array.isArray(res.data) || !res.data[0]?.payload_json) return null;
+  const job = res.data[0].payload_json;
+  getMemJobs().set(job.jobId, job);
+  return job;
+}
+
+async function findIdempotentJobInDb(
+  userId: string,
+  idempotencyKey: string
+): Promise<GenerationJobRecord | null> {
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) return null;
+  const res = await supabaseRest<Array<{ payload_json: GenerationJobRecord }>>(
+    `generation_jobs?user_id=eq.${encodeURIComponent(userId)}&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&select=payload_json&limit=1`
+  );
+  if (!res.ok || !Array.isArray(res.data) || !res.data[0]?.payload_json) return null;
+  const job = res.data[0].payload_json;
+  getMemJobs().set(job.jobId, job);
+  return job;
 }
 
 export async function createOrGetIdempotentJob(
   record: Omit<GenerationJobRecord, 'status' | 'createdAtMs' | 'updatedAtMs'>
 ): Promise<{ job: GenerationJobRecord; deduplicated: boolean }> {
-  const map = await getJobMap();
+  const map = getMemJobs();
   if (record.idempotencyKey) {
     for (const existing of map.values()) {
       if (
@@ -105,6 +104,8 @@ export async function createOrGetIdempotentJob(
         return { job: existing, deduplicated: true };
       }
     }
+    const dbMatch = await findIdempotentJobInDb(record.userId, record.idempotencyKey);
+    if (dbMatch) return { job: dbMatch, deduplicated: true };
   }
 
   const now = Date.now();
@@ -115,7 +116,7 @@ export async function createOrGetIdempotentJob(
     updatedAtMs: now,
   };
   map.set(created.jobId, created);
-  await persistJobs(map);
+  await persistJobToDb(created);
   return { job: created, deduplicated: false };
 }
 
@@ -129,8 +130,8 @@ export async function transitionJob(
     >
   > = {}
 ): Promise<GenerationJobRecord | null> {
-  const map = await getJobMap();
-  const current = map.get(jobId);
+  const map = getMemJobs();
+  const current = map.get(jobId) || (await loadJobFromDb(jobId));
   if (!current) return null;
   if (!canTransitionJob(current.status, nextStatus)) {
     return current;
@@ -142,7 +143,7 @@ export async function transitionJob(
     updatedAtMs: Date.now(),
   };
   map.set(jobId, updated);
-  await persistJobs(map);
+  await persistJobToDb(updated);
   return updated;
 }
 
@@ -151,8 +152,8 @@ export async function getAuthorizedJob(
   requesterUserId: string | undefined,
   isAdmin: boolean
 ): Promise<{ ok: true; job: GenerationJobRecord } | { ok: false; error: string }> {
-  const map = await getJobMap();
-  const job = map.get(jobId);
+  const map = getMemJobs();
+  const job = map.get(jobId) || (await loadJobFromDb(jobId));
   if (!job) {
     return { ok: false, error: 'Generation job not found.' };
   }
