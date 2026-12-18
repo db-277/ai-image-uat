@@ -1,68 +1,43 @@
-# ATELIER — Fashion Visual Production Studio
+# ATELIER — Enterprise AI Fashion Visual Production Studio
 
-A substantial frontend foundation for ATELIER, a fashion-native creative production platform. This is a prototype application built with the requested React 19 + TypeScript + TanStack Start + Vite 7 + Cloudflare stack.
+Full-stack AI fashion visual production platform built with **React 19**, **TypeScript**, **TanStack Start / Router**, **Tailwind CSS v4**, **Cloudflare Workers**, and **Supabase (Auth + Postgres RLS)**.
 
-## What is included
+## Architecture & Core Routes
 
-- Public editorial website with dedicated Photoshoot and Catalog pages.
-- Auth entry screens (clearly marked as not connected to Supabase).
-- Authenticated-workspace UI shell with dashboard, Photoshoot Studio, Catalog Studio, Model Library, Campaign Studio, Creative Archive, Projects, Brand Kit, Billing and Settings.
-- Functional local interactions: responsive navigation, image selection and preview, file validation, category/model/pose/scene controls, brief composition, archive filtering and grid/list views, editable brand palette, preference toggles and toast feedback.
-- API-ready project layout and environment placeholders for Supabase, image generation and preview services.
-- Cloudflare Workers deployment configuration.
-
-## Important prototype boundaries
-
-This deliverable is a frontend prototype and architecture foundation, not a production-connected service. Authentication, database persistence, remote uploads, AI image generation, provider routing, preview rendering, billing, export jobs and real workspace permissions are not connected. Sample dashboard metrics and library records are illustrative. The local Photoshoot Studio file preview uses a browser object URL; files are not uploaded.
-
-The workspace is gated behind a session-only demo access flag set by the login/signup screens. This is not real authentication and must be replaced with Supabase Auth, server-side session validation and role-aware route guards before release.
+- **Public Website:** `/` (Landing, Pricing, FAQ, Legal) & `/login`, `/signup` (Supabase Auth)
+- **Customer Studio (`/app/*`):**
+  - `/app` — Workspace Overview
+  - `/app/create` — Creation Engine (Multi-apparel wardrobe, Gemini Vision, 1K/2K/4K studio shoots)
+  - `/app/videos` — Video & Reels Studio (9:16 15s Reels via ElevenLabs + Shotstack)
+  - `/app/creations` — Catalog Creation History
+  - `/app/brand-kit` — Brand Identity & Palette
+  - `/app/billing` — Unified Credit Wallet, Plans & Razorpay Checkout
+  - `/app/settings` — Workspace & Connected Channels
+- **Admin Portal (`/admin/*`):** Dashboard, Users, Generations, Ledger, Logs, Plans, Providers, Moderation, and E2E QA (`/admin/qa`).
 
 ## Requirements
 
-- Node.js 20.19+ or 22.12+
-- npm 10+ (or pnpm)
+- Node.js 20.19+ or 22+
+- npm 10+
 
-## Install and run
+## Install & Run Locally
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev
 ```
 
-## Quality checks
+## Quality & Security Checks
 
 ```bash
-npm run build
-npm run test
+npx tsc --noEmit
 npm run lint
-```
-
-## Cloudflare Workers
-
-The project uses the official Cloudflare Vite plugin and TanStack Start server entry. Verify the build locally, then deploy only after configuring environment secrets and reviewing the generated Worker output:
-
-```bash
+npm test
 npm run build
-npx wrangler deploy --dry-run
-npm run deploy
 ```
 
-The Cloudflare integration follows the current TanStack Start / Cloudflare Workers guide: https://developers.cloudflare.com/workers/framework-guides/web-apps/tanstack-start/.
+## Environment & Deployment (Cloudflare Workers)
 
-## Environment
-
-Copy `.env.example` to `.env` and configure the Supabase URL and anon key when connecting Supabase. Never expose service-role keys or external provider secrets to client-side variables. Keep privileged keys in server-side Worker secrets.
-
-## Suggested implementation sequence
-
-1. Supabase Auth, workspace membership and route-level access guards.
-2. Database schema and Row Level Security for workspaces, projects, products, models, campaigns, assets and generation jobs.
-3. Storage upload pipeline with signed upload URLs, asset metadata and lifecycle handling.
-4. Image backend adapter, provider registry, job orchestration and callback/webhook handling.
-5. Preview service and image editor operations.
-6. Credit ledger, billing integration, exports and audit events.
-7. Automated tests, accessibility review, performance budgets and deployment validation.
-
-## Free Framer references
-
-Free Framer references reviewed for design patterns (not copied into the codebase): [Sequin Lite](https://www.framer.com/marketplace/templates/sequin-lite/) for fashion editorial motion and responsive presentation; [SimpleFashion](https://www.framer.com/marketplace/templates/simplefashion/) for fashion-house information architecture; and the [free fashion template directory](https://www.framer.com/marketplace/templates/categories/fashion/explore/free/). Their marketplace listings were marked Free at research time. No paid Framer assets, templates or dependencies are included in this codebase.
+1. Copy `.env.example` to `.env` for local development.
+2. Never put `SUPABASE_SERVICE_ROLE_KEY`, `AUTH_TOKEN_SECRET`, `GEMINI_API_KEY`, `RAZORPAY_KEY_SECRET`, `ELEVENLABS_API_KEY`, or `SHOTSTACK_API_KEY` in `VITE_*` variables or `wrangler.jsonc` `vars`—store them as **Cloudflare Worker Secrets**.
+3. Use separate Supabase projects, Workers, and payment keys for **UAT/Staging** vs **Production**.

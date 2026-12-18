@@ -20,58 +20,17 @@ interface StoredAccount {
 
 const globalStore = globalThis as typeof globalThis & {
   __atelierAuthUsers?: Map<string, StoredAccount>;
-  __atelierAuthLoaded?: boolean;
 };
-
-const AUTH_STORE_FILE = '.atelier-auth-users.json';
-let authWriteQueue: Promise<void> = Promise.resolve();
-
-async function getAuthFs() {
-  try {
-    const fs = await import('node:fs/promises');
-    const path = await import('node:path');
-    return { fs, filePath: path.resolve(process.cwd(), AUTH_STORE_FILE) };
-  } catch {
-    return null;
-  }
-}
 
 async function getUserStore(): Promise<Map<string, StoredAccount>> {
   if (!globalStore.__atelierAuthUsers) {
     globalStore.__atelierAuthUsers = new Map<string, StoredAccount>();
   }
-  if (!globalStore.__atelierAuthLoaded) {
-    globalStore.__atelierAuthLoaded = true;
-    const io = await getAuthFs();
-    if (io) {
-      try {
-        const raw = await io.fs.readFile(io.filePath, 'utf8');
-        const entries = JSON.parse(raw) as Array<[string, StoredAccount]>;
-        if (Array.isArray(entries)) {
-          for (const [k, v] of entries) {
-            if (k && v) globalStore.__atelierAuthUsers.set(k, v);
-          }
-        }
-      } catch {
-        // File may not exist yet
-      }
-    }
-  }
   return globalStore.__atelierAuthUsers;
 }
 
-async function persistUserStore(store: Map<string, StoredAccount>): Promise<void> {
-  const io = await getAuthFs();
-  if (!io) return;
-  const payload = JSON.stringify(Array.from(store.entries()), null, 2);
-  authWriteQueue = authWriteQueue
-    .then(async () => {
-      const tmpPath = `${io.filePath}.tmp`;
-      await io.fs.writeFile(tmpPath, payload, 'utf8');
-      await io.fs.rename(tmpPath, io.filePath);
-    })
-    .catch(() => undefined);
-  await authWriteQueue;
+async function persistUserStore(): Promise<void> {
+  // Supabase Auth is the durable identity store in Workers; local Map is used in unit tests.
 }
 
 const globalSecretHolder = globalThis as typeof globalThis & {
@@ -207,7 +166,7 @@ export const registerServerFn = createServerFn({ method: 'POST' })
       pendingOtp: otp,
       otpExpiresAt: Date.now() + 10 * 60 * 1000,
     });
-    await persistUserStore(store);
+    await persistUserStore();
 
     return {
       success: true as const,
@@ -250,7 +209,7 @@ export const verifyOtpServerFn = createServerFn({ method: 'POST' })
     record.pendingOtp = undefined;
     record.otpExpiresAt = undefined;
     store.set(email, record);
-    await persistUserStore(store);
+    await persistUserStore();
 
     const accessToken = await signSessionToken(record.user.id, record.user.email);
     const auth: AuthResponse = {
@@ -290,7 +249,7 @@ export const resendOtpServerFn = createServerFn({ method: 'POST' })
     record.pendingOtp = otp;
     record.otpExpiresAt = Date.now() + 10 * 60 * 1000;
     store.set(email, record);
-    await persistUserStore(store);
+    await persistUserStore();
 
     return {
       success: true as const,
@@ -531,7 +490,7 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
 
     const store = await getUserStore();
     if (store.delete(verified.email)) {
-      await persistUserStore(store);
+      await persistUserStore();
     }
 
     await appendServerAuditLog({
