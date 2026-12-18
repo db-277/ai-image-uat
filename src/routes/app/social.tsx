@@ -110,6 +110,7 @@ export function SocialAgentStudio() {
   const [referenceUrl, setReferenceUrl] = useState('');
   const [attachedMedia, setAttachedMedia] = useState<AttachedMedia[]>([]);
   const [showAttachDrawer, setShowAttachDrawer] = useState(false);
+  const [showIntelligenceDetails, setShowIntelligenceDetails] = useState(false);
   const [isChatting, setIsChatting] = useState(false);
   const [isGeneratingKit, setIsGeneratingKit] = useState(false);
   const [generatingCardId, setGeneratingCardId] = useState<string | null>(null);
@@ -481,72 +482,73 @@ export function SocialAgentStudio() {
                 </div>
               ))}
 
-              {/* 6-Pillar Market Engine Intelligence & Opportunities */}
+              {/* Compact Market Engine Summary + Optional 6-Pillar Breakdown */}
               {activeThread.signals && (
-                <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 text-[11px]">
+                <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 text-[11px]">
                   <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-zinc-900">
-                    <span className="flex items-center gap-1.5">
-                      <TrendingUp size={13} /> Market Engine Intelligence · {activeThread.signals.region} ({activeThread.signals.countryCode})
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[10px] font-normal text-zinc-500">
-                        {activeThread.signals.sourceSummary}
+                    <button
+                      type="button"
+                      onClick={() => setShowIntelligenceDetails((v) => !v)}
+                      className="flex items-center gap-1.5 text-left hover:underline"
+                    >
+                      <TrendingUp size={13} />
+                      Market Engine · {activeThread.signals.region} ({activeThread.signals.countryCode}) ·{' '}
+                      <span className="font-normal text-zinc-500">
+                        {showIntelligenceDetails ? 'Hide 6-pillar breakdown' : 'View 6-pillar breakdown'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={handleScheduleMonitor}
-                        className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-[10px] font-medium text-zinc-800 hover:border-zinc-900"
-                      >
-                        <Clock size={10} /> Schedule Weekly Monitor
-                      </button>
-                    </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleScheduleMonitor}
+                      className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-[10px] font-medium text-zinc-800 hover:border-zinc-900"
+                    >
+                      <Clock size={10} /> Schedule Weekly Monitor
+                    </button>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <Globe2 size={11} /> Market Research
-                      </strong>
-                      {activeThread.signals.pillars.marketResearch}
-                    </div>
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <TrendingUp size={11} /> Trend Intelligence
-                      </strong>
-                      {activeThread.signals.pillars.trendIntelligence}
-                    </div>
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <Search size={11} /> Competitor Analysis
-                      </strong>
-                      {activeThread.signals.pillars.competitorAnalysis}
-                    </div>
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <Users size={11} /> Consumer Intelligence
-                      </strong>
-                      {activeThread.signals.pillars.consumerIntelligence}
-                    </div>
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <Megaphone size={11} /> Marketing Strategy
-                      </strong>
-                      {activeThread.signals.pillars.marketingStrategy}
-                    </div>
-                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
-                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
-                        <BarChart3 size={11} /> Business Analytics
-                      </strong>
-                      {activeThread.signals.pillars.businessAnalytics}
-                    </div>
-                  </div>
-                  {activeThread.signals.opportunities.length > 0 && (
-                    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-zinc-700">
-                      <strong className="text-zinc-900">Discovered Opportunity:</strong>{' '}
-                      {activeThread.signals.opportunities[0]}
+
+                  {showIntelligenceDetails && (
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <Globe2 size={11} /> Market Research
+                        </strong>
+                        {activeThread.signals.pillars.marketResearch}
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <TrendingUp size={11} /> Trend Intelligence
+                        </strong>
+                        {activeThread.signals.pillars.trendIntelligence}
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <Search size={11} /> Competitor Analysis
+                        </strong>
+                        {activeThread.signals.pillars.competitorAnalysis}
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <Users size={11} /> Consumer Intelligence
+                        </strong>
+                        {activeThread.signals.pillars.consumerIntelligence}
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <Megaphone size={11} /> Marketing Strategy
+                        </strong>
+                        {activeThread.signals.pillars.marketingStrategy}
+                      </div>
+                      <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                        <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                          <BarChart3 size={11} /> Business Analytics
+                        </strong>
+                        {activeThread.signals.pillars.businessAnalytics}
+                      </div>
                     </div>
                   )}
+
                   {activeThread.quickReplies.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 pt-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {activeThread.quickReplies.map((qr) => (
                         <button
                           key={qr}

@@ -201,7 +201,7 @@ JSON Schema:
     const reply =
       userTurns === 1
         ? `Great starting idea for ${market.region}! Right now in ${market.countryCode}, "${signals.instagramTrends[0]}" is driving the strongest organic saves & shares, backed by "${signals.googleTrends[0]}". I recommend leading with a 15s Reveal Reel + 3-Slide Texture Carousel around ${signals.bestPostingWindow}. Who is your main buyer (bridal, festive gifting, or everyday D2C), and do you want ${market.language} or Hinglish captions?`
-        : `Got it — locking in that direction for ${market.region} (${market.language}). Your strongest opening hook is "${signals.viralHooks[0]}". Reply with any price/offer detail you want highlighted, or click **Generate Ready-to-Post Kit (5 Cr)** below whenever you're ready.`;
+        : `Got it — locking in that direction for ${market.region} (${market.language}). Your strongest opening hook is "${signals.viralHooks[0]}". Reply with any price/offer detail you want highlighted, or click Generate Kit (5 Cr) below whenever you're ready.`;
 
     return {
       reply,

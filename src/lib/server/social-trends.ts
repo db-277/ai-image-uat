@@ -99,7 +99,7 @@ export async function fetchReferenceUrlContext(rawUrl?: string): Promise<string>
   }
 }
 
-async function fetchGoogleTrendsRss(countryCode: string): Promise<string[]> {
+async function fetchGoogleTrendsRss(countryCode: string, topic: string): Promise<string[]> {
   try {
     const geo = countryCode.trim().toUpperCase().slice(0, 2) || 'IN';
     const resp = await fetch(`https://trends.google.com/trending/rss?geo=${encodeURIComponent(geo)}`, {
@@ -107,9 +107,20 @@ async function fetchGoogleTrendsRss(countryCode: string): Promise<string[]> {
     });
     if (!resp.ok) return [];
     const xml = await resp.text();
+    const topicWords = topic
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length >= 4);
     const matches = [...xml.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>([^<]+)<\/title>/gi)]
       .map((m) => (m[1] || m[2] || '').trim())
-      .filter((t) => t && !/daily search trends/i.test(t));
+      .filter((t) => {
+        if (!t || /daily search trends/i.test(t)) return false;
+        const lower = t.toLowerCase();
+        return (
+          topicWords.some((w) => lower.includes(w)) ||
+          /(fashion|saree|dress|kurti|silk|linen|ethnic|wedding|bridal|apparel|style|outfit|clothing)/i.test(t)
+        );
+      });
     return matches.slice(0, 4);
   } catch {
     return [];
@@ -152,7 +163,7 @@ export async function fetchMarketSocialSignals(input: MarketSocialSignalsInput):
 
   const query = `${input.topic} instagram reels viral trends competitors ${input.region} ${input.countryCode}`;
   const [rssTrends, webTrends, referenceSummary] = await Promise.all([
-    fetchGoogleTrendsRss(input.countryCode),
+    fetchGoogleTrendsRss(input.countryCode, input.topic),
     fetchTavilySnippets(query),
     fetchReferenceUrlContext(input.referenceUrl),
   ]);
