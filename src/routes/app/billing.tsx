@@ -8,7 +8,6 @@ import {
   History,
   Loader2,
   Lock,
-  Megaphone,
   ShieldCheck,
   Sparkles,
   X,
@@ -363,16 +362,6 @@ export function Billing() {
         </div>
 
         <div className="metric-card">
-          <span>CAMPAIGN QUOTA</span>
-          <strong>
-            {wallet?.campaignsUsedThisMonth ?? 0} / {wallet?.campaignQuota ?? 0}
-          </strong>
-          <small>
-            <Megaphone size={13} /> 5 Cr per Marketing Campaign
-          </small>
-        </div>
-
-        <div className="metric-card">
           <span>TOTAL CREDITS USED</span>
           <strong>{totalCreditsUsed} Cr</strong>
           <small>
@@ -436,13 +425,8 @@ export function Billing() {
                     </span>
                     <small style={{ color: 'var(--text-muted)', fontSize: '12px' }}>/ month</small>
                   </div>
-                  <span style={{ fontSize: '12px', color: '#b58742', fontWeight: 600, display: 'block', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '12px', color: '#b58742', fontWeight: 600, display: 'block', marginBottom: '16px' }}>
                     {plan.credits} Credits (₹{plan.pricePerCredit.toFixed(2)}/Cr)
-                  </span>
-                  <span style={{ fontSize: '12px', color: '#18181b', fontWeight: 600, display: 'block', marginBottom: '16px' }}>
-                    {plan.campaignQuota > 0
-                      ? `Up to ${plan.campaignQuota} Marketing Campaigns / mo`
-                      : '0 Marketing Campaigns (Image Studio Only)'}
                   </span>
 
                   <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 24px', display: 'flex', flexDirection: 'column', gap: '8px' }}>

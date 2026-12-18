@@ -67,7 +67,7 @@ export const DEFAULT_PRODUCT_PLANS: ProductPlan[] = [
   {
     id: 'studio-growth',
     name: 'Studio Growth',
-    tagline: 'Image studio + ATELIER Marketing Team with regional strategy.',
+    tagline: 'High-volume AI photoshoot & video reels studio for growing brands.',
     credits: 130,
     priceInr: 999,
     pricePerCredit: 7.68,
@@ -78,9 +78,9 @@ export const DEFAULT_PRODUCT_PLANS: ProductPlan[] = [
     badge: 'MOST POPULAR',
     features: [
       '130 Credits / month (₹7.68/Cr)',
-      'Up to 10 Marketing Campaigns / mo (5 Cr each)',
-      'ATELIER Marketing Team (Regional Research + Playbooks)',
-      'Organic Instagram & Facebook Publishing + Meta Ads Drafts',
+      '4K Photoshoot Renders & Multi-Model Casting',
+      'Video & Reels Studio (9:16 15s Reels)',
+      'Brand Kit & Catalog Creation History',
       'Buy Rollover Add-On Credits Anytime',
     ],
     status: 'published',

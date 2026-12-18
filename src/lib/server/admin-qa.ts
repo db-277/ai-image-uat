@@ -2,7 +2,6 @@ import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import {
   calculateCustomTopupCredits,
-  CREDIT_COSTS,
   DEFAULT_ADDON_PACKS,
   DEFAULT_PRODUCT_PLANS,
 } from '../plans';
@@ -18,7 +17,6 @@ import {
   verifySupabaseAccessToken,
 } from './core/supabase-admin';
 import { fetchUsdPerInrRate } from './fx';
-import { conductRegionalMarketResearch } from './market-research';
 import { verifyRazorpayHmacSha256 } from './razorpay';
 
 export type QaStatus = 'PASS' | 'FAIL' | 'WARN';
@@ -27,7 +25,6 @@ export type QaCategory =
   | 'Security & Anti-Bot'
   | 'Database & Auth'
   | 'Billing & Economics'
-  | 'AI & Marketing Studio'
   | 'Provider Readiness';
 
 export interface QaCheckResult {
@@ -198,10 +195,10 @@ export const runAdminQaDiagnosticsServerFn = createServerFn({ method: 'POST' })
         );
         const starter = DEFAULT_PRODUCT_PLANS.find((p) => p.id === 'starter-studio');
         const pro = DEFAULT_PRODUCT_PLANS.find((p) => p.id === 'atelier-pro');
-        if (!allValid || starter?.campaignQuota !== 0 || pro?.campaignQuota !== 25 || CREDIT_COSTS.MARKETING_CAMPAIGN !== 5) {
-          return { status: 'FAIL', detail: 'Plan economics or credit cost mismatch detected.' };
+        if (!allValid || starter?.campaignQuota !== 0 || pro?.campaignQuota !== 25) {
+          return { status: 'FAIL', detail: 'Plan economics or credit floor mismatch detected.' };
         }
-        return { status: 'PASS', detail: 'All 3 plans + 2 add-on packs satisfy >= ₹7.65/Cr floor & campaign quotas.' };
+        return { status: 'PASS', detail: 'All 3 plans + 2 add-on packs satisfy >= ₹7.65/Cr floor.' };
       })
     );
 
@@ -235,31 +232,7 @@ export const runAdminQaDiagnosticsServerFn = createServerFn({ method: 'POST' })
       })
     );
 
-    // 4. AI & Marketing Studio (Positive)
-    checks.push(
-      await runProbe('ai-market-trends', 'AI & Marketing Studio', 'POSITIVE', 'Global Market Trends & Ad Spy Pipeline', async () => {
-        const brief = await conductRegionalMarketResearch({
-          targetRegion: 'Mumbai',
-          countryCode: 'IN',
-          language: 'English',
-          industryNiche: 'Tailored Kurtis',
-          objective: 'sales',
-        });
-        if (
-          brief.scrapedAds.length >= 3 &&
-          brief.hookWriteups.length >= 4 &&
-          (brief.trendSignals?.googleTrends?.length || 0) > 0
-        ) {
-          return {
-            status: 'PASS',
-            detail: `${brief.scrapedAds.length} ads, ${brief.hookWriteups.length} hooks (${brief.dataSourceSummary}).`,
-          };
-        }
-        return { status: 'FAIL', detail: 'Market intelligence output incomplete.' };
-      })
-    );
-
-    // 5. Provider Key Readiness (Read-only diagnostic)
+    // 4. Provider Key Readiness (Read-only diagnostic)
     checks.push(
       await runProbe('prov-readiness', 'Provider Readiness', 'POSITIVE', 'Runtime API & Scraper Keys Status', () => {
         const required = {
