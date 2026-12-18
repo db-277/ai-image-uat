@@ -6,7 +6,6 @@ import {
   Film,
   GalleryVerticalEnd,
   LayoutDashboard,
-  MessageSquare,
   Plus,
   Search,
   Settings2,
@@ -32,7 +31,6 @@ const coreStudios = [
   { to: '/app', label: 'Overview', icon: LayoutDashboard },
   { to: '/app/create', label: 'Creation Engine', icon: Sparkles },
   { to: '/app/videos', label: 'Video & Reels Studio', icon: Film },
-  { to: '/app/social', label: 'Social Agent', icon: MessageSquare },
   { to: '/app/creations', label: 'Catalog Creation History', icon: GalleryVerticalEnd },
 ];
 
@@ -46,7 +44,6 @@ const OMNI_SEARCH_INDEX = [
   { title: 'Overview', type: 'Studio', to: '/app', desc: 'Workspace summary & recent catalog looks' },
   { title: 'Creation Engine', type: 'Studio', to: '/app/create', desc: 'Apparel to catalog-ready photoshoot' },
   { title: 'Video & Reels Studio', type: 'Studio', to: '/app/videos', desc: '15s 9:16 reels with voiceover & captions' },
-  { title: 'Social Agent', type: 'Growth', to: '/app/social', desc: 'Muse-style viral trend & social post coach' },
   { title: 'Catalog Creation History', type: 'Archive', to: '/app/creations', desc: 'Browse & export past catalog renders' },
   { title: 'Brand Kit', type: 'Brand', to: '/app/brand-kit', desc: 'Workspace identity & color palette' },
   { title: 'Billing', type: 'Account', to: '/app/billing', desc: 'Credits & usage history' },

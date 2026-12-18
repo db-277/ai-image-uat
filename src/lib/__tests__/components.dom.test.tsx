@@ -8,7 +8,6 @@ import { MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { BeforeAfterSlider } from '../../components/landing/BeforeAfterSlider';
 import { FaqSection } from '../../components/landing/FaqSection';
 import { CollectionDnaStudio } from '../../routes/app/catalog';
-import { SocialAgentStudio } from '../../routes/app/social';
 import { Photoshoot } from '../../routes/app/photoshoot';
 import { useStudioStore } from '../../stores/useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -135,20 +134,6 @@ describe('Phase 2 DOM Component Tests', () => {
 
     expect(screen.getByText('Midnight Velvet Sherwani')).toBeTruthy();
     expect(screen.getByText('SS26-099')).toBeTruthy();
-  });
-
-  it('SocialAgentStudio renders Muse/Grok conversational composer and format selector', () => {
-    render(<SocialAgentStudio />);
-
-    expect(screen.getByText('Market Engine AI Agent')).toBeTruthy();
-    expect(screen.getByText('What are we promoting on social?')).toBeTruthy();
-    const formatSelect = screen.getByLabelText('Output format') as HTMLSelectElement;
-    expect(formatSelect.value).toBe('full_pack');
-    fireEvent.change(formatSelect, { target: { value: 'reels' } });
-    expect(formatSelect.value).toBe('reels');
-    expect(
-      screen.getByPlaceholderText(/Share your idea, ask for viral hooks/i)
-    ).toBeTruthy();
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

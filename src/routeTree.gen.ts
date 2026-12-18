@@ -38,7 +38,6 @@ import { Route as AppCreateRouteImport } from './routes/app/create'
 import { Route as AppCreationsRouteImport } from './routes/app/creations'
 import { Route as AppPhotoshootRouteImport } from './routes/app/photoshoot'
 import { Route as AppSettingsRouteImport } from './routes/app/settings'
-import { Route as AppSocialRouteImport } from './routes/app/social'
 import { Route as AppVideosRouteImport } from './routes/app/videos'
 
 const IndexRoute = IndexRouteImport.update({
@@ -186,11 +185,6 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSocialRoute = AppSocialRouteImport.update({
-  id: '/social',
-  path: '/social',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppVideosRoute = AppVideosRouteImport.update({
   id: '/videos',
   path: '/videos',
@@ -225,7 +219,6 @@ export interface FileRoutesByFullPath {
   '/app/creations': typeof AppCreationsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/social': typeof AppSocialRoute
   '/app/videos': typeof AppVideosRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
@@ -256,7 +249,6 @@ export interface FileRoutesByTo {
   '/app/creations': typeof AppCreationsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/social': typeof AppSocialRoute
   '/app/videos': typeof AppVideosRoute
   '/admin': typeof AdminIndexRoute
   '/app': typeof AppIndexRoute
@@ -290,7 +282,6 @@ export interface FileRoutesById {
   '/app/creations': typeof AppCreationsRoute
   '/app/photoshoot': typeof AppPhotoshootRoute
   '/app/settings': typeof AppSettingsRoute
-  '/app/social': typeof AppSocialRoute
   '/app/videos': typeof AppVideosRoute
   '/admin/': typeof AdminIndexRoute
   '/app/': typeof AppIndexRoute
@@ -325,7 +316,6 @@ export interface FileRouteTypes {
     | '/app/creations'
     | '/app/photoshoot'
     | '/app/settings'
-    | '/app/social'
     | '/app/videos'
     | '/admin/'
     | '/app/'
@@ -356,7 +346,6 @@ export interface FileRouteTypes {
     | '/app/creations'
     | '/app/photoshoot'
     | '/app/settings'
-    | '/app/social'
     | '/app/videos'
     | '/admin'
     | '/app'
@@ -389,7 +378,6 @@ export interface FileRouteTypes {
     | '/app/creations'
     | '/app/photoshoot'
     | '/app/settings'
-    | '/app/social'
     | '/app/videos'
     | '/admin/'
     | '/app/'
@@ -614,13 +602,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/social': {
-      id: '/app/social'
-      path: '/social'
-      fullPath: '/app/social'
-      preLoaderRoute: typeof AppSocialRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/videos': {
       id: '/app/videos'
       path: '/videos'
@@ -669,7 +650,6 @@ interface AppRouteChildren {
   AppCreationsRoute: typeof AppCreationsRoute
   AppPhotoshootRoute: typeof AppPhotoshootRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppSocialRoute: typeof AppSocialRoute
   AppVideosRoute: typeof AppVideosRoute
   AppIndexRoute: typeof AppIndexRoute
 }
@@ -682,7 +662,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppCreationsRoute: AppCreationsRoute,
   AppPhotoshootRoute: AppPhotoshootRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppSocialRoute: AppSocialRoute,
   AppVideosRoute: AppVideosRoute,
   AppIndexRoute: AppIndexRoute,
 }
