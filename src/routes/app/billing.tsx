@@ -314,7 +314,7 @@ export function Billing() {
             Unified Wallet &amp; Plans
           </h1>
           <p className="mt-1.5 text-[14px] text-zinc-500">
-            1K = 1 Cr · 2K = 2 Cr · 4K = 4 Cr · Marketing Campaign = 5 Cr · 15s Video Reel = 18 Cr
+            1K = 1 Cr · 2K = 2 Cr · 4K = 4 Cr · 15s Video Reel = 18 Cr
           </p>
         </div>
 
@@ -458,7 +458,7 @@ export function Billing() {
           <span className="eyebrow" style={{ color: '#b58742' }}>ROLLOVER ADD-ON CREDITS</span>
           <h2 style={{ fontSize: '20px', margin: '4px 0 0' }}>Never-Expiring Add-On Packs &amp; Custom Top-Up</h2>
           <p style={{ margin: '6px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-            Roll over across months. Spend freely on 1K/2K/4K Shoots, Marketing Campaigns (5 Cr), or 15s Video Reels (18 Cr).
+            Roll over across months. Spend freely on 1K/2K/4K Studio Shoots or 15s Video Reels (18 Cr).
           </p>
         </div>
 

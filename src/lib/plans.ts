@@ -52,7 +52,7 @@ export const DEFAULT_PRODUCT_PLANS: ProductPlan[] = [
     badge: 'BASIC',
     features: [
       '50 Credits / month (₹7.98/Cr)',
-      '0 Marketing Campaigns (Image Studio Only)',
+      'Image Studio Only (1K / 2K / 4K)',
       '1K = 1 Cr · 2K = 2 Cr · 4K = 4 Cr',
       'Multi-Apparel Wardrobe (up to 4 pieces)',
       'Buy Rollover Add-On Credits Anytime',
@@ -104,10 +104,10 @@ export const DEFAULT_PRODUCT_PLANS: ProductPlan[] = [
     badge: 'MAX PLAN',
     features: [
       '235 Credits / month (₹7.66/Cr)',
-      'Up to 25 Marketing Campaigns / mo (5 Cr each)',
-      'Multi-Region Market Intelligence & Priority Queue',
+      'Priority 4K Studio Rendering Queue',
+      'Multi-Apparel Wardrobe & Custom Brand Kit',
       'Agency Video Reels (18 Cr / 15s Reel w/ Voiceover)',
-      'Full Meta Ads & Weekly AI Growth Check-ins',
+      'Buy Rollover Add-On Credits Anytime',
     ],
     status: 'published',
     showOnWebsite: true,
