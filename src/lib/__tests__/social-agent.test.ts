@@ -79,6 +79,12 @@ describe('Social Media Agent (Muse/Grok Conversational Studio)', () => {
     expect(res.reply).toContain('Surat');
     expect(res.quickReplies.length).toBeGreaterThanOrEqual(2);
     expect(res.signals.instagramTrends.length).toBeGreaterThan(0);
+    expect(res.signals.pillars.marketResearch).toContain('Surat');
+    expect(res.signals.pillars.competitorAnalysis.length).toBeGreaterThan(0);
+    expect(res.signals.pillars.consumerIntelligence.length).toBeGreaterThan(0);
+    expect(res.signals.pillars.marketingStrategy.length).toBeGreaterThan(0);
+    expect(res.signals.pillars.businessAnalytics.length).toBeGreaterThan(0);
+    expect(res.signals.opportunities.length).toBeGreaterThan(0);
 
     vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValueOnce(null);
     await expect(

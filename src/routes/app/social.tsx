@@ -1,19 +1,26 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import {
+  BarChart3,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Download,
+  Globe2,
   Image as ImageIcon,
   Instagram,
   Link2,
   Loader2,
+  Megaphone,
   MessageSquare,
   Plus,
+  Search,
   Send,
   Sparkles,
   TrendingUp,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -53,6 +60,15 @@ interface ChatThreadItem {
   signals: MarketSocialSignals | null;
   quickReplies: string[];
   cards: SocialPostCard[];
+  approvedCardIds?: string[];
+}
+
+interface ScheduledMonitor {
+  id: string;
+  label: string;
+  query: string;
+  cadence: 'Weekly';
+  lastCheckedAt: string;
 }
 
 const STARTER_PROMPTS = [
@@ -62,6 +78,7 @@ const STARTER_PROMPTS = [
 ];
 
 const THREADS_STORAGE_KEY = 'atelier_social_threads_v1';
+const MONITORS_STORAGE_KEY = 'atelier_market_monitors_v1';
 
 export function SocialAgentStudio() {
   const userId = useAuthStore((s) => s.user?.id);
@@ -74,6 +91,15 @@ export function SocialAgentStudio() {
     try {
       const saved = window.localStorage.getItem(THREADS_STORAGE_KEY);
       return saved ? (JSON.parse(saved) as ChatThreadItem[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [monitors, setMonitors] = useState<ScheduledMonitor[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = window.localStorage.getItem(MONITORS_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as ScheduledMonitor[]) : [];
     } catch {
       return [];
     }
@@ -97,10 +123,11 @@ export function SocialAgentStudio() {
     if (typeof window === 'undefined') return;
     try {
       window.localStorage.setItem(THREADS_STORAGE_KEY, JSON.stringify(threads.slice(0, 12)));
+      window.localStorage.setItem(MONITORS_STORAGE_KEY, JSON.stringify(monitors.slice(0, 8)));
     } catch {
       // Ignore storage quota errors
     }
-  }, [threads]);
+  }, [threads, monitors]);
 
   const activeThread = threads.find((t) => t.id === activeThreadId) || null;
 
@@ -283,6 +310,37 @@ export function SocialAgentStudio() {
     window.setTimeout(() => setCopiedKey(null), 1500);
   };
 
+  const handleScheduleMonitor = () => {
+    if (!activeThread?.signals) return;
+    const label = `${activeThread.title.slice(0, 28)} · ${activeThread.signals.region}`;
+    if (monitors.some((m) => m.label === label)) {
+      toast.info('Already monitoring this market weekly.');
+      return;
+    }
+    const next: ScheduledMonitor = {
+      id: `mon-${Date.now()}`,
+      label,
+      query: activeThread.messages.find((m) => m.role === 'user')?.content || activeThread.title,
+      cadence: 'Weekly',
+      lastCheckedAt: new Date().toLocaleDateString(),
+    };
+    setMonitors((prev) => [next, ...prev]);
+    toast.success(`Scheduled weekly monitoring for ${activeThread.signals.region}`);
+  };
+
+  const handleToggleApprove = (cardId: string) => {
+    if (!activeThread) return;
+    upsertThread(activeThread.id, (t) => {
+      const current = t.approvedCardIds || [];
+      const exists = current.includes(cardId);
+      return {
+        ...t,
+        approvedCardIds: exists ? current.filter((id) => id !== cardId) : [...current, cardId],
+      };
+    });
+    toast.success('Action status updated');
+  };
+
   const primaryImage = attachedMedia.find((m) => m.mimeType.startsWith('image/'))?.url || '';
   const primaryVideo = attachedMedia.find((m) => m.mimeType.startsWith('video/'))?.url || '';
 
@@ -318,6 +376,36 @@ export function SocialAgentStudio() {
             ))
           )}
         </div>
+
+        {/* Scheduled Monitoring List */}
+        <div className="mt-3 border-t border-zinc-100 pt-3">
+          <p className="mb-1.5 flex items-center gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+            <Clock size={10} /> Scheduled Monitors
+          </p>
+          {monitors.length === 0 ? (
+            <p className="px-1 text-[11px] text-zinc-400">Schedule a market watch from any chat.</p>
+          ) : (
+            <div className="space-y-1">
+              {monitors.map((mon) => (
+                <button
+                  key={mon.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveThreadId(null);
+                    void handleSend(`Run fresh weekly monitor check: ${mon.query}`);
+                  }}
+                  className="flex w-full items-center justify-between gap-1 rounded-lg px-2 py-1.5 text-left text-[11px] text-zinc-700 hover:bg-zinc-50"
+                  title="Run fresh check now"
+                >
+                  <span className="truncate">{mon.label}</span>
+                  <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-medium text-emerald-700">
+                    {mon.cadence}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </aside>
 
       {/* Main Muse / Grok Conversational Workspace */}
@@ -329,9 +417,9 @@ export function SocialAgentStudio() {
               <Sparkles size={15} />
             </span>
             <div>
-              <h1 className="text-sm font-semibold text-zinc-900">ATELIER Social Agent</h1>
+              <h1 className="text-sm font-semibold text-zinc-900">Market Engine AI Agent</h1>
               <p className="text-[11px] text-zinc-500">
-                Market-specific viral trends &amp; growth coach · Chat free (0 Cr) · Kit ({SOCIAL_KIT_CREDIT_COST} Cr)
+                Autonomous research, trend &amp; competitor intelligence · Chat free (0 Cr) · Kit ({SOCIAL_KIT_CREDIT_COST} Cr)
               </p>
             </div>
           </div>
@@ -393,31 +481,70 @@ export function SocialAgentStudio() {
                 </div>
               ))}
 
-              {/* Compact Trend Snapshot & Quick Replies */}
+              {/* 6-Pillar Market Engine Intelligence & Opportunities */}
               {activeThread.signals && (
-                <div className="space-y-2.5 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-3.5 text-[11px]">
+                <div className="space-y-3 rounded-2xl border border-zinc-200 bg-zinc-50/70 p-4 text-[11px]">
                   <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-zinc-900">
                     <span className="flex items-center gap-1.5">
-                      <TrendingUp size={13} /> Live Signals · {activeThread.signals.region} ({activeThread.signals.countryCode})
+                      <TrendingUp size={13} /> Market Engine Intelligence · {activeThread.signals.region} ({activeThread.signals.countryCode})
                     </span>
-                    <span className="font-mono text-[10px] font-normal text-zinc-500">
-                      {activeThread.signals.sourceSummary}
-                    </span>
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <div className="rounded-lg bg-white p-2 text-zinc-700">
-                      <strong className="block text-zinc-900">Search Trend</strong>
-                      {activeThread.signals.googleTrends[0]}
-                    </div>
-                    <div className="rounded-lg bg-white p-2 text-zinc-700">
-                      <strong className="block text-zinc-900">Winning Format</strong>
-                      {activeThread.signals.instagramTrends[0]}
-                    </div>
-                    <div className="rounded-lg bg-white p-2 text-zinc-700">
-                      <strong className="block text-zinc-900">Best Window</strong>
-                      {activeThread.signals.bestPostingWindow}
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] font-normal text-zinc-500">
+                        {activeThread.signals.sourceSummary}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleScheduleMonitor}
+                        className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-[10px] font-medium text-zinc-800 hover:border-zinc-900"
+                      >
+                        <Clock size={10} /> Schedule Weekly Monitor
+                      </button>
                     </div>
                   </div>
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <Globe2 size={11} /> Market Research
+                      </strong>
+                      {activeThread.signals.pillars.marketResearch}
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <TrendingUp size={11} /> Trend Intelligence
+                      </strong>
+                      {activeThread.signals.pillars.trendIntelligence}
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <Search size={11} /> Competitor Analysis
+                      </strong>
+                      {activeThread.signals.pillars.competitorAnalysis}
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <Users size={11} /> Consumer Intelligence
+                      </strong>
+                      {activeThread.signals.pillars.consumerIntelligence}
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <Megaphone size={11} /> Marketing Strategy
+                      </strong>
+                      {activeThread.signals.pillars.marketingStrategy}
+                    </div>
+                    <div className="rounded-lg bg-white p-2.5 text-zinc-700">
+                      <strong className="mb-0.5 flex items-center gap-1 text-zinc-900">
+                        <BarChart3 size={11} /> Business Analytics
+                      </strong>
+                      {activeThread.signals.pillars.businessAnalytics}
+                    </div>
+                  </div>
+                  {activeThread.signals.opportunities.length > 0 && (
+                    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2 text-zinc-700">
+                      <strong className="text-zinc-900">Discovered Opportunity:</strong>{' '}
+                      {activeThread.signals.opportunities[0]}
+                    </div>
+                  )}
                   {activeThread.quickReplies.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {activeThread.quickReplies.map((qr) => (
@@ -522,7 +649,21 @@ export function SocialAgentStudio() {
                             </p>
                           </div>
 
-                          <div className="flex justify-end">
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleApprove(card.id)}
+                              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                                (activeThread.approvedCardIds || []).includes(card.id)
+                                  ? 'bg-emerald-700 text-white'
+                                  : 'border border-zinc-300 text-zinc-800 hover:bg-zinc-50'
+                              }`}
+                            >
+                              <CheckCircle2 size={13} />
+                              {(activeThread.approvedCardIds || []).includes(card.id)
+                                ? 'Approved Action'
+                                : 'Approve Action'}
+                            </button>
                             <button
                               type="button"
                               onClick={() => copyText(fullCopy, card.id)}

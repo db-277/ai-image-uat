@@ -140,7 +140,7 @@ describe('Phase 2 DOM Component Tests', () => {
   it('SocialAgentStudio renders Muse/Grok conversational composer and format selector', () => {
     render(<SocialAgentStudio />);
 
-    expect(screen.getByText('ATELIER Social Agent')).toBeTruthy();
+    expect(screen.getByText('Market Engine AI Agent')).toBeTruthy();
     expect(screen.getByText('What are we promoting on social?')).toBeTruthy();
     const formatSelect = screen.getByLabelText('Output format') as HTMLSelectElement;
     expect(formatSelect.value).toBe('full_pack');
