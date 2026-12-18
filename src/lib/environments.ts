@@ -1,3 +1,5 @@
+import { creativeAssetUrl } from './creatives-cdn';
+
 export type EnvironmentCategory = 'Studio' | 'Architectural' | 'Outdoor' | 'Venue';
 
 export interface StudioEnvironmentOption {
@@ -13,7 +15,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'pure-white',
     name: 'Pure White E-Commerce',
     category: 'Studio',
-    previewImage: '/creatives/env-pure-white.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-pure-white.jpg'),
     promptDirective:
       'Seamless pure #FFFFFF infinity cyclorama cove studio, even commercial softbox key and fill lighting, subtle natural floor contact shadow, zero background distractions.',
   },
@@ -21,7 +23,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'warm-plaster',
     name: 'Warm Plaster & Micro-Cement',
     category: 'Studio',
-    previewImage: '/creatives/env-warm-plaster.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-warm-plaster.jpg'),
     promptDirective:
       'Minimalist studio with warm sand-beige textured limewash plaster backdrop and smooth micro-cement floor, soft directional window daylight, natural organic warmth.',
   },

@@ -17,6 +17,7 @@ vi.mock('@tanstack/react-start', () => ({
 }));
 
 import * as supabaseAdmin from '../server/core/supabase-admin';
+import { creativeAssetUrl } from '../creatives-cdn';
 import { resetJobQueueForTests, createOrGetIdempotentJob, transitionJob, getAuthorizedJob } from '../server/core/job-queue';
 import {
   consumeWalletCreditsServer,
@@ -128,5 +129,19 @@ describe('UAT End-to-End Journeys & S-07 DB Role Admin Auth (Q-02, S-07)', () =>
       adminEmail: 'owner@atelier.studio',
     });
     expect(allowed.ok).toBe(true);
+  });
+
+  it('[R-06] creativeAssetUrl rewrites /creatives/* paths when CDN URL is configured and falls back locally otherwise', () => {
+    expect(creativeAssetUrl('/creatives/env-pure-white.jpg', '')).toBe(
+      '/creatives/env-pure-white.jpg'
+    );
+    expect(
+      creativeAssetUrl(
+        '/creatives/env-pure-white.jpg',
+        'https://xdldpicqbirzbtzsvgec.supabase.co/storage/v1/object/public/creatives/'
+      )
+    ).toBe(
+      'https://xdldpicqbirzbtzsvgec.supabase.co/storage/v1/object/public/creatives/env-pure-white.jpg'
+    );
   });
 });

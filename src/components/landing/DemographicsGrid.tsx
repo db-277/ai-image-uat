@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, Check } from 'lucide-react';
+import { creativeAssetUrl } from '../../lib/creatives-cdn';
 
 export const DEMOGRAPHICS = [
   {
@@ -10,7 +11,7 @@ export const DEMOGRAPHICS = [
     ethnicity: 'Custom Build & Tone',
     age: '24–28 yrs',
     specialty: 'Plain Studio Kit · Body Profile',
-    image: '/creatives/cast-women-kit.jpg',
+    image: creativeAssetUrl('/creatives/cast-women-kit.jpg'),
   },
   {
     id: 'men',
@@ -19,7 +20,7 @@ export const DEMOGRAPHICS = [
     ethnicity: 'Custom Build & Tone',
     age: '28–34 yrs',
     specialty: 'Plain Studio Kit · Body Profile',
-    image: '/creatives/cast-men-kit.jpg',
+    image: creativeAssetUrl('/creatives/cast-men-kit.jpg'),
   },
   {
     id: 'boys',
