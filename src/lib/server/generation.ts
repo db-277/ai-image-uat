@@ -59,19 +59,11 @@ function resolveGeminiModel(): { modelId: string; apiModelId: string; label: str
 
 async function resolveGenerationActor(data: {
   accessToken?: string;
-  userId?: string;
-  userEmail?: string;
 }): Promise<{ userId?: string; userEmail?: string }> {
-  if (data.accessToken) {
-    const verified = await verifySupabaseAccessToken(data.accessToken);
-    if (verified) {
-      return { userId: verified.id, userEmail: verified.email };
-    }
-  }
-  return {
-    userId: data.userId?.trim() || undefined,
-    userEmail: data.userEmail?.trim().toLowerCase() || undefined,
-  };
+  if (!data.accessToken) return {};
+  const verified = await verifySupabaseAccessToken(data.accessToken);
+  if (!verified) return {};
+  return { userId: verified.id, userEmail: verified.email };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -83,7 +75,9 @@ async function checkAndDeductServerCredits(
   jobId?: string,
   idempotencyKey?: string
 ): Promise<{ allowed: boolean; error?: string }> {
-  if (!userId) return { allowed: true };
+  if (!userId) {
+    return { allowed: false, error: 'Unauthorized: please sign in to run generation.' };
+  }
 
   const cfg = getSupabaseServerConfig();
   const isUuidUser = UUID_RE.test(userId);
@@ -811,7 +805,16 @@ export const submitCatalogShootJobServerFn = createServerFn({ method: 'POST' })
     const traceId = createTraceId();
     const jobId = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
     const actor = await resolveGenerationActor(data);
-    const ownerKey = actor.userId || 'anonymous';
+    if (!actor.userId) {
+      return {
+        accepted: false as const,
+        jobId,
+        traceId,
+        status: 'failed' as const,
+        error: 'Unauthorized: please sign in to run generation.',
+      };
+    }
+    const ownerKey = actor.userId;
     const rateKey = `gen:${ownerKey}`;
 
     const rateCheck = checkRateLimit(rateKey, 15, 60_000);
@@ -941,9 +944,9 @@ export const getGenerationJobStatusServerFn = createServerFn({ method: 'POST' })
     const verified = data.accessToken
       ? await verifySupabaseAccessToken(data.accessToken)
       : null;
-    const requesterId = verified?.id || data.userId;
-    const isAdmin = Boolean(verified && isAllowedAdminEmail(verified.email));
-    return getAuthorizedJob(data.jobId, requesterId, isAdmin);
+    if (!verified) return null;
+    const isAdmin = isAllowedAdminEmail(verified.email);
+    return getAuthorizedJob(data.jobId, verified.id, isAdmin);
   });
 
 export const cancelGenerationJobServerFn = createServerFn({ method: 'POST' })
@@ -952,9 +955,9 @@ export const cancelGenerationJobServerFn = createServerFn({ method: 'POST' })
     const verified = data.accessToken
       ? await verifySupabaseAccessToken(data.accessToken)
       : null;
-    const requesterId = verified?.id || data.userId;
-    const isAdmin = Boolean(verified && isAllowedAdminEmail(verified.email));
-    const cancelled = await cancelAuthorizedJob(data.jobId, requesterId, isAdmin);
+    if (!verified) return null;
+    const isAdmin = isAllowedAdminEmail(verified.email);
+    const cancelled = await cancelAuthorizedJob(data.jobId, verified.id, isAdmin);
     return cancelled;
   });
 
@@ -968,7 +971,15 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
     const traceId = createTraceId();
     const jobId = `AT-${Math.floor(1000 + Math.random() * 9000)}`;
     const actor = await resolveGenerationActor(data);
-    const ownerKey = actor.userId || 'anonymous';
+    if (!actor.userId) {
+      return {
+        ok: false as const,
+        jobId,
+        traceId,
+        error: 'Unauthorized: please sign in to run generation.',
+      };
+    }
+    const ownerKey = actor.userId;
     const rateKey = `gen:${ownerKey}`;
 
     const rateCheck = checkRateLimit(rateKey, 15, 60_000);

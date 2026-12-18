@@ -7,7 +7,7 @@ import {
   supabaseRest,
   verifySupabaseAccessToken,
 } from './core/supabase-admin';
-import { checkRateLimit } from './core/security';
+import { checkDistributedRateLimit } from './core/security';
 import type { AuthResponse, User } from '../api/types';
 
 interface StoredAccount {
@@ -82,6 +82,9 @@ function getTokenSecret(): string {
   const configured =
     process.env.AUTH_TOKEN_SECRET?.trim() || process.env.SUPABASE_JWT_SECRET?.trim();
   if (configured) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('AUTH_TOKEN_SECRET is required in production.');
+  }
   if (!globalSecretHolder.__atelierRuntimeSecret) {
     globalSecretHolder.__atelierRuntimeSecret = crypto.randomUUID() + crypto.randomUUID();
   }
@@ -167,7 +170,7 @@ export const registerServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => registerInputSchema.parse(data))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const rate = checkRateLimit(`auth:register:${email}`, 8, 60_000);
+    const rate = await checkDistributedRateLimit(`auth:register:${email}`, 8, 60_000);
     if (!rate.allowed) {
       return {
         success: false as const,
@@ -223,7 +226,7 @@ export const verifyOtpServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => verifyOtpInputSchema.parse(data))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const rate = checkRateLimit(`auth:register:${email}`, 8, 60_000);
+    const rate = await checkDistributedRateLimit(`auth:verify_otp:${email}`, 8, 60_000);
     if (!rate.allowed) {
       return {
         success: false as const,
@@ -269,7 +272,7 @@ export const resendOtpServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => resendOtpInputSchema.parse(data))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const rate = checkRateLimit(`auth:register:${email}`, 8, 60_000);
+    const rate = await checkDistributedRateLimit(`auth:resend_otp:${email}`, 8, 60_000);
     if (!rate.allowed) {
       return {
         success: false as const,
@@ -304,7 +307,7 @@ export const loginServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => loginInputSchema.parse(data))
   .handler(async ({ data }) => {
     const email = data.email.trim().toLowerCase();
-    const rate = checkRateLimit(`auth:register:${email}`, 8, 60_000);
+    const rate = await checkDistributedRateLimit(`auth:login:${email}`, 8, 60_000);
     if (!rate.allowed) {
       return {
         success: false as const,

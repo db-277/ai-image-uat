@@ -104,16 +104,9 @@ export async function getWalletSnapshotForUser(userId: string): Promise<WalletSn
     return created;
   }
 
-  const [acctRes, campaignsRes] = await Promise.all([
-    supabaseRest<CreditAccountRow[]>(
-      `credit_accounts?user_id=eq.${encodeURIComponent(userId)}&currency=eq.CREDITS&select=user_id,plan_id,plan_credits_micros,addon_credits_micros,available_micros,plan_started_at,plan_expires_at,preferred_currency&limit=1`
-    ),
-    supabaseRest<Array<{ id: string }>>(
-      `marketing_campaigns?user_id=eq.${encodeURIComponent(userId)}&created_at=gte.${encodeURIComponent(
-        new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
-      )}&select=id`
-    ),
-  ]);
+  const acctRes = await supabaseRest<CreditAccountRow[]>(
+    `credit_accounts?user_id=eq.${encodeURIComponent(userId)}&currency=eq.CREDITS&select=user_id,plan_id,plan_credits_micros,addon_credits_micros,available_micros,plan_started_at,plan_expires_at,preferred_currency&limit=1`
+  );
 
   const row = Array.isArray(acctRes.data) ? acctRes.data[0] : undefined;
   if (!row) {
@@ -130,7 +123,7 @@ export async function getWalletSnapshotForUser(userId: string): Promise<WalletSn
     Math.round(Number(row.addon_credits_micros || 0) / MICROS_PER_CREDIT)
   );
   const plan = resolvePlanMetadata(row.plan_id);
-  const campaignsUsedThisMonth = Array.isArray(campaignsRes.data) ? campaignsRes.data.length : 0;
+  const campaignsUsedThisMonth = 0;
 
   return {
     userId,
