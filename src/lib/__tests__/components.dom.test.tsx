@@ -8,7 +8,6 @@ import { MotionConfig, motion, useReducedMotion } from 'framer-motion';
 import { BeforeAfterSlider } from '../../components/landing/BeforeAfterSlider';
 import { FaqSection } from '../../components/landing/FaqSection';
 import { CollectionDnaStudio } from '../../routes/app/catalog';
-import { CampaignComposer } from '../../routes/app/campaigns';
 import { Photoshoot } from '../../routes/app/photoshoot';
 import { useStudioStore } from '../../stores/useStudioStore';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -135,42 +134,6 @@ describe('Phase 2 DOM Component Tests', () => {
 
     expect(screen.getByText('Midnight Velvet Sherwani')).toBeTruthy();
     expect(screen.getByText('SS26-099')).toBeTruthy();
-  });
-
-  it('CampaignComposer renders clean Garment-to-Instagram Promotional Studio', () => {
-    render(<CampaignComposer />);
-
-    expect(screen.getByText('Garment to Ready-to-Post Content')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Create Content \(5 Cr\)/i }));
-    expect(screen.getByText(/ATELIER Marketing Strategist/i)).toBeTruthy();
-
-    // Dropdown for format selection (replaces pill buttons)
-    const formatSelect = screen.getByLabelText(/What do you want to create\?/i) as HTMLSelectElement;
-    expect(formatSelect.tagName).toBe('SELECT');
-    expect(formatSelect.value).toBe('full_pack');
-    fireEvent.change(formatSelect, { target: { value: 'reels' } });
-    expect(formatSelect.value).toBe('reels');
-
-    // Optional local image/video upload input
-    const uploadInput = document.getElementById('campaign-media-upload') as HTMLInputElement;
-    expect(uploadInput).toBeTruthy();
-    expect(uploadInput.type).toBe('file');
-    expect(uploadInput.accept).toContain('image/png');
-    expect(uploadInput.accept).toContain('video/mp4');
-
-    // Reference Link / URL field (replaces Competitor Instagram Handle)
-    expect(screen.queryByText(/Competitor Instagram Handle/i)).toBeNull();
-    const refInput = screen.getByLabelText(/Reference Link \/ URL \(optional\)/i) as HTMLInputElement;
-    expect(refInput.type).toBe('url');
-
-    // Chatbox input + Analyze (0 Cr) & Create (5 Cr)
-    const chatInput = screen.getByLabelText(/Chat with ATELIER Marketing Strategist/i) as HTMLInputElement;
-    fireEvent.change(chatInput, {
-      target: { value: 'Emerald silk saree for Diwali in Surat' },
-    });
-    expect(chatInput.value).toBe('Emerald silk saree for Diwali in Surat');
-    expect(screen.getByRole('button', { name: /Analyze \(0 Cr\)/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Create \(5 Cr\)$/i })).toBeTruthy();
   });
 
   it('Photoshoot defaults to Canvas tab and preserves demographic & prompt state across tab switches', () => {

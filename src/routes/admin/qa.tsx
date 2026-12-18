@@ -40,7 +40,6 @@ const USER_ROUTES_TO_CHECK = [
   '/signup',
   '/app/photoshoot',
   '/app/creations',
-  '/app/campaigns',
   '/app/videos',
   '/app/billing',
 ];

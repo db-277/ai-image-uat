@@ -33,7 +33,6 @@ import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AppIndexRouteImport } from './routes/app/index'
 import { Route as AppBillingRouteImport } from './routes/app/billing'
 import { Route as AppBrandKitRouteImport } from './routes/app/brand-kit'
-import { Route as AppCampaignsRouteImport } from './routes/app/campaigns'
 import { Route as AppCatalogRouteImport } from './routes/app/catalog'
 import { Route as AppCreateRouteImport } from './routes/app/create'
 import { Route as AppCreationsRouteImport } from './routes/app/creations'
@@ -161,11 +160,6 @@ const AppBrandKitRoute = AppBrandKitRouteImport.update({
   path: '/brand-kit',
   getParentRoute: () => AppRoute,
 } as any)
-const AppCampaignsRoute = AppCampaignsRouteImport.update({
-  id: '/campaigns',
-  path: '/campaigns',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppCatalogRoute = AppCatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
@@ -220,7 +214,6 @@ export interface FileRoutesByFullPath {
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
-  '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
   '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
@@ -251,7 +244,6 @@ export interface FileRoutesByTo {
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
-  '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
   '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
@@ -285,7 +277,6 @@ export interface FileRoutesById {
   '/admin/users': typeof AdminUsersRoute
   '/app/billing': typeof AppBillingRoute
   '/app/brand-kit': typeof AppBrandKitRoute
-  '/app/campaigns': typeof AppCampaignsRoute
   '/app/catalog': typeof AppCatalogRoute
   '/app/create': typeof AppCreateRoute
   '/app/creations': typeof AppCreationsRoute
@@ -320,7 +311,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
-    | '/app/campaigns'
     | '/app/catalog'
     | '/app/create'
     | '/app/creations'
@@ -351,7 +341,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
-    | '/app/campaigns'
     | '/app/catalog'
     | '/app/create'
     | '/app/creations'
@@ -384,7 +373,6 @@ export interface FileRouteTypes {
     | '/admin/users'
     | '/app/billing'
     | '/app/brand-kit'
-    | '/app/campaigns'
     | '/app/catalog'
     | '/app/create'
     | '/app/creations'
@@ -579,13 +567,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBrandKitRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/campaigns': {
-      id: '/app/campaigns'
-      path: '/campaigns'
-      fullPath: '/app/campaigns'
-      preLoaderRoute: typeof AppCampaignsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/catalog': {
       id: '/app/catalog'
       path: '/catalog'
@@ -664,7 +645,6 @@ const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
 interface AppRouteChildren {
   AppBillingRoute: typeof AppBillingRoute
   AppBrandKitRoute: typeof AppBrandKitRoute
-  AppCampaignsRoute: typeof AppCampaignsRoute
   AppCatalogRoute: typeof AppCatalogRoute
   AppCreateRoute: typeof AppCreateRoute
   AppCreationsRoute: typeof AppCreationsRoute
@@ -677,7 +657,6 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppBillingRoute: AppBillingRoute,
   AppBrandKitRoute: AppBrandKitRoute,
-  AppCampaignsRoute: AppCampaignsRoute,
   AppCatalogRoute: AppCatalogRoute,
   AppCreateRoute: AppCreateRoute,
   AppCreationsRoute: AppCreationsRoute,
