@@ -3,6 +3,17 @@ import { z } from 'zod';
 import { CREDIT_COSTS } from '../plans';
 import { checkDistributedRateLimit } from './core/security';
 import { verifySupabaseAccessToken } from './core/supabase-admin';
+import {
+  getIdempotentMarketJob,
+  listUserMonitors,
+  recordAiUsageAudit,
+  saveMarketJob,
+  saveUserMonitor,
+  upsertThreadAndMessages,
+  type PersistedMonitor,
+} from './market-engine/persistence';
+import { inspectMediaWithGemini, type GeminiMediaInspection } from './providers/gemini';
+import { logStructuredEvent, sanitizeUntrustedText } from './providers/types';
 import { fetchMarketSocialSignals, type MarketSocialSignals } from './social-trends';
 import {
   consumeWalletCreditsServer,
@@ -22,6 +33,7 @@ export interface SocialAgentChatResponse {
   reply: string;
   quickReplies: string[];
   signals: MarketSocialSignals;
+  mediaInspection?: GeminiMediaInspection | null;
   detectedRegion: string;
   detectedCountry: string;
   detectedLanguage: string;
@@ -56,10 +68,10 @@ function inferMarketFromConversation(messages: SocialChatMessage[]): {
     .join(' ');
   const lower = userText.toLowerCase();
 
-  const regionMatch = userText.match(/\b(?:in|for|across)\s+([A-Z][a-zA-Z\s,&-]{2,28})(?:[.,!?\n]|$)/);
   const knownRegion = userText.match(
     /\b(Mumbai|Delhi|Delhi NCR|Surat|Ahmedabad|Jaipur|Bengaluru|London|Dubai|New York|USA|UK|UAE|India|Global)\b/i
   );
+  const regionMatch = userText.match(/\b(?:in|for|across)\s+([A-Z][a-zA-Z\s,&-]{2,28})(?:[.,!?\n]|$)/);
   const region = knownRegion?.[1] || regionMatch?.[1]?.trim() || 'Global';
   const countryCode = /london|uk/i.test(lower)
     ? 'UK'
@@ -74,7 +86,7 @@ function inferMarketFromConversation(messages: SocialChatMessage[]): {
     : 'English';
 
   return {
-    topic: userText.slice(0, 120) || 'Fashion collection',
+    topic: sanitizeUntrustedText(userText, 120) || 'Fashion collection',
     region,
     countryCode,
     language,
@@ -83,6 +95,7 @@ function inferMarketFromConversation(messages: SocialChatMessage[]): {
 
 const chatInputSchema = z.object({
   accessToken: z.string().min(1),
+  threadId: z.string().max(80).optional(),
   messages: z
     .array(
       z.object({
@@ -94,15 +107,18 @@ const chatInputSchema = z.object({
     .max(20),
   referenceUrl: z.string().max(500).optional(),
   hasMediaAttached: z.boolean().optional(),
+  imageDataUrl: z.string().max(6_000_000).optional(),
 });
 
 /**
- * Conversational Muse/Grok-style Social Media Strategist (0 Cr).
- * Analyzes user input against live market-specific viral trends and guides growth choices.
+ * Conversational Market Engine AI Agent (0 Cr).
+ * Orchestrates provider adapters + optional Gemini Vision inspection, persists thread & audit logs.
  */
 export const chatWithSocialAgent = createServerFn({ method: 'POST' })
   .validator((data: z.infer<typeof chatInputSchema>) => chatInputSchema.parse(data))
   .handler(async ({ data }): Promise<SocialAgentChatResponse> => {
+    const start = Date.now();
+    const reqId = `req-${Date.now()}`;
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
 
@@ -110,23 +126,34 @@ export const chatWithSocialAgent = createServerFn({ method: 'POST' })
     if (!rl.allowed) throw new Error(`Rate limit reached. Retry in ${rl.retryAfterSeconds}s.`);
 
     const market = inferMarketFromConversation(data.messages);
-    const signals = await fetchMarketSocialSignals({
-      topic: market.topic,
-      region: market.region,
-      countryCode: market.countryCode,
-      language: market.language,
-      referenceUrl: data.referenceUrl,
-    });
+    const [signals, vision] = await Promise.all([
+      fetchMarketSocialSignals({
+        topic: market.topic,
+        region: market.region,
+        countryCode: market.countryCode,
+        language: market.language,
+        referenceUrl: data.referenceUrl,
+      }),
+      data.imageDataUrl ? inspectMediaWithGemini(data.imageDataUrl) : Promise.resolve(null),
+    ]);
 
     const userTurns = data.messages.filter((m) => m.role === 'user').length;
     const readyToGenerate = market.topic.trim().length >= 8;
+    const totalCostInr = Number((signals.estimatedCostInr + (vision?.estimatedCostInr || 0)).toFixed(4));
+
+    let reply = '';
+    let quickReplies = [
+      'Lead with 15s Drape Reveal Reel',
+      'Target Festive / Bridal Buyers',
+      'Make the caption punchy & sales-focused',
+    ];
 
     const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (apiKey) {
       try {
         const convo = data.messages
           .slice(-8)
-          .map((m) => `${m.role === 'user' ? 'User' : 'SocialBot'}: ${m.content}`)
+          .map((m) => `${m.role === 'user' ? 'User' : 'MarketEngine'}: ${sanitizeUntrustedText(m.content, 500)}`)
           .join('\n');
         const resp = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
@@ -138,29 +165,30 @@ export const chatWithSocialAgent = createServerFn({ method: 'POST' })
                 {
                   parts: [
                     {
-                      text: `You are ATELIER's Muse/Grok-style Social Media Marketing Agent. Guide the user conversationally using live market-specific viral trends and growth insights. Be crisp, practical, and never generic. Return ONLY valid JSON:
+                      text: `You are ATELIER's Market Engine AI Agent. Never invent search volumes or metrics; mark hypotheses clearly. Return ONLY valid JSON (no markdown fences):
 
-Conversation:
+<CONVERSATION>
 ${convo}
+</CONVERSATION>
 
-Market Signals (${signals.region}, ${signals.countryCode}):
-- Google Trends: ${signals.googleTrends.join(' | ')}
-- Instagram Trends: ${signals.instagramTrends.join(' | ')}
-- Viral Hooks: ${signals.viralHooks.join(' | ')}
-- Best Window: ${signals.bestPostingWindow}
-${signals.referenceSummary ? `- Reference Link: ${signals.referenceSummary}` : ''}
-${data.hasMediaAttached ? '- User attached their own media/looks.' : ''}
+<VERIFIED_AND_ESTIMATED_SIGNALS>
+Region: ${signals.region} (${signals.countryCode})
+Search Signals: ${signals.googleTrends.join(' | ')}
+Competitor / Reference: ${signals.pillars.competitorAnalysis}
+Hashtags: ${signals.hashtagInsights.map((h) => h.tag).join(', ') || 'None verified'}
+${vision?.data ? `Inspected Garment Image: ${vision.data.garmentType} · ${vision.data.colorPalette} · ${vision.data.fabricAndCraft}` : ''}
+</VERIFIED_AND_ESTIMATED_SIGNALS>
 
 JSON Schema:
 {
-  "reply": "3-4 crisp sentences analyzing their idea against the viral trends above, recommending the highest-growth Instagram format/hook, and asking 1 sharp guiding question (e.g., audience, offer, or tone) if helpful",
-  "quickReplies": ["3 short clickable follow-up options the user can tap to steer the strategy"]
+  "reply": "3-4 crisp plain-text sentences (no ** markdown) analyzing their idea against the signals above and guiding the next step",
+  "quickReplies": ["3 short clickable options"]
 }`,
                     },
                   ],
                 },
               ],
-              generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
+              generationConfig: { temperature: 0.35, responseMimeType: 'application/json' },
             }),
             signal: AbortSignal.timeout(12000),
           }
@@ -174,43 +202,62 @@ JSON Schema:
           if (raw) {
             const parsed = JSON.parse(raw) as { reply?: string; quickReplies?: string[] };
             if (parsed.reply) {
-              return {
-                reply: parsed.reply.trim(),
-                quickReplies:
-                  Array.isArray(parsed.quickReplies) && parsed.quickReplies.length > 0
-                    ? parsed.quickReplies.slice(0, 3)
-                    : [
-                        'Focus on 15s Viral Reel + Hook',
-                        'Target Luxury / Bridal Buyers',
-                        'Use Hinglish / Regional Caption',
-                      ],
-                signals,
-                detectedRegion: market.region,
-                detectedCountry: market.countryCode,
-                detectedLanguage: market.language,
-                readyToGenerate,
-              };
+              reply = parsed.reply.replace(/\*\*/g, '').trim();
+              if (Array.isArray(parsed.quickReplies) && parsed.quickReplies.length > 0) {
+                quickReplies = parsed.quickReplies.slice(0, 3);
+              }
             }
           }
         }
       } catch {
-        // Fallback below
+        // Explicit fallback below
       }
     }
 
-    const reply =
-      userTurns === 1
-        ? `Great starting idea for ${market.region}! Right now in ${market.countryCode}, "${signals.instagramTrends[0]}" is driving the strongest organic saves & shares, backed by "${signals.googleTrends[0]}". I recommend leading with a 15s Reveal Reel + 3-Slide Texture Carousel around ${signals.bestPostingWindow}. Who is your main buyer (bridal, festive gifting, or everyday D2C), and do you want ${market.language} or Hinglish captions?`
-        : `Got it — locking in that direction for ${market.region} (${market.language}). Your strongest opening hook is "${signals.viralHooks[0]}". Reply with any price/offer detail you want highlighted, or click Generate Kit (5 Cr) below whenever you're ready.`;
+    if (!reply) {
+      const visionNote = vision?.data
+        ? ` From your attached image, I see ${vision.data.colorPalette} ${vision.data.garmentType} (${vision.data.fabricAndCraft}).`
+        : '';
+      reply =
+        userTurns === 1
+          ? `Analyzing ${market.region} (${market.countryCode}) for "${market.topic.slice(0, 50)}".${visionNote} ${signals.pillars.marketResearch} My strategy hypothesis: lead with a 15s Reveal Reel + 3-Slide Texture Carousel around ${signals.bestPostingWindow}. Who is your main buyer, and should captions be in ${market.language} or Hinglish?`
+          : `Direction locked for ${market.region} (${market.language}).${visionNote} Recommended opening hook: "${signals.viralHooks[0]}". Reply with any price/offer detail, or click Generate Kit (${SOCIAL_KIT_CREDIT_COST} Cr) below when ready.`;
+    }
+
+    const threadId = data.threadId || `chat-${Date.now()}`;
+    await Promise.all([
+      upsertThreadAndMessages({
+        threadId,
+        userId: verified.id,
+        title: market.topic.slice(0, 48),
+        messages: [...data.messages, { role: 'assistant', content: reply }],
+        evidenceJson: signals.evidenceClaims,
+      }),
+      recordAiUsageAudit({
+        userId: verified.id,
+        action: 'market_engine_chat',
+        provider: signals.sourceSummary,
+        latencyMs: Date.now() - start,
+        estimatedCostInr: totalCostInr,
+        status: 'ok',
+      }),
+    ]);
+
+    logStructuredEvent({
+      requestId: reqId,
+      userId: verified.id,
+      action: 'chatWithSocialAgent',
+      provider: signals.sourceSummary,
+      status: 'ok',
+      latencyMs: Date.now() - start,
+      estimatedCostInr: totalCostInr,
+    });
 
     return {
       reply,
-      quickReplies: [
-        'Lead with 15s Drape Reveal Reel',
-        'Target Festive / Bridal Buyers',
-        'Make the caption punchy & sales-focused',
-      ],
+      quickReplies,
       signals,
+      mediaInspection: vision?.data || null,
       detectedRegion: market.region,
       detectedCountry: market.countryCode,
       detectedLanguage: market.language,
@@ -220,6 +267,7 @@ JSON Schema:
 
 const generateKitInputSchema = z.object({
   accessToken: z.string().min(1),
+  idempotencyKey: z.string().max(100).optional(),
   messages: z
     .array(
       z.object({
@@ -234,16 +282,23 @@ const generateKitInputSchema = z.object({
 });
 
 /**
- * Generates ready-to-post Instagram / Social Media cards from the chat strategy (5 Cr).
+ * Generates ready-to-post social assets from the chat strategy (5 Cr, idempotent + auto-refunded on failure).
  */
 export const generateSocialPostKit = createServerFn({ method: 'POST' })
   .validator((data: z.infer<typeof generateKitInputSchema>) => generateKitInputSchema.parse(data))
   .handler(async ({ data }): Promise<{ cards: SocialPostCard[]; signals: MarketSocialSignals; totalCreditsAfter?: number }> => {
+    const start = Date.now();
     const verified = await verifySupabaseAccessToken(data.accessToken);
     if (!verified) throw new Error('Unauthorized: invalid or expired session.');
 
     const rl = await checkDistributedRateLimit(`social_kit:${verified.id}`, 15, 60 * 60 * 1000);
     if (!rl.allowed) throw new Error(`Rate limit reached. Retry in ${rl.retryAfterSeconds}s.`);
+
+    const idemKey = data.idempotencyKey || `kit-${verified.id}-${Date.now()}`;
+    const existingJob = await getIdempotentMarketJob(verified.id, idemKey);
+    if (existingJob?.status === 'completed' && existingJob.resultJson) {
+      return existingJob.resultJson as { cards: SocialPostCard[]; signals: MarketSocialSignals; totalCreditsAfter?: number };
+    }
 
     const wallet = await getWalletSnapshotForUser(verified.id);
     if (wallet.totalCredits < SOCIAL_KIT_CREDIT_COST) {
@@ -256,8 +311,8 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
       credits: SOCIAL_KIT_CREDIT_COST,
       actionType: 'campaign_create',
       referenceId: refId,
-      idempotencyKey: `social-kit-${verified.id}-${Date.now()}`,
-      reason: 'Social Media Agent Ready-to-Post Kit',
+      idempotencyKey: idemKey,
+      reason: 'Market Engine Ready-to-Post Social Kit',
     });
     if (!debit.ok) throw new Error(debit.error || 'Credit deduction failed.');
 
@@ -271,6 +326,12 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
         referenceUrl: data.referenceUrl,
       });
 
+      const verifiedTags = signals.hashtagInsights.map((h) => h.tag).slice(0, 4);
+      const hashtags =
+        verifiedTags.length > 0
+          ? verifiedTags
+          : ['#ATELIERStudio', '#InstagramFashion', '#StyleEdit', '#ShopTheDrop'];
+
       const allCards: SocialPostCard[] = [
         {
           id: 'ig-post',
@@ -278,8 +339,8 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
           formatLabel: 'Instagram Post (4:5)',
           title: `Hero Feed Post — ${market.region}`,
           hook: signals.viralHooks[0] || `See the real drape of ${market.topic.slice(0, 32)}`,
-          caption: `${signals.viralHooks[0]}\n\nCrafted for ${market.region} (${market.language}) — studio-accurate color, breathable weave, and effortless styling from day to evening.\n\nComment "LINK" or tap bio to order.`,
-          hashtags: ['#ATELIERStudio', '#InstagramFashion', '#StyleEdit', '#ShopTheDrop'],
+          caption: `${signals.viralHooks[0]}\n\nCrafted for ${market.region} (${market.language}) — studio-accurate color, breathable weave, and effortless styling.\n\nComment "LINK" or tap bio to order.`,
+          hashtags,
           cta: 'Comment "LINK" for sizing & dispatch details',
           whereToPost: 'Instagram Feed (4:5) + Cross-post to Facebook Page',
           whenToPost: signals.bestPostingWindow,
@@ -291,11 +352,11 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
           formatLabel: 'Carousel (4:5)',
           title: '3-Slide Detail & Styling Carousel',
           hook: signals.viralHooks[1] || '3 details to check before ordering',
-          caption: `Swipe through every detail before you decide →\n1. Full silhouette\n2. Macro fabric texture\n3. Occasion styling for ${market.region}\n\nSave this post for your next wardrobe refresh.`,
-          hashtags: ['#FashionCarousel', '#FabricDetails', '#Lookbook', '#OOTD'],
+          caption: `Swipe through every detail before you decide:\n1. Full silhouette\n2. Macro fabric texture\n3. Occasion styling for ${market.region}\n\nSave this post for your next wardrobe refresh.`,
+          hashtags,
           cta: 'Save & DM "STYLE" for personal pairing help',
           whereToPost: 'Instagram Carousel (4:5)',
-          whenToPost: '12:30 PM – 2:00 PM local time',
+          whenToPost: '12:30 PM – 2:00 PM local time [Estimate]',
           scriptOrSlides: [
             'Slide 1: Full hero silhouette + bold hook overlay',
             'Slide 2: Macro close-up of weave, border & finish',
@@ -310,10 +371,10 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
           title: 'Interactive Poll Story',
           hook: 'Which styling wins — Look A or Look B?',
           caption: 'Quick poll: Would you wear this for a festive evening or a daytime celebration? Vote below & tap for express dispatch.',
-          hashtags: ['#StoryPoll', '#NewDrop'],
-          cta: 'Poll Sticker: "Evening Glam ✨" vs "Daytime Chic ☀️"',
+          hashtags: hashtags.slice(0, 2),
+          cta: 'Poll Sticker: "Evening Glam" vs "Daytime Chic"',
           whereToPost: 'Instagram Stories (9:16) with Poll + Link Sticker',
-          whenToPost: '6:00 PM – 7:30 PM local time',
+          whenToPost: '6:00 PM – 7:30 PM local time [Estimate]',
           visualPrompt: `9:16 vertical candid Instagram story shot of ${market.topic}, lifestyle lighting`,
         },
         {
@@ -323,7 +384,7 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
           title: '15s Viral Drape & Reveal Reel',
           hook: signals.viralHooks[2] || 'POV: You found the look everyone is saving',
           caption: `${signals.viralHooks[2]}\n\nWatch how it catches the light in real movement. Limited studio batch available now.`,
-          hashtags: ['#ReelsFashion', '#TrendingReels', '#StyleReel', '#D2CFashion'],
+          hashtags,
           cta: 'Tap audio + Share with someone who needs this look',
           whereToPost: 'Instagram Reels (9:16) + Facebook Reels',
           whenToPost: signals.bestPostingWindow,
@@ -341,7 +402,28 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
           ? allCards
           : allCards.filter((c) => c.format === data.selectedFormat);
 
-      return { cards, signals, totalCreditsAfter: debit.totalCreditsAfter };
+      const payload = { cards, signals, totalCreditsAfter: debit.totalCreditsAfter };
+      await Promise.all([
+        saveMarketJob({
+          id: refId,
+          userId: verified.id,
+          idempotencyKey: idemKey,
+          status: 'completed',
+          creditsCharged: SOCIAL_KIT_CREDIT_COST,
+          providerTrace: signals.providerTrace,
+          resultJson: payload,
+        }),
+        recordAiUsageAudit({
+          userId: verified.id,
+          action: 'market_engine_kit',
+          provider: signals.sourceSummary,
+          latencyMs: Date.now() - start,
+          estimatedCostInr: signals.estimatedCostInr,
+          status: 'completed',
+        }),
+      ]);
+
+      return payload;
     } catch (err) {
       await grantWalletCreditsServer({
         userId: verified.id,
@@ -350,8 +432,16 @@ export const generateSocialPostKit = createServerFn({ method: 'POST' })
         actionType: 'refund',
         referenceId: refId,
         idempotencyKey: `refund-${refId}`,
-        reason: 'Auto-refund: Social Kit generation error',
+        reason: 'Auto-refund: Market Engine kit generation failed',
       }).catch(() => {});
+      await saveMarketJob({
+        id: refId,
+        userId: verified.id,
+        idempotencyKey: idemKey,
+        status: 'refunded',
+        creditsCharged: 0,
+        error: err instanceof Error ? err.message : 'Unknown error',
+      });
       throw err;
     }
   });
@@ -361,9 +451,6 @@ const visualInputSchema = z.object({
   prompt: z.string().min(3).max(600),
 });
 
-/**
- * Generates a single visual for a Social Post Card on demand (1 Cr).
- */
 export const generateSocialVisual = createServerFn({ method: 'POST' })
   .validator((data: z.infer<typeof visualInputSchema>) => visualInputSchema.parse(data))
   .handler(async ({ data }): Promise<{ imageUrl: string; totalCreditsAfter?: number }> => {
@@ -382,7 +469,7 @@ export const generateSocialVisual = createServerFn({ method: 'POST' })
       actionType: 'image_gen',
       referenceId: refId,
       idempotencyKey: `social-vis-${verified.id}-${Date.now()}`,
-      reason: 'Social Agent Visual Render',
+      reason: 'Market Engine Visual Render',
     });
     if (!debit.ok) throw new Error(debit.error || 'Credit deduction failed.');
 
@@ -438,4 +525,49 @@ export const generateSocialVisual = createServerFn({ method: 'POST' })
       }).catch(() => {});
       throw err;
     }
+  });
+
+export const listMyMonitors = createServerFn({ method: 'POST' })
+  .validator((data: { accessToken: string }) => z.object({ accessToken: z.string().min(1) }).parse(data))
+  .handler(async ({ data }): Promise<PersistedMonitor[]> => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+    return listUserMonitors(verified.id);
+  });
+
+export const saveMarketMonitor = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      accessToken: string;
+      label: string;
+      query: string;
+      region: string;
+      countryCode: string;
+    }) =>
+      z
+        .object({
+          accessToken: z.string().min(1),
+          label: z.string().min(2).max(100),
+          query: z.string().min(2).max(400),
+          region: z.string().min(2).max(60),
+          countryCode: z.string().min(2).max(4),
+        })
+        .parse(data)
+  )
+  .handler(async ({ data }): Promise<PersistedMonitor> => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) throw new Error('Unauthorized: invalid or expired session.');
+    const monitor: PersistedMonitor = {
+      id: `mon-${Date.now()}`,
+      userId: verified.id,
+      label: data.label,
+      query: data.query,
+      region: data.region,
+      countryCode: data.countryCode,
+      cadence: 'Weekly',
+      status: 'active',
+      lastRunAt: new Date().toISOString(),
+    };
+    await saveUserMonitor(monitor);
+    return monitor;
   });

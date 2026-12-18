@@ -36,6 +36,8 @@ import {
   chatWithSocialAgent,
   generateSocialPostKit,
   generateSocialVisual,
+  listMyMonitors,
+  saveMarketMonitor,
   SOCIAL_KIT_CREDIT_COST,
   SOCIAL_VISUAL_CREDIT_COST,
   type SocialChatMessage,
@@ -118,6 +120,22 @@ export function SocialAgentStudio() {
 
   useEffect(() => {
     void syncUserCreationsFromServer();
+    void withTokenRetry((token) => listMyMonitors({ data: { accessToken: token } }))
+      .then((serverMonitors) => {
+        if (serverMonitors.length > 0) {
+          setMonitors(
+            serverMonitors.map((m) => ({
+              id: m.id,
+              label: m.label,
+              query: m.query,
+              cadence: 'Weekly',
+              lastCheckedAt: m.lastRunAt ? new Date(m.lastRunAt).toLocaleDateString() : 'Active',
+            }))
+          );
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   useEffect(() => {
@@ -226,13 +244,16 @@ export function SocialAgentStudio() {
 
     setIsChatting(true);
     try {
+      const firstImage = attachedMedia.find((m) => m.mimeType.startsWith('image/'))?.url;
       const res = await withTokenRetry((token) =>
         chatWithSocialAgent({
           data: {
             accessToken: token,
+            threadId: targetId,
             messages: nextMessages,
             referenceUrl: referenceUrl.trim() || undefined,
             hasMediaAttached: attachedMedia.length > 0,
+            imageDataUrl: firstImage && firstImage.startsWith('data:image/') ? firstImage : undefined,
           },
         })
       );
@@ -252,11 +273,13 @@ export function SocialAgentStudio() {
   const handleGenerateKit = async () => {
     if (!activeThread || activeThread.messages.length === 0 || isGeneratingKit) return;
     setIsGeneratingKit(true);
+    const idemKey = `kit-${activeThread.id}-${activeThread.messages.length}-${selectedFormat}`;
     try {
       const res = await withTokenRetry((token) =>
         generateSocialPostKit({
           data: {
             accessToken: token,
+            idempotencyKey: idemKey,
             messages: activeThread.messages,
             referenceUrl: referenceUrl.trim() || undefined,
             selectedFormat,
@@ -311,22 +334,40 @@ export function SocialAgentStudio() {
     window.setTimeout(() => setCopiedKey(null), 1500);
   };
 
-  const handleScheduleMonitor = () => {
+  const handleScheduleMonitor = async () => {
     if (!activeThread?.signals) return;
     const label = `${activeThread.title.slice(0, 28)} · ${activeThread.signals.region}`;
     if (monitors.some((m) => m.label === label)) {
       toast.info('Already monitoring this market weekly.');
       return;
     }
-    const next: ScheduledMonitor = {
-      id: `mon-${Date.now()}`,
-      label,
-      query: activeThread.messages.find((m) => m.role === 'user')?.content || activeThread.title,
-      cadence: 'Weekly',
-      lastCheckedAt: new Date().toLocaleDateString(),
-    };
-    setMonitors((prev) => [next, ...prev]);
-    toast.success(`Scheduled weekly monitoring for ${activeThread.signals.region}`);
+    const query = activeThread.messages.find((m) => m.role === 'user')?.content || activeThread.title;
+    try {
+      const saved = await withTokenRetry((token) =>
+        saveMarketMonitor({
+          data: {
+            accessToken: token,
+            label,
+            query,
+            region: activeThread.signals!.region,
+            countryCode: activeThread.signals!.countryCode,
+          },
+        })
+      );
+      setMonitors((prev) => [
+        {
+          id: saved.id,
+          label: saved.label,
+          query: saved.query,
+          cadence: 'Weekly',
+          lastCheckedAt: new Date().toLocaleDateString(),
+        },
+        ...prev,
+      ]);
+      toast.success(`Scheduled weekly monitoring for ${activeThread.signals.region}`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Unable to save monitor.');
+    }
   };
 
   const handleToggleApprove = (cardId: string) => {
@@ -499,12 +540,15 @@ export function SocialAgentStudio() {
                     </button>
                     <button
                       type="button"
-                      onClick={handleScheduleMonitor}
+                      onClick={() => void handleScheduleMonitor()}
                       className="inline-flex items-center gap-1 rounded-full border border-zinc-300 bg-white px-2.5 py-0.5 text-[10px] font-medium text-zinc-800 hover:border-zinc-900"
                     >
                       <Clock size={10} /> Schedule Weekly Monitor
                     </button>
                   </div>
+                  <p className="text-[10px] text-zinc-500">
+                    Evidence: {activeThread.signals.sourceSummary}
+                  </p>
 
                   {showIntelligenceDetails && (
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
