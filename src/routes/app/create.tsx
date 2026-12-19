@@ -288,6 +288,18 @@ export function CreationEngine() {
   const [aspectRatio, setAspectRatio] = useState('3:4');
   const [resolution, setResolution] = useState<'1K' | '2K' | '4K'>('2K');
   const [additionalPrompt, setAdditionalPrompt] = useState('');
+  const [autoPromptMode, setAutoPromptMode] = useState(false);
+  const [garmentDescription, setGarmentDescription] = useState('');
+  const [oneLineComment, setOneLineComment] = useState('');
+  const [referenceImageDataUrl, setReferenceImageDataUrl] = useState<string | null>(null);
+  const [referenceMatchMode, setReferenceMatchMode] = useState<
+    'background' | 'pose' | 'lighting' | 'background_and_pose'
+  >('background');
+  const [lastAutoPromptSummary, setLastAutoPromptSummary] = useState<{
+    source: string;
+    signals: string[];
+  } | null>(null);
+  const referenceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Generation state
   const [isGenerating, setIsGenerating] = useState(false);
@@ -482,6 +494,12 @@ export function CreationEngine() {
         extraGarmentLabels: extraGarments
           .filter((g) => g.image.startsWith('data:'))
           .map((g) => g.label.trim()),
+        autoPromptMode,
+        garmentDescription: autoPromptMode ? garmentDescription.trim() : '',
+        oneLineComment: autoPromptMode ? oneLineComment.trim() : '',
+        referenceImageDataUrl:
+          autoPromptMode && referenceImageDataUrl ? referenceImageDataUrl : undefined,
+        referenceMatchMode,
         accessToken,
         userId: authUserForShoot?.id,
         userEmail: authUserForShoot?.email,
@@ -633,7 +651,40 @@ export function CreationEngine() {
     });
 
     updateCreditBalance(nextBalance);
+    if (
+      autoPromptMode &&
+      Array.isArray(serverRes.learnedSignals) &&
+      serverRes.learnedSignals.length > 0
+    ) {
+      setLastAutoPromptSummary({
+        source: serverRes.promptSource || 'deterministic',
+        signals: serverRes.learnedSignals,
+      });
+    } else {
+      setLastAutoPromptSummary(null);
+    }
     return { ok: true, jobId: serverRes.jobId, renderImage, nextBalance };
+  };
+
+  const handleReferencePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error('Please upload a valid image file for the reference photo.');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Reference photo must be under 10 MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setReferenceImageDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleGenerate = async () => {
@@ -643,6 +694,12 @@ export function CreationEngine() {
     }
     if (!garmentImage) {
       toast.error('Please upload an apparel photo first.');
+      return;
+    }
+    if (autoPromptMode && garmentDescription.trim().length < 5) {
+      toast.error(
+        'Please describe your uploaded garment photo in Auto-Prompt mode (at least 5 characters) to prevent errors.'
+      );
       return;
     }
     if (creditBalance < creditCost) {
@@ -1194,17 +1251,164 @@ export function CreationEngine() {
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-medium text-zinc-600">
-                Additional Prompt / Guidance
-              </label>
-              <textarea
-                rows={3}
-                value={additionalPrompt}
-                onChange={(e) => setAdditionalPrompt(e.target.value)}
-                placeholder="Add lighting, pose, camera angle, or styling instructions..."
-                className="w-full resize-none rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
-              />
+            <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold text-zinc-800">
+                  Prompt Direction Mode
+                </label>
+                <div className="inline-flex rounded-full border border-zinc-200 bg-white p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setAutoPromptMode(false)}
+                    className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                      !autoPromptMode
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    Manual
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAutoPromptMode(true)}
+                    className={`rounded-full px-3 py-1 font-medium transition-colors ${
+                      autoPromptMode
+                        ? 'bg-zinc-900 text-white'
+                        : 'text-zinc-600 hover:text-zinc-900'
+                    }`}
+                  >
+                    Auto-Prompt (AI)
+                  </button>
+                </div>
+              </div>
+
+              {!autoPromptMode ? (
+                <textarea
+                  rows={3}
+                  value={additionalPrompt}
+                  onChange={(e) => setAdditionalPrompt(e.target.value)}
+                  placeholder="Add lighting, pose, camera angle, or styling instructions..."
+                  className="w-full resize-none rounded-xl border border-zinc-200 bg-white p-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900"
+                />
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-zinc-700">
+                      Describe Uploaded Garment <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={garmentDescription}
+                      onChange={(e) => setGarmentDescription(e.target.value)}
+                      placeholder="e.g., Emerald green Banarasi silk saree with gold zari border"
+                      className="h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900"
+                    />
+                    <p className="mt-1 text-[10px] text-zinc-500">
+                      Required in Auto-Prompt mode so the backend locks exact fabric, color, and silhouette.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-zinc-700">
+                      One-Line Comment / Direction
+                    </label>
+                    <input
+                      type="text"
+                      value={oneLineComment}
+                      onChange={(e) => setOneLineComment(e.target.value)}
+                      placeholder="e.g., Golden hour European street, relaxed walking pose"
+                      className="h-10 w-full rounded-xl border border-zinc-200 bg-white px-3 text-[13px] text-zinc-900 outline-none focus:border-zinc-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-zinc-700">
+                        Reference Photo (Optional)
+                      </label>
+                      <input
+                        ref={referenceFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleReferencePhotoUpload}
+                        className="hidden"
+                      />
+                      {referenceImageDataUrl ? (
+                        <div className="flex items-center gap-2 rounded-xl border border-zinc-200 bg-white p-1.5">
+                          <img
+                            src={referenceImageDataUrl}
+                            alt="Style reference"
+                            className="h-10 w-10 rounded-lg object-cover"
+                          />
+                          <span className="flex-1 truncate text-[11px] text-zinc-600">
+                            Reference attached
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setReferenceImageDataUrl(null)}
+                            aria-label="Remove reference photo"
+                            className="rounded-lg p-1 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => referenceFileInputRef.current?.click()}
+                          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-white text-[11px] font-medium text-zinc-700 transition-colors hover:border-zinc-900 hover:text-zinc-900"
+                        >
+                          <Upload className="h-3.5 w-3.5" />
+                          Upload Reference
+                        </button>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="mb-1 block text-[11px] font-medium text-zinc-700">
+                        Match From Reference
+                      </label>
+                      <SelectField
+                        value={referenceMatchMode}
+                        onChange={(e) =>
+                          setReferenceMatchMode(
+                            e.target.value as
+                              | 'background'
+                              | 'pose'
+                              | 'lighting'
+                              | 'background_and_pose'
+                          )
+                        }
+                      >
+                        <option value="background">Background &amp; Setting</option>
+                        <option value="pose">Pose &amp; Framing</option>
+                        <option value="lighting">Lighting &amp; Mood</option>
+                        <option value="background_and_pose">Background + Pose</option>
+                      </SelectField>
+                    </div>
+                  </div>
+
+                  <p className="text-[10px] leading-relaxed text-zinc-500">
+                    Backend Intelligence simplifies your note into a provider-ready prompt. Reference photo matches only the selected aspect — your uploaded garment is never overwritten.
+                  </p>
+
+                  {lastAutoPromptSummary && lastAutoPromptSummary.signals.length > 0 && (
+                    <div className="rounded-lg border border-zinc-200 bg-white p-2.5 text-[10px] text-zinc-600">
+                      <div className="mb-1 flex items-center justify-between font-semibold text-zinc-800">
+                        <span>Prompt Intelligence Summary</span>
+                        <span className="font-mono text-[9px] uppercase text-zinc-500">
+                          {lastAutoPromptSummary.source}
+                        </span>
+                      </div>
+                      <ul className="list-disc space-y-0.5 pl-3.5">
+                        {lastAutoPromptSummary.signals.map((s) => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

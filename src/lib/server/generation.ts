@@ -12,6 +12,10 @@ import {
   buildSimplifiedModelAvatarPrompt,
   type AnalyzedGarmentPiece,
 } from './generation-prompts';
+import {
+  compileIntelligentPrompt,
+  type ReferenceMatchMode,
+} from './prompt-intelligence';
 import { persistGenerationToSupabase } from './admin-db';
 import {
   getSupabaseServerConfig,
@@ -183,7 +187,8 @@ async function callLiveImageApi(
   inputImage?: LabeledImageInput,
   resolution: '1K' | '2K' | '4K' = '2K',
   strictApiKeyOnly = false,
-  extraImages: LabeledImageInput[] = []
+  extraImages: LabeledImageInput[] = [],
+  referenceImage?: { mimeType: string; data: string; matchMode: ReferenceMatchMode }
 ): Promise<{
   imageUrl: string | null;
   providerUsed: string;
@@ -259,6 +264,19 @@ async function callLiveImageApi(
         },
       });
     });
+    if (referenceImage) {
+      parts.push({
+        text: `STYLE REFERENCE PHOTO (MATCH ONLY ${referenceImage.matchMode
+          .replace(/_/g, ' ')
+          .toUpperCase()} — STRICTLY DO NOT COPY OR OVERWRITE THE UPLOADED GARMENT):`,
+      });
+      parts.push({
+        inlineData: {
+          mimeType: referenceImage.mimeType,
+          data: referenceImage.data,
+        },
+      });
+    }
     parts.push({ text: prompt });
 
     const candidatesToTry = [primary];
@@ -538,6 +556,14 @@ const generateCatalogInputSchema = z.object({
   primaryGarmentLabel: z.string().optional().default(''),
   extraGarmentDataUrls: z.array(z.string()).max(3).optional().default([]),
   extraGarmentLabels: z.array(z.string()).max(3).optional().default([]),
+  autoPromptMode: z.boolean().optional().default(false),
+  garmentDescription: z.string().max(500).optional().default(''),
+  oneLineComment: z.string().max(400).optional().default(''),
+  referenceImageDataUrl: z.string().optional(),
+  referenceMatchMode: z
+    .enum(['background', 'pose', 'lighting', 'background_and_pose'])
+    .optional()
+    .default('background'),
   accessToken: z.string().optional(),
   userId: z.string().optional(),
   userEmail: z.string().optional(),
@@ -893,28 +919,72 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
 
     let parsedGarment: { mimeType: string; data: string } | undefined;
     let parsedExtraGarments: Array<{ mimeType: string; data: string }> = [];
+    let parsedReference: { mimeType: string; data: string } | undefined;
     try {
       parsedGarment = parseDataUrl(data.garmentDataUrl);
       parsedExtraGarments = (data.extraGarmentDataUrls || [])
         .map((url) => parseDataUrl(url))
         .filter((x): x is { mimeType: string; data: string } => Boolean(x));
+      if (data.referenceImageDataUrl) {
+        parsedReference = parseDataUrl(data.referenceImageDataUrl);
+      }
     } catch (err) {
       return {
         ok: false as const,
         jobId,
         traceId,
-        error: err instanceof Error ? err.message : 'Invalid garment image.',
+        error: err instanceof Error ? err.message : 'Invalid uploaded image.',
+      };
+    }
+
+    if (data.autoPromptMode && data.garmentDescription.trim().length < 5) {
+      return {
+        ok: false as const,
+        jobId,
+        traceId,
+        error:
+          'Please describe your uploaded garment photo in Auto-Prompt mode (at least 5 characters) to prevent errors.',
       };
     }
 
     const analyzedPieces = await analyzeUploadedGarments({
       primary: parsedGarment,
-      primaryHint: (data.primaryGarmentLabel || `${data.category} — ${data.productName}`).trim(),
+      primaryHint: (
+        data.garmentDescription ||
+        data.primaryGarmentLabel ||
+        `${data.category} — ${data.productName}`
+      ).trim(),
       extras: parsedExtraGarments,
       extraHints: data.extraGarmentLabels || [],
     });
 
-    const prompt = buildBackendEnhancedShootPrompt(data, analyzedPieces);
+    let prompt: string;
+    let promptSource: 'gemini-flash' | 'deterministic' | 'studio-manual' = 'studio-manual';
+    let learnedSignals: string[] = [];
+
+    if (data.autoPromptMode) {
+      const compiled = await compileIntelligentPrompt({
+        oneLineComment: data.oneLineComment,
+        garmentDescription: data.garmentDescription,
+        category: data.category,
+        modelName: data.modelName,
+        gender: data.gender,
+        modelTag: data.modelTag,
+        modelBuild: data.modelBuild,
+        backdrop: data.backdrop,
+        aspectRatio: data.aspectRatio,
+        referenceMatchMode: data.referenceMatchMode,
+        hasReferenceImage: Boolean(parsedReference),
+        garmentImage: parsedGarment,
+        referenceImage: parsedReference,
+      });
+      prompt = compiled.finalPrompt;
+      promptSource = compiled.source;
+      learnedSignals = compiled.learnedSignals;
+    } else {
+      prompt = buildBackendEnhancedShootPrompt(data, analyzedPieces);
+    }
+
     const labeledPrimary: LabeledImageInput | undefined = parsedGarment
       ? { ...parsedGarment, label: analyzedPieces[0]?.label }
       : undefined;
@@ -922,6 +992,9 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       ...img,
       label: analyzedPieces[(parsedGarment ? 1 : 0) + idx]?.label,
     }));
+    const refInput = parsedReference
+      ? { ...parsedReference, matchMode: data.referenceMatchMode }
+      : undefined;
 
     const costCredits = getResolutionCreditCost(data.resolution);
     let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
@@ -936,7 +1009,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
             labeledPrimary,
             data.resolution,
             true,
-            labeledExtras
+            labeledExtras,
+            refInput
           );
           return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
         },
@@ -978,6 +1052,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       providerCostUsdMicros: apiResult.providerCostUsdMicros,
       error: apiResult.error,
       prompt,
+      promptSource,
+      learnedSignals,
     };
   });
 
