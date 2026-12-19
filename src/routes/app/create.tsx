@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { useCatalogHistoryStore } from '../../stores/useCatalogHistoryStore';
+import { creativeAssetUrl } from '../../lib/creatives-cdn';
 import { useAdminTelemetryStore } from '../../stores/useAdminTelemetryStore';
 import { tokenStorage } from '../../lib/api/client';
 import { createTraceId, redactPayload } from '../../lib/admin/trace';
@@ -110,7 +111,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Elena Vance',
     gender: 'Women',
     tag: 'Women · European Editorial',
-    avatar: '/creatives/model-bodysuit-elena.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-elena.jpg'),
     build: 'Slim',
   },
   {
@@ -118,7 +119,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Chloé Dubois',
     gender: 'Women',
     tag: 'Women · Parisian Classic',
-    avatar: '/creatives/model-bodysuit-chloe.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-chloe.jpg'),
     build: 'Average',
   },
   {
@@ -126,7 +127,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Ananya Sharma',
     gender: 'Women',
     tag: 'Women · Indian / South Asian',
-    avatar: '/creatives/model-bodysuit-ananya.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-ananya.jpg'),
     build: 'Slim',
   },
   {
@@ -134,7 +135,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Amara Okafor',
     gender: 'Women',
     tag: 'Women · African Global',
-    avatar: '/creatives/model-bodysuit-amara.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-amara.jpg'),
     build: 'Athletic',
   },
   // Men (4 global regions)
@@ -143,7 +144,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Marcus Sterling',
     gender: 'Men',
     tag: 'Men · Western Tailoring',
-    avatar: '/creatives/model-bodysuit-marcus.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-marcus.jpg'),
     build: 'Athletic',
   },
   {
@@ -151,7 +152,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Kenji Sato',
     gender: 'Men',
     tag: 'Men · East Asian / Tokyo',
-    avatar: '/creatives/model-bodysuit-kenji.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-kenji.jpg'),
     build: 'Slim',
   },
   {
@@ -159,7 +160,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Aarav Kapoor',
     gender: 'Men',
     tag: 'Men · Indian / South Asian',
-    avatar: '/creatives/model-bodysuit-aarav.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-aarav.jpg'),
     build: 'Athletic',
   },
   {
@@ -167,7 +168,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Mateo Silva',
     gender: 'Men',
     tag: 'Men · Latin / Mediterranean',
-    avatar: '/creatives/model-bodysuit-mateo.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-mateo.jpg'),
     build: 'Average',
   },
   // Kids — Boys (3 global regions)
@@ -176,7 +177,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Leo Mercer',
     gender: 'Kids — Boys',
     tag: 'Kids — Boys · Western',
-    avatar: '/creatives/model-bodysuit-leo.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-leo.jpg'),
     build: 'Average',
   },
   {
@@ -184,7 +185,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Kabir Verma',
     gender: 'Kids — Boys',
     tag: 'Kids — Boys · Indian',
-    avatar: '/creatives/model-bodysuit-kabir.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-kabir.jpg'),
     build: 'Average',
   },
   {
@@ -192,7 +193,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Haruto Tanaka',
     gender: 'Kids — Boys',
     tag: 'Kids — Boys · East Asian',
-    avatar: '/creatives/model-bodysuit-haruto.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-haruto.jpg'),
     build: 'Slim',
   },
   // Kids — Girls (3 global regions)
@@ -201,7 +202,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Maya Lin',
     gender: 'Kids — Girls',
     tag: 'Kids — Girls · East Asian',
-    avatar: '/creatives/model-bodysuit-maya.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-maya.jpg'),
     build: 'Slim',
   },
   {
@@ -209,7 +210,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Zara Nair',
     gender: 'Kids — Girls',
     tag: 'Kids — Girls · Indian',
-    avatar: '/creatives/model-bodysuit-zara.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-zara.jpg'),
     build: 'Slim',
   },
   {
@@ -217,7 +218,7 @@ const DEFAULT_MODELS: StudioModelItem[] = [
     name: 'Sofia Rossi',
     gender: 'Kids — Girls',
     tag: 'Kids — Girls · European',
-    avatar: '/creatives/model-bodysuit-sofia.jpg',
+    avatar: creativeAssetUrl('/creatives/model-bodysuit-sofia.jpg'),
     build: 'Average',
   },
 ];

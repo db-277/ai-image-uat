@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
 import { authService } from '../lib/auth-service';
+import { creativeAssetUrl } from '../lib/creatives-cdn';
 
 export const signupSchema = z.object({
   fullName: z.string().min(2, 'Please enter your full name'),
@@ -199,7 +200,7 @@ export function Signup() {
       {/* Left visual rail */}
       <div className="auth-art">
         <img
-          src="/creatives/lb-camel-coat.jpg"
+          src={creativeAssetUrl('/creatives/lb-camel-coat.jpg')}
           alt="Fashion Studio Production"
         />
         <div className="auth-art-overlay">

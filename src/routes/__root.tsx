@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Toaster } from 'sonner'
 import { makeQueryClient } from '../lib/query-client'
 import { FAQ_DATA } from '../components/landing/FaqSection'
+import { creativeAssetUrl } from '../lib/creatives-cdn'
 import '../styles.css'
 
 export const Route = createRootRoute({
@@ -36,7 +37,7 @@ export const Route = createRootRoute({
       },
       {
         property: 'og:image',
-        content: '/creatives/hero-model-trench.jpg',
+        content: creativeAssetUrl('/creatives/hero-model-trench.jpg'),
       },
       // Twitter Card
       { name: 'twitter:card', content: 'summary_large_image' },
@@ -48,7 +49,7 @@ export const Route = createRootRoute({
       },
       {
         name: 'twitter:image',
-        content: '/creatives/hero-model-trench.jpg',
+        content: creativeAssetUrl('/creatives/hero-model-trench.jpg'),
       },
     ],
     scripts: [

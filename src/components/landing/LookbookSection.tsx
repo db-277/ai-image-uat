@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Camera, X } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
 import { PerspectiveCarousel } from '../ui/atelier-motion';
+import { creativeAssetUrl } from '../../lib/creatives-cdn';
 
 export interface LookbookItem {
   id: string;
@@ -29,8 +30,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'Google Gemini 2.1 (Ultra Realism)',
     renderTime: '1.1s',
     credits: 2,
-    flatlayUrl: '/creatives/lb-camel-coat.jpg',
-    renderUrl: '/creatives/lb-camel-coat.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-camel-coat.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-camel-coat.jpg'),
     promptSnippet: '85mm street editorial motion, camel cashmere wrap coat over ivory ribbed knit.',
   },
   {
@@ -43,8 +44,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'Google Gemini 2.1 (Ultra Realism)',
     renderTime: '1.2s',
     credits: 2,
-    flatlayUrl: '/creatives/lb-linen-suit.jpg',
-    renderUrl: '/creatives/lb-linen-suit.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-linen-suit.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-linen-suit.jpg'),
     promptSnippet: 'Relaxed slate linen tailoring over crisp white tee, natural courtyard daylight.',
   },
   {
@@ -57,8 +58,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'Seedream 5.5 (Speed & Draping)',
     renderTime: '0.9s',
     credits: 2,
-    flatlayUrl: '/creatives/lb-kids-girl.jpg',
-    renderUrl: '/creatives/lb-kids-girl.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-kids-girl.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-kids-girl.jpg'),
     promptSnippet: 'Light-wash cropped denim over cream ribbed knit dress, clean studio daylight.',
   },
   {
@@ -71,8 +72,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'Fal Creative (Specular Reflection)',
     renderTime: '1.4s',
     credits: 4,
-    flatlayUrl: '/creatives/lb-ivory-blouse.jpg',
-    renderUrl: '/creatives/lb-ivory-blouse.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-ivory-blouse.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-ivory-blouse.jpg'),
     promptSnippet: 'Asymmetric ivory silk sheen tucked into wide-leg black wool trousers, window light.',
   },
   {
@@ -85,8 +86,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'GPT Image 2.5 (Commercial)',
     renderTime: '1.0s',
     credits: 2,
-    flatlayUrl: '/creatives/lb-denim-overshirt.jpg',
-    renderUrl: '/creatives/lb-denim-overshirt.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-denim-overshirt.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-denim-overshirt.jpg'),
     promptSnippet: 'Boxy raw indigo denim overshirt over heavyweight cream tee, crisp loft light.',
   },
   {
@@ -99,8 +100,8 @@ export const LOOKBOOK_ITEMS: LookbookItem[] = [
     engine: 'Seedream 5.5 (Speed & Draping)',
     renderTime: '0.9s',
     credits: 2,
-    flatlayUrl: '/creatives/lb-kids-boy.jpg',
-    renderUrl: '/creatives/lb-kids-boy.jpg',
+    flatlayUrl: creativeAssetUrl('/creatives/lb-kids-boy.jpg'),
+    renderUrl: creativeAssetUrl('/creatives/lb-kids-boy.jpg'),
     promptSnippet: 'Relaxed beige linen overshirt over white tee and navy chinos, soft studio light.',
   },
 ];

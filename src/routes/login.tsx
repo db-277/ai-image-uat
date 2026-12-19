@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
 import { authService } from '../lib/auth-service';
+import { creativeAssetUrl } from '../lib/creatives-cdn';
 
 export const loginSchema = z.object({
   email: z.string().email('Please enter a valid work email address'),
@@ -115,7 +116,7 @@ export function Login() {
       {/* Visual Editorial Left Rail */}
       <div className="auth-art">
         <img
-          src="/creatives/hero-model-trench.jpg"
+          src={creativeAssetUrl('/creatives/hero-model-trench.jpg')}
           alt="Haute Couture Editorial Campaign"
         />
         <div className="auth-art-overlay">

@@ -1,3 +1,5 @@
+import { creativeAssetUrl } from './creatives-cdn';
+
 export interface JournalArticle {
   id: string
   slug: string
@@ -43,7 +45,7 @@ export const JOURNAL_ARTICLES: JournalArticle[] = [
     readTime: '6 min read',
     date: 'November 26, 2026',
     publishedAt: '2026-11-26T08:30:00Z',
-    coverImage: '/creatives/step3-photoshoot-blazer.jpg',
+    coverImage: creativeAssetUrl('/creatives/step3-photoshoot-blazer.jpg'),
     author: {
       name: 'Clara Moreau',
       role: 'VP of Digital Merchandising, Maison Nord',
@@ -97,7 +99,7 @@ export const JOURNAL_ARTICLES: JournalArticle[] = [
     readTime: '8 min read',
     date: 'November 24, 2026',
     publishedAt: '2026-11-24T10:00:00Z',
-    coverImage: '/creatives/lookbook-menswear-coat.jpg',
+    coverImage: creativeAssetUrl('/creatives/lookbook-menswear-coat.jpg'),
     author: {
       name: 'Dr. Aris Thorne',
       role: 'Head of Neural Vision & Photometry, ATELIER',
@@ -150,7 +152,7 @@ export const JOURNAL_ARTICLES: JournalArticle[] = [
     readTime: '9 min read',
     date: 'November 21, 2026',
     publishedAt: '2026-11-21T11:00:00Z',
-    coverImage: '/creatives/lookbook-streetwear.jpg',
+    coverImage: creativeAssetUrl('/creatives/lookbook-streetwear.jpg'),
     author: {
       name: 'Laurent Mercier',
       role: 'Senior Partner, Global Retail & Fashion Strategy',
@@ -203,7 +205,7 @@ export const JOURNAL_ARTICLES: JournalArticle[] = [
     readTime: '6 min read',
     date: 'November 18, 2026',
     publishedAt: '2026-11-18T09:15:00Z',
-    coverImage: '/creatives/lookbook-eveningwear.jpg',
+    coverImage: creativeAssetUrl('/creatives/lookbook-eveningwear.jpg'),
     author: {
       name: 'Camille Delacroix',
       role: 'Principal Color Scientist & Textile Engineer',

@@ -29,7 +29,7 @@ export const DEMOGRAPHICS = [
     ethnicity: 'Custom Build & Tone',
     age: '7–10 yrs',
     specialty: 'Plain Studio Kit · Body Profile',
-    image: '/creatives/cast-boys-kit.jpg',
+    image: creativeAssetUrl('/creatives/cast-boys-kit.jpg'),
   },
   {
     id: 'girls',
@@ -38,7 +38,7 @@ export const DEMOGRAPHICS = [
     ethnicity: 'Custom Build & Tone',
     age: '6–9 yrs',
     specialty: 'Plain Studio Kit · Body Profile',
-    image: '/creatives/cast-girls-kit.jpg',
+    image: creativeAssetUrl('/creatives/cast-girls-kit.jpg'),
   },
 ];
 

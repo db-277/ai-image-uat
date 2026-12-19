@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { PublicNav } from '../components/public-nav'
+import { creativeAssetUrl } from '../lib/creatives-cdn'
 import { LookbookSection } from '../components/landing/LookbookSection'
 import { EngineShowcase } from '../components/landing/EngineShowcase'
 import { DemographicsGrid } from '../components/landing/DemographicsGrid'
@@ -21,19 +22,19 @@ const PIPELINE_STEPS = [
     step: '01',
     title: 'Upload Garment',
     caption: 'Flat-lay, hanger, or ghost-mannequin SKU',
-    image: '/creatives/step1-garment-blazer.jpg',
+    image: creativeAssetUrl('/creatives/step1-garment-blazer.jpg'),
   },
   {
     step: '02',
     title: 'Select Model & Direction',
     caption: 'Pick your cast, pose, lighting & set',
-    image: '/creatives/step2-model-portrait.jpg',
+    image: creativeAssetUrl('/creatives/step2-model-portrait.jpg'),
   },
   {
     step: '03',
     title: 'Photoshoot Ready',
     caption: '4K campaign look with exact drape & fit',
-    image: '/creatives/step3-photoshoot-blazer.jpg',
+    image: creativeAssetUrl('/creatives/step3-photoshoot-blazer.jpg'),
   },
 ]
 
@@ -41,20 +42,20 @@ const TURN_THIS_PAIRS = [
   {
     id: 'blazer-pair',
     title: 'Espresso Double-Breasted Wool Blazer',
-    garmentImage: '/creatives/step1-garment-blazer.jpg',
-    campaignImage: '/creatives/step3-photoshoot-blazer.jpg',
+    garmentImage: creativeAssetUrl('/creatives/step1-garment-blazer.jpg'),
+    campaignImage: creativeAssetUrl('/creatives/step3-photoshoot-blazer.jpg'),
   },
   {
     id: 'coat-pair',
     title: 'Charcoal Cashmere Tailored Overcoat',
-    garmentImage: '/creatives/turnthis-menswear-coat.jpg',
-    campaignImage: '/creatives/lookbook-menswear-coat.jpg',
+    garmentImage: creativeAssetUrl('/creatives/turnthis-menswear-coat.jpg'),
+    campaignImage: creativeAssetUrl('/creatives/lookbook-menswear-coat.jpg'),
   },
   {
     id: 'bomber-pair',
     title: 'Olive Technical Bomber Jacket',
-    garmentImage: '/creatives/turnthis-olive-bomber.jpg',
-    campaignImage: '/creatives/lookbook-streetwear.jpg',
+    garmentImage: creativeAssetUrl('/creatives/turnthis-olive-bomber.jpg'),
+    campaignImage: creativeAssetUrl('/creatives/lookbook-streetwear.jpg'),
   },
 ]
 
@@ -115,7 +116,7 @@ function Home() {
                 <div className="flex flex-col">
                   <div className="aspect-[3/4] rounded-xl bg-[#F3F2EE] border border-zinc-200/70 p-2.5 overflow-hidden">
                     <img
-                      src="/creatives/hero-flatlay-trench.jpg"
+                      src={creativeAssetUrl('/creatives/hero-flatlay-trench.jpg')}
                       alt="Uploaded garment flat-lay input"
                       className="w-full h-full object-contain"
                     />
@@ -138,7 +139,7 @@ function Home() {
                 <div className="flex flex-col">
                   <div className="aspect-[3/4] rounded-xl bg-zinc-100 border border-zinc-200/70 overflow-hidden">
                     <img
-                      src="/creatives/hero-model-trench.jpg"
+                      src={creativeAssetUrl('/creatives/hero-model-trench.jpg')}
                       alt="AI generated studio model photoshoot output"
                       className="w-full h-full object-cover object-top"
                     />

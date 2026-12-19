@@ -31,7 +31,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'hard-shadow',
     name: 'Sculptural Hard-Shadow Studio',
     category: 'Studio',
-    previewImage: '/creatives/env-hard-shadow.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-hard-shadow.jpg'),
     promptDirective:
       'Off-white chalk studio backdrop with crisp diagonal architectural sunlight shadow across the wall and floor, sculptural high-fashion lighting contrast.',
   },
@@ -39,7 +39,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'brutalist-concrete',
     name: 'Brutalist Architectural Concrete',
     category: 'Architectural',
-    previewImage: '/creatives/env-brutalist-concrete.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-brutalist-concrete.jpg'),
     promptDirective:
       'Raw modernist exposed concrete colonnade and clean architectural stone plaza, soft overcast daylight, crisp geometric lines, editorial depth.',
   },
@@ -47,7 +47,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'travertine-arches',
     name: 'Curved Travertine & Arches',
     category: 'Architectural',
-    previewImage: '/creatives/env-travertine-arches.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-travertine-arches.jpg'),
     promptDirective:
       'Luxury minimalist architectural setting with curved warm travertine stone archways and monolithic stone steps, warm diffused Mediterranean bounce light.',
   },
@@ -55,7 +55,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'golden-beach',
     name: 'Golden Hour Beach Shore',
     category: 'Outdoor',
-    previewImage: '/creatives/env-golden-beach.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-golden-beach.jpg'),
     promptDirective:
       'Serene sandy beach shoreline at golden hour sunset, warm low-angle sunlight highlighting fabric drape and natural breeze, soft ocean horizon bokeh.',
   },
@@ -63,7 +63,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'parisian-street',
     name: 'Parisian Haussmann Street',
     category: 'Outdoor',
-    previewImage: '/creatives/env-parisian-street.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-parisian-street.jpg'),
     promptDirective:
       'Quiet European Haussmann limestone boulevard with wrought-iron balconies and clean stone sidewalk, soft overcast editorial daylight.',
   },
@@ -71,7 +71,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'courtyard-cafe',
     name: 'Minimalist Courtyard Cafe',
     category: 'Outdoor',
-    previewImage: '/creatives/env-courtyard-cafe.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-courtyard-cafe.jpg'),
     promptDirective:
       'Sunlit minimalist European stone courtyard cafe terrace with warm stone walls and dappled natural tree shadows, grounded lifestyle realism.',
   },
@@ -79,7 +79,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'glass-conservatory',
     name: 'Botanical Glass Conservatory',
     category: 'Venue',
-    previewImage: '/creatives/env-glass-conservatory.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-glass-conservatory.jpg'),
     promptDirective:
       'Airy black-iron and glass botanical conservatory atrium with soft diffused overhead daylight, clean stone floor, and subtle indoor greenery.',
   },
@@ -87,7 +87,7 @@ export const STUDIO_ENVIRONMENTS: StudioEnvironmentOption[] = [
     id: 'heritage-palace',
     name: 'Heritage Sandstone Palace',
     category: 'Venue',
-    previewImage: '/creatives/env-heritage-palace.jpg',
+    previewImage: creativeAssetUrl('/creatives/env-heritage-palace.jpg'),
     promptDirective:
       'Sunlit heritage carved sandstone palace courtyard with graceful arches and warm golden architectural bounce light, clean sandstone floor.',
   },

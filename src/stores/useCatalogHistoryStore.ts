@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { safeIndexedDBStorage } from '../lib/safe-storage';
 import type { StudioModelItem } from '../components/studio/CreateModelModal';
+import { creativeAssetUrl } from '../lib/creatives-cdn';
 
 export interface CreationItem {
   id: string;
@@ -36,8 +37,8 @@ export const INITIAL_ARCHIVE_ITEMS: CreationItem[] = [
     id: 'AT-8831',
     title: 'Espresso Double-Breasted Blazer',
     category: 'Tailored',
-    sourceImage: '/creatives/step1-garment-blazer.jpg',
-    renderImage: '/creatives/step3-photoshoot-blazer.jpg',
+    sourceImage: creativeAssetUrl('/creatives/step1-garment-blazer.jpg'),
+    renderImage: creativeAssetUrl('/creatives/step3-photoshoot-blazer.jpg'),
     engine: 'ATELIER Engine v2',
     resolution: '4K',
     aspectRatio: '3:4',
@@ -51,8 +52,8 @@ export const INITIAL_ARCHIVE_ITEMS: CreationItem[] = [
     id: 'AT-8830',
     title: 'Charcoal Cashmere Overcoat',
     category: 'Menswear',
-    sourceImage: '/creatives/turnthis-menswear-coat.jpg',
-    renderImage: '/creatives/lookbook-menswear-coat.jpg',
+    sourceImage: creativeAssetUrl('/creatives/turnthis-menswear-coat.jpg'),
+    renderImage: creativeAssetUrl('/creatives/lookbook-menswear-coat.jpg'),
     engine: 'ATELIER Engine v2',
     resolution: '4K',
     aspectRatio: '3:4',
@@ -66,8 +67,8 @@ export const INITIAL_ARCHIVE_ITEMS: CreationItem[] = [
     id: 'AT-8829',
     title: 'Olive Technical Bomber',
     category: 'Outerwear',
-    sourceImage: '/creatives/turnthis-olive-bomber.jpg',
-    renderImage: '/creatives/lookbook-streetwear.jpg',
+    sourceImage: creativeAssetUrl('/creatives/turnthis-olive-bomber.jpg'),
+    renderImage: creativeAssetUrl('/creatives/lookbook-streetwear.jpg'),
     engine: 'ATELIER Engine v2',
     resolution: '2K',
     aspectRatio: '3:4',
@@ -81,8 +82,8 @@ export const INITIAL_ARCHIVE_ITEMS: CreationItem[] = [
     id: 'AT-8828',
     title: 'Camel Cashmere Wrap Coat',
     category: 'Womenswear',
-    sourceImage: '/creatives/lb-camel-coat.jpg',
-    renderImage: '/creatives/lb-camel-coat.jpg',
+    sourceImage: creativeAssetUrl('/creatives/lb-camel-coat.jpg'),
+    renderImage: creativeAssetUrl('/creatives/lb-camel-coat.jpg'),
     engine: 'ATELIER Engine v2',
     resolution: '4K',
     aspectRatio: '3:4',
