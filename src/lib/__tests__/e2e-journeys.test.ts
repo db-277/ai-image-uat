@@ -118,17 +118,17 @@ describe('UAT End-to-End Journeys & S-07 DB Role Admin Auth (Q-02, S-07)', () =>
     expect(otherFetch.ok).toBe(false);
   });
 
-  it('[S-07] requireAdminSession rejects non-allowlisted email and accepts verified DB admin', async () => {
+  it('[S-07 / F-02] requireAdminSession fails closed without Supabase config and rejects unverified email', async () => {
     const denied = await supabaseAdmin.requireAdminSession({
       adminEmail: 'attacker@evil.com',
     });
     expect(denied.ok).toBe(false);
 
     process.env.ADMIN_OWNER_EMAIL = 'owner@atelier.studio';
-    const allowed = await supabaseAdmin.requireAdminSession({
+    const noSupabase = await supabaseAdmin.requireAdminSession({
       adminEmail: 'owner@atelier.studio',
     });
-    expect(allowed.ok).toBe(true);
+    expect(noSupabase.ok).toBe(false);
   });
 
   it('[R-06] creativeAssetUrl rewrites /creatives/* paths when CDN URL is configured and falls back locally otherwise', () => {

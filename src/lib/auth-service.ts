@@ -582,6 +582,30 @@ export const authService = {
       sessionStorage.removeItem('atelier-demo-session');
       sessionStorage.removeItem('atelier-user-role');
     }
+    // D-06: Clear persisted workspace/credit caches on logout
+    if (typeof localStorage !== 'undefined') {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (
+          key &&
+          (key.startsWith('atelier-') ||
+            key.startsWith('atelier_') ||
+            key.startsWith('sb-'))
+        ) {
+          keysToRemove.push(key);
+        }
+      }
+      for (const k of keysToRemove) localStorage.removeItem(k);
+    }
+    if (typeof indexedDB !== 'undefined') {
+      try {
+        indexedDB.deleteDatabase('atelier-storage');
+        indexedDB.deleteDatabase('keyval-store');
+      } catch {
+        // ignore if restricted by browser privacy mode
+      }
+    }
   },
 
   /**

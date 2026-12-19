@@ -9,7 +9,7 @@ describe('Meta OAuth & AES-256-GCM Token Vault (Phase 5)', () => {
   it('encrypts and decrypts OAuth access tokens with AES-256-GCM', async () => {
     const raw = 'EAAGm0PX4ZCpsBA_test_long_lived_meta_token_12345';
     const encrypted = await encryptSocialToken(raw);
-    expect(encrypted.startsWith('v1:')).toBe(true);
+    expect(encrypted.startsWith('v2:')).toBe(true);
     expect(encrypted).not.toContain(raw);
 
     const decrypted = await decryptSocialToken(encrypted);

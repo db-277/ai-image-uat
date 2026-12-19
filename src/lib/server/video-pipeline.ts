@@ -140,6 +140,13 @@ async function submitCloudMotionAndComposite(params: {
   const motionKey = process.env.VIDEO_PROVIDER_API_KEY?.trim();
 
   if (!compositingKey || !motionKey) {
+    if (process.env.NODE_ENV === 'production') {
+      return {
+        ok: false,
+        costUsd: 0,
+        error: 'Video rendering provider is not configured in production.',
+      };
+    }
     // Cloud-safe simulated render output for local/staging when external render keys aren't set
     return {
       ok: true,

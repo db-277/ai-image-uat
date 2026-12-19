@@ -45,31 +45,57 @@ function getDevSocialStore() {
   return globalDevSocial.__atelierDevSocial;
 }
 
-function getEncryptionSecretBytes(): Uint8Array {
+function getMasterSecretMaterial(): string {
   const configured =
     process.env.TOKEN_ENCRYPTION_KEY?.trim() ||
-    process.env.AUTH_TOKEN_SECRET?.trim() ||
-    'atelier-dev-local-token-key-32b!';
-  const raw = new TextEncoder().encode(configured);
-  const key32 = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    key32[i] = raw[i % raw.length];
+    process.env.AUTH_TOKEN_SECRET?.trim();
+  if (configured) return configured;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('TOKEN_ENCRYPTION_KEY is required in production.');
   }
-  return key32;
+  return 'atelier-dev-local-token-key-32b!';
 }
 
 /**
- * Encrypts OAuth access tokens at rest using AES-256-GCM (Web Crypto).
+ * D-02: Derives a purpose-separated 256-bit key using HKDF-SHA256 so encryption
+ * and OAuth state signing never share raw key material.
+ */
+async function derivePurposeKey(purpose: 'token-encryption' | 'oauth-state'): Promise<CryptoKey> {
+  const secretBytes = new TextEncoder().encode(getMasterSecretMaterial());
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    secretBytes as unknown as BufferSource,
+    { name: 'HKDF' },
+    false,
+    ['deriveKey']
+  );
+  const salt = new TextEncoder().encode('atelier-platform-hkdf-salt-v1');
+  const info = new TextEncoder().encode(`atelier:meta:${purpose}:v1`);
+
+  if (purpose === 'token-encryption') {
+    return crypto.subtle.deriveKey(
+      { name: 'HKDF', hash: 'SHA-256', salt, info },
+      baseKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt, info },
+    baseKey,
+    { name: 'HMAC', hash: 'SHA-256', length: 256 },
+    false,
+    ['sign']
+  );
+}
+
+/**
+ * Encrypts OAuth access tokens at rest using AES-256-GCM (Web Crypto) with HKDF key derivation.
  */
 export async function encryptSocialToken(plaintext: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await crypto.subtle.importKey(
-    'raw',
-    getEncryptionSecretBytes() as unknown as BufferSource,
-    { name: 'AES-GCM' },
-    false,
-    ['encrypt']
-  );
+  const key = await derivePurposeKey('token-encryption');
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
     key,
@@ -77,39 +103,41 @@ export async function encryptSocialToken(plaintext: string): Promise<string> {
   );
   const ivB64 = btoa(String.fromCharCode(...iv));
   const ctB64 = btoa(String.fromCharCode(...new Uint8Array(ciphertext)));
-  return `v1:${ivB64}:${ctB64}`;
+  return `v2:${ivB64}:${ctB64}`;
 }
 
 /**
- * Decrypts AES-256-GCM encrypted OAuth tokens.
+ * Decrypts AES-256-GCM encrypted OAuth tokens (supports v2 HKDF and legacy v1 format).
  */
 export async function decryptSocialToken(payload: string): Promise<string> {
   const parts = payload.split(':');
-  if (parts.length !== 3 || parts[0] !== 'v1') {
+  if (parts.length !== 3 || (parts[0] !== 'v2' && parts[0] !== 'v1')) {
     throw new Error('Invalid encrypted token format.');
   }
   const iv = Uint8Array.from(atob(parts[1]), (c) => c.charCodeAt(0));
   const ct = Uint8Array.from(atob(parts[2]), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey(
-    'raw',
-    getEncryptionSecretBytes() as unknown as BufferSource,
-    { name: 'AES-GCM' },
-    false,
-    ['decrypt']
-  );
+  let key: CryptoKey;
+  if (parts[0] === 'v2') {
+    key = await derivePurposeKey('token-encryption');
+  } else {
+    const raw = new TextEncoder().encode(getMasterSecretMaterial());
+    const key32 = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) key32[i] = raw[i % raw.length];
+    key = await crypto.subtle.importKey(
+      'raw',
+      key32 as unknown as BufferSource,
+      { name: 'AES-GCM' },
+      false,
+      ['decrypt']
+    );
+  }
   const plainBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
   return new TextDecoder().decode(plainBuffer);
 }
 
 async function signOAuthState(userId: string): Promise<string> {
   const payload = `${userId}:${Date.now()}`;
-  const key = await crypto.subtle.importKey(
-    'raw',
-    getEncryptionSecretBytes() as unknown as BufferSource,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
+  const key = await derivePurposeKey('oauth-state');
   const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
   const sigHex = Array.from(new Uint8Array(sig))
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -128,13 +156,7 @@ export async function verifyOAuthState(state: string, expectedUserId: string): P
     if (!Number.isFinite(ageMs) || ageMs < 0 || ageMs > 15 * 60 * 1000) return false;
 
     const payload = `${uid}:${tsStr}`;
-    const key = await crypto.subtle.importKey(
-      'raw',
-      getEncryptionSecretBytes() as unknown as BufferSource,
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    );
+    const key = await derivePurposeKey('oauth-state');
     const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
     const expectedHex = Array.from(new Uint8Array(sig))
       .map((b) => b.toString(16).padStart(2, '0'))
@@ -190,6 +212,9 @@ export const getMetaConnectUrl = createServerFn({ method: 'POST' })
     ].join(',');
 
     if (!appId) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error('Meta OAuth integration is not configured in production.');
+      }
       return {
         mode: 'simulated' as const,
         state,
@@ -236,6 +261,10 @@ export const completeMetaOAuthCallback = createServerFn({ method: 'POST' })
     let igBusinessId = 'ig_atelier_demo';
     let igUsername = '@atelier.studio';
     const adAccountId = 'act_atelier_demo';
+
+    if (process.env.NODE_ENV === 'production' && (!appId || !appSecret || data.code === 'meta_sim_code')) {
+      throw new Error('Meta OAuth simulation is disabled in production.');
+    }
 
     if (appId && appSecret && data.code !== 'meta_sim_code') {
       const tokenResp = await fetch(

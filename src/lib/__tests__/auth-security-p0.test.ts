@@ -23,7 +23,15 @@ import {
   getGenerationJobStatusServerFn,
   runCatalogShootServerFn,
 } from '../server/generation';
-import { loginServerFn, registerServerFn, verifyOtpServerFn } from '../server/auth';
+import {
+  issueLoginSessionIdServerFn,
+  loginServerFn,
+  registerServerFn,
+  verifyOtpServerFn,
+} from '../server/auth';
+import { fetchUserCreditsServerFn, verifyAdminOwnerServerFn } from '../server/admin-db';
+import { getHealthStatusServerFn } from '../server/health';
+import { decryptSocialToken, encryptSocialToken } from '../server/meta-oauth';
 import { consumeWalletCreditsServer, getWalletSnapshotForUser } from '../server/wallet';
 
 describe('P0 Authorization & Security Hardening (S-01, S-02, S-04, S-05, Q-01)', () => {
@@ -133,5 +141,67 @@ describe('P0 Authorization & Security Hardening (S-01, S-02, S-04, S-05, Q-01)',
     });
     expect(debit.ok).toBe(false);
     expect(debit.error).toMatch(/Billing ledger unavailable in production/i);
+  });
+
+  it('[F-02] requireAdminSession fails closed when Supabase is unconfigured even with owner email', async () => {
+    delete process.env.VITE_SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    delete process.env.SUPABASE_URL;
+    process.env.ADMIN_OWNER_EMAIL = 'owner@example.com';
+
+    const res = await supabaseAdmin.requireAdminSession({ adminEmail: 'owner@example.com' });
+    expect(res.ok).toBe(false);
+  });
+
+  it('[F-04] issueLoginSessionIdServerFn rejects missing or forged accessToken', async () => {
+    vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue(null);
+
+    await expect(
+      issueLoginSessionIdServerFn({
+        data: {
+          userId: 'spoof-id',
+          email: 'owner@example.com',
+          role: 'ADMIN',
+          accessToken: 'forged-token',
+        },
+      })
+    ).rejects.toThrow(/Unauthorized/i);
+  });
+
+  it('[F-05 / F-11] fetchUserCreditsServerFn and verifyAdminOwnerServerFn fail closed without a valid token', async () => {
+    vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue(null);
+    process.env.ADMIN_OWNER_EMAIL = 'owner@example.com';
+
+    const creditsNoToken = await fetchUserCreditsServerFn({
+      data: { userId: 'target-user-id' },
+    });
+    expect(creditsNoToken).toEqual({ hasServerBalance: false, credits: 0 });
+
+    const ownerNoToken = await verifyAdminOwnerServerFn({
+      data: { email: 'owner@example.com' },
+    });
+    expect(ownerNoToken.authorized).toBe(false);
+  });
+
+  it('[F-14 / D-02] encryptSocialToken uses v2 HKDF format and fails in production without a secret', async () => {
+    process.env.TOKEN_ENCRYPTION_KEY = 'test-master-secret-32-bytes-minimum!!';
+    const ct = await encryptSocialToken('meta-access-token-123');
+    expect(ct.startsWith('v2:')).toBe(true);
+    const pt = await decryptSocialToken(ct);
+    expect(pt).toBe('meta-access-token-123');
+
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    delete process.env.AUTH_TOKEN_SECRET;
+    process.env.NODE_ENV = 'production';
+    await expect(encryptSocialToken('meta-access-token-123')).rejects.toThrow(
+      /TOKEN_ENCRYPTION_KEY is required in production/i
+    );
+  });
+
+  it('[F-17] public health endpoint does not disclose provider or database config details', async () => {
+    const health = await getHealthStatusServerFn({ data: undefined });
+    expect(health.service).toBe('atelier-platform');
+    expect('geminiConfigured' in health).toBe(false);
+    expect('database' in health).toBe(false);
   });
 });

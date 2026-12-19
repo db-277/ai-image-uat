@@ -63,18 +63,15 @@ export const fetchFinOpsMarginReportServerFn = createServerFn({ method: 'POST' }
     let imageUnits = 0;
     let imageCredits = 0;
     let imageCogsUsd = 0;
-    let campaignUnits = 0;
+    const campaignUnits = 0;
     let videoUnits = 0;
     let videoCogsUsd = 0;
     let paidOrdersCount = 0;
 
     if (cfg) {
-      const [genRes, campRes, vidRes, ordRes] = await Promise.all([
+      const [genRes, vidRes, ordRes] = await Promise.all([
         supabaseRest<Array<{ credits_charged_micros: number | null; provider_cost_usd: number | null }>>(
           'generation_requests?status=eq.succeeded&select=credits_charged_micros,provider_cost_usd&limit=500'
-        ),
-        supabaseRest<Array<{ credits_charged: number | null }>>(
-          'marketing_campaigns?select=credits_charged&limit=500'
         ),
         supabaseRest<Array<{ credits_charged: number | null; provider_cost_usd: number | null }>>(
           'video_render_jobs?status=eq.ready&select=credits_charged,provider_cost_usd&limit=500'
@@ -88,9 +85,6 @@ export const fetchFinOpsMarginReportServerFn = createServerFn({ method: 'POST' }
           imageCredits += Math.round(Number(r.credits_charged_micros || 0) / 1_000_000);
           imageCogsUsd += Number(r.provider_cost_usd || 0.039);
         }
-      }
-      if (Array.isArray(campRes.data)) {
-        campaignUnits = campRes.data.length;
       }
       if (Array.isArray(vidRes.data)) {
         videoUnits = vidRes.data.length;

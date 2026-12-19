@@ -13,8 +13,6 @@ export const getHealthStatusServerFn = createServerFn({ method: 'GET' }).handler
   return {
     status: dbStatus === 'degraded' ? ('degraded' as const) : ('ok' as const),
     service: 'atelier-platform',
-    database: dbStatus,
-    geminiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()),
     timestamp: new Date().toISOString(),
   };
 });

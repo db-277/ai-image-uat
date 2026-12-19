@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import type { ProviderAttemptRecord } from '../admin/gemini-adapter';
 import {
-  getAllowedAdminEmails,
   getSupabaseServerConfig,
   isAllowedAdminEmail,
   requireAdminSession,
@@ -226,30 +225,29 @@ export const verifyAdminOwnerServerFn = createServerFn({ method: 'POST' })
     return { email, accessToken };
   })
   .handler(async ({ data }) => {
-    const allowedEmails = getAllowedAdminEmails();
-    if (allowedEmails.length === 0) {
+    const cfg = getSupabaseServerConfig();
+    if (!cfg || !data.accessToken) {
       return {
         authorized: false,
-        configured: false,
-        reason: 'OWNER_ALLOWLIST_NOT_CONFIGURED',
+        configured: Boolean(cfg),
+        reason: 'AUTH_REQUIRED',
       };
     }
 
-    const cfg = getSupabaseServerConfig();
-    if (cfg && data.accessToken) {
-      const verified = await verifySupabaseAccessToken(data.accessToken);
-      const matched =
-        Boolean(verified) &&
-        verified!.email === data.email &&
-        isAllowedAdminEmail(verified!.email);
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified || (data.email && verified.email !== data.email)) {
       return {
-        authorized: matched,
+        authorized: false,
         configured: true,
-        reason: matched ? 'OWNER_VERIFIED' : 'NOT_OWNER',
+        reason: 'INVALID_SESSION',
       };
     }
 
-    const matched = Boolean(data.email) && isAllowedAdminEmail(data.email);
+    const dbAdmin = await supabaseRest<Array<{ id: string; role?: string; status?: string }>>(
+      `admin_users?email=eq.${encodeURIComponent(verified.email)}&status=eq.active&select=id,role,status&limit=1`
+    );
+    const row = dbAdmin.ok && Array.isArray(dbAdmin.data) ? dbAdmin.data[0] : undefined;
+    const matched = Boolean(row && (!row.role || row.role === 'owner' || row.role === 'admin'));
     return {
       authorized: matched,
       configured: true,
@@ -790,33 +788,38 @@ export const fetchUserCreditsServerFn = createServerFn({ method: 'POST' })
     accessToken: data?.accessToken ? String(data.accessToken).trim() : undefined,
   }))
   .handler(async ({ data }) => {
-    if (!data.userId) return { hasServerBalance: false as const, credits: 0 };
+    if (!data.accessToken) {
+      return { hasServerBalance: false as const, credits: 0 };
+    }
 
-    if (getSupabaseServerConfig() && data.accessToken) {
-      const verified = await verifySupabaseAccessToken(data.accessToken);
-      if (
-        !verified ||
-        (verified.id !== data.userId && !isAllowedAdminEmail(verified.email))
-      ) {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) {
+      return { hasServerBalance: false as const, credits: 0 };
+    }
+
+    const targetUserId = data.userId || verified.id;
+    if (verified.id !== targetUserId) {
+      const adminCheck = await requireAdminSession({ accessToken: data.accessToken });
+      if (!adminCheck.ok) {
         return { hasServerBalance: false as const, credits: 0 };
       }
     }
 
-    if (isUuid(data.userId) && getSupabaseServerConfig()) {
+    if (isUuid(targetUserId) && getSupabaseServerConfig()) {
       const acctRes = await supabaseRest<Array<{ available_micros: number }>>(
-        `credit_accounts?select=available_micros&user_id=eq.${encodeURIComponent(data.userId)}&currency=eq.CREDITS&limit=1`
+        `credit_accounts?select=available_micros&user_id=eq.${encodeURIComponent(targetUserId)}&currency=eq.CREDITS&limit=1`
       );
       if (acctRes.ok && Array.isArray(acctRes.data) && acctRes.data[0]) {
         const credits = Math.max(
           0,
           Math.round(Number(acctRes.data[0].available_micros || 0) / 1_000_000)
         );
-        await setServerUserBalance(data.userId, credits);
+        await setServerUserBalance(targetUserId, credits);
         return { hasServerBalance: true as const, credits };
       }
     }
 
-    const bal = await readServerUserBalance(data.userId);
+    const bal = await readServerUserBalance(targetUserId);
     if (bal === null) return { hasServerBalance: false as const, credits: 0 };
     return { hasServerBalance: true as const, credits: bal };
   });

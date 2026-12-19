@@ -330,34 +330,38 @@ export const forgotPasswordServerFn = createServerFn({ method: 'POST' })
   });
 
 const issueLoginSessionSchema = z.object({
-  userId: z.string().min(1),
-  email: z.string().email(),
+  userId: z.string().optional(),
+  email: z.string().email().optional(),
   fullName: z.string().optional().default('Creator'),
   brandName: z.string().optional().default('ATELIER Studio'),
   role: z.enum(['USER', 'ADMIN']).default('USER'),
-  accessToken: z.string().optional(),
+  accessToken: z.string().min(1, 'Verified session token is required.'),
 });
 
 /**
  * Generates a unique backend Login Session ID (USR-... or ADM-...) on every new login
- * and persists it to server telemetry.
+ * strictly from a verified Supabase access token and persists it to server telemetry.
  */
 export const issueLoginSessionIdServerFn = createServerFn({ method: 'POST' })
   .validator((data: unknown) => issueLoginSessionSchema.parse(data))
   .handler(async ({ data }) => {
-    let resolvedUserId = data.userId;
-    let resolvedEmail = data.email.trim().toLowerCase();
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) {
+      throw new Error('Unauthorized: invalid or expired session token.');
+    }
+    const resolvedUserId = verified.id;
+    const resolvedEmail = verified.email;
 
-    if (data.accessToken) {
-      const verified = await verifySupabaseAccessToken(data.accessToken);
-      if (verified) {
-        resolvedUserId = verified.id;
-        resolvedEmail = verified.email;
-      }
+    let isActiveAdmin = false;
+    if (data.role === 'ADMIN') {
+      const dbAdmin = await supabaseRest<Array<{ id: string; role?: string; status?: string }>>(
+        `admin_users?email=eq.${encodeURIComponent(resolvedEmail)}&status=eq.active&select=id,role,status&limit=1`
+      );
+      const row = dbAdmin.ok && Array.isArray(dbAdmin.data) ? dbAdmin.data[0] : undefined;
+      isActiveAdmin = Boolean(row && (!row.role || row.role === 'owner' || row.role === 'admin'));
     }
 
-    const effectiveRole =
-      data.role === 'ADMIN' && isAllowedAdminEmail(resolvedEmail) ? 'ADMIN' : 'USER';
+    const effectiveRole = data.role === 'ADMIN' && isActiveAdmin ? 'ADMIN' : 'USER';
     const prefix = effectiveRole === 'ADMIN' ? 'ADM' : 'USR';
     const rawId = crypto.randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase();
     const loginSessionId = `${prefix}-${rawId}`;

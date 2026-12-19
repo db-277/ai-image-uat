@@ -12,13 +12,13 @@
   },
   "env": {
     "staging": {
-      "name": "atelier-platform-staging",
+      "name": "ai-image-uat-staging",
       "vars": {
         "VITE_ENABLE_DEMO_AUTH": "false"
       }
     },
     "production": {
-      "name": "atelier-platform-production",
+      "name": "ai-image-uat-production",
       "vars": {
         "VITE_ENABLE_DEMO_AUTH": "false"
       }
