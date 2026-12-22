@@ -33,7 +33,10 @@ import {
   RESOLUTION_OPTIONS,
   type GenderOption,
 } from '../../lib/ai-models';
-import { runCatalogShootServerFn } from '../../lib/server/generation';
+import {
+  runCatalogShootServerFn,
+  runColorwayVariantServerFn,
+} from '../../lib/server/generation';
 import { CreateModelModal, type StudioModelItem } from '../../components/studio/CreateModelModal';
 import { GenerateLocationModal } from '../../components/studio/GenerateLocationModal';
 import { SelectField } from '../../components/ui/SelectField';
@@ -315,6 +318,11 @@ export function CreationEngine() {
   } | null>(null);
   const [showFlatlayCompare, setShowFlatlayCompare] = useState(false);
   const [marketplacePack, setMarketplacePack] = useState<MarketplacePackResult[]>([]);
+  const [colorwayVariants, setColorwayVariants] = useState<
+    Array<{ id: string; colorName: string; image: string }>
+  >([]);
+  const [customColorway, setCustomColorway] = useState('');
+  const [isGeneratingColorway, setIsGeneratingColorway] = useState(false);
   const [brandTwin, setBrandTwin] = useState<BrandTwinProfile>(() => readBrandTwin());
   const isBrandTwinLocked = brandTwin.twinEnabled;
   const BRAND_TWIN_LOCK_MSG = 'House Brand Twin is active — deactivate to browse the full catalog.';
@@ -691,6 +699,54 @@ export function CreationEngine() {
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleGenerateColorway = async (targetColor: string) => {
+    const cleanColor = targetColor.trim();
+    if (!generatedOutput || !generatedOutput.image.startsWith('data:')) {
+      toast.error('Generate a shoot image first to create colorway variants.');
+      return;
+    }
+    if (cleanColor.length < 2) {
+      toast.error('Enter a target color name (e.g., Burgundy, Ivory, Navy Blue).');
+      return;
+    }
+    if (creditBalance < creditCost) {
+      toast.error('Not enough credits for a colorway variant.');
+      return;
+    }
+    const accessToken = tokenStorage.getAccessToken() || undefined;
+    setIsGeneratingColorway(true);
+    try {
+      const res = await runColorwayVariantServerFn({
+        data: {
+          sourceImageDataUrl: generatedOutput.image,
+          targetColor: cleanColor,
+          productName: garmentTitle.trim() || effectiveCategory,
+          category: effectiveCategory,
+          aspectRatio,
+          resolution,
+          accessToken,
+          idempotencyKey: crypto.randomUUID(),
+        },
+      });
+      if (!res.ok || !res.renderImage) {
+        toast.error(res.error || 'Could not generate colorway variant.');
+        return;
+      }
+      setColorwayVariants((prev) => [
+        { id: res.jobId, colorName: res.colorName, image: res.renderImage! },
+        ...prev,
+      ]);
+      const nextBalance = Math.max(0, creditBalance - (res.creditsCharged || creditCost));
+      updateCreditBalance(nextBalance);
+      setCustomColorway('');
+      toast.success(`${cleanColor} colorway generated!`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Colorway generation failed.');
+    } finally {
+      setIsGeneratingColorway(false);
+    }
   };
 
   const handleGenerate = async () => {
@@ -1579,6 +1635,87 @@ export function CreationEngine() {
                     <Download className="h-3.5 w-3.5" />
                     Download {resolution}
                   </button>
+                </div>
+
+                <div className="space-y-2.5 rounded-xl border border-zinc-200 bg-zinc-50 p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-zinc-600">
+                      1-CLICK COLORWAY VARIANTS ({creditCost} Cr)
+                    </span>
+                    <span className="text-[10px] text-zinc-500">Same pose &amp; lighting</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      { name: 'Ivory', hex: '#F5F2EB' },
+                      { name: 'Jet Black', hex: '#18181B' },
+                      { name: 'Navy Blue', hex: '#1E3A5F' },
+                      { name: 'Emerald Green', hex: '#0F5C4A' },
+                      { name: 'Burgundy', hex: '#6B1D2A' },
+                      { name: 'Camel', hex: '#B88B5A' },
+                    ].map((swatch) => (
+                      <button
+                        key={swatch.name}
+                        type="button"
+                        disabled={isGeneratingColorway}
+                        onClick={() => void handleGenerateColorway(swatch.name)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-white px-2.5 py-1 text-[10px] font-medium text-zinc-800 transition-colors hover:border-zinc-900 disabled:opacity-50"
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full border border-zinc-300"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                        {swatch.name}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={customColorway}
+                      onChange={(e) => setCustomColorway(e.target.value)}
+                      placeholder="Custom color (e.g., Dusty Rose, Sage)"
+                      className="h-8 flex-1 rounded-lg border border-zinc-200 bg-white px-2.5 text-[11px] text-zinc-900 outline-none focus:border-zinc-900"
+                    />
+                    <button
+                      type="button"
+                      disabled={isGeneratingColorway || customColorway.trim().length < 2}
+                      onClick={() => void handleGenerateColorway(customColorway)}
+                      className="inline-flex h-8 items-center gap-1 rounded-lg bg-zinc-900 px-3 text-[11px] font-semibold text-white hover:bg-zinc-800 disabled:opacity-50"
+                    >
+                      {isGeneratingColorway ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        'Apply'
+                      )}
+                    </button>
+                  </div>
+                  {colorwayVariants.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2 pt-1">
+                      {colorwayVariants.map((cv) => (
+                        <button
+                          key={cv.id}
+                          type="button"
+                          onClick={() =>
+                            setGeneratedOutput({
+                              id: cv.id,
+                              title: `${generatedOutput.title} (${cv.colorName})`,
+                              image: cv.image,
+                            })
+                          }
+                          className="overflow-hidden rounded-lg border border-zinc-200 bg-white text-left hover:border-zinc-900"
+                        >
+                          <img
+                            src={cv.image}
+                            alt={cv.colorName}
+                            className="h-20 w-full object-cover object-top"
+                          />
+                          <div className="truncate px-1.5 py-1 text-[9px] font-semibold text-zinc-800">
+                            {cv.colorName}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {marketplacePack.length > 0 && (

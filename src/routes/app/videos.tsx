@@ -33,6 +33,26 @@ import {
   type ReelSceneItem,
   type VideoRenderJob,
 } from '../../lib/server/video-pipeline';
+import {
+  generateProductMotionVideoServerFn,
+  type MotionAspectRatio,
+  type MotionDurationSec,
+  type MotionPresetId,
+} from '../../lib/server/video-motion';
+
+const MOTION_PRESET_OPTIONS: Array<{
+  id: MotionPresetId;
+  label: string;
+  provider: string;
+  credits5s: number;
+  credits10s: number;
+}> = [
+  { id: 'turntable_360', label: '360° Product Orbit', provider: 'Luma Ray 2', credits5s: 8, credits10s: 15 },
+  { id: 'editorial_walk', label: 'On-Model Runway Walk', provider: 'Kling Pro', credits5s: 10, credits10s: 18 },
+  { id: 'dolly_zoom', label: 'Slow Dolly Reveal', provider: 'Runway Gen-4 Turbo', credits5s: 6, credits10s: 11 },
+  { id: 'fabric_breeze', label: 'Fabric Breeze & Drape', provider: 'Kling Pro', credits5s: 10, credits10s: 18 },
+  { id: 'macro_sparkle', label: 'Macro Light Sweep', provider: 'Luma Ray 2', credits5s: 8, credits10s: 15 },
+];
 
 export const Route = createFileRoute('/app/videos')({ component: VideoStudio });
 
@@ -110,6 +130,20 @@ export function VideoStudio() {
   const [jobs, setJobs] = useState<VideoRenderJob[]>([]);
   const [activeRenderedJob, setActiveRenderedJob] = useState<VideoRenderJob | null>(null);
   const [isLoadingJobs, setIsLoadingJobs] = useState(true);
+
+  // Real AI Motion Video (fal.ai routing)
+  const [motionPresetId, setMotionPresetId] = useState<MotionPresetId>('turntable_360');
+  const [motionAspectRatio, setMotionAspectRatio] = useState<MotionAspectRatio>('9:16');
+  const [motionDurationSec, setMotionDurationSec] = useState<MotionDurationSec>(5);
+  const [motionDirection, setMotionDirection] = useState('');
+  const [isSubmittingMotion, setIsSubmittingMotion] = useState(false);
+  const [lastMotionJob, setLastMotionJob] = useState<{
+    jobId: string;
+    requestId: string | null;
+    provider: string;
+    aspectRatio: string;
+    durationSec: number;
+  } | null>(null);
 
   const totalDurationSec = useMemo(
     () => scenes.reduce((sum, s) => sum + s.durationSec, 0),
@@ -279,6 +313,58 @@ export function VideoStudio() {
     }
   };
 
+  const handleGenerateMotionClip = async () => {
+    const sourceUrl = activeStageScene?.imageUrl;
+    if (!sourceUrl) {
+      toast.error('Select a scene image first.');
+      return;
+    }
+    if (!supabase) {
+      toast.error('Please sign in to generate AI motion video.');
+      return;
+    }
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) {
+      toast.error('Session expired. Please sign in again.');
+      return;
+    }
+    setIsSubmittingMotion(true);
+    try {
+      const res = await generateProductMotionVideoServerFn({
+        data: {
+          accessToken: token,
+          sourceImageUrl: sourceUrl,
+          presetId: motionPresetId,
+          aspectRatio: motionAspectRatio,
+          durationSec: motionDurationSec,
+          customDirection: motionDirection.trim(),
+        },
+      });
+      if (!res.ok) {
+        toast.error(res.error || 'Could not queue AI motion video.');
+        return;
+      }
+      if (typeof res.totalCreditsAfter === 'number') {
+        updateCreditBalance(res.totalCreditsAfter);
+      }
+      setLastMotionJob({
+        jobId: res.jobId,
+        requestId: res.requestId,
+        provider: res.pricing.providerLabel,
+        aspectRatio: res.aspectRatio,
+        durationSec: res.durationSec,
+      });
+      toast.success(
+        `AI Motion clip queued via ${res.pricing.providerLabel} (${res.durationSec}s, ${res.aspectRatio}).`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to queue AI motion video.');
+    } finally {
+      setIsSubmittingMotion(false);
+    }
+  };
+
   // Current caption snippet for live stage preview
   const words = script.trim().split(/\s+/).filter(Boolean);
   const wordWindowStart = isPlayingPreview
@@ -318,6 +404,115 @@ export function VideoStudio() {
             </>
           )}
         </button>
+      </div>
+
+      {/* Real AI Motion Product Videography (fal.ai) */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
+              AI PRODUCT MOTION · FAL.AI GATEWAY
+            </p>
+            <h2 className="mt-1 text-base font-semibold text-zinc-900">
+              Image-to-Video Motion Generator
+            </h2>
+            <p className="mt-0.5 text-xs text-zinc-500">
+              Turns the active scene image into real motion video routed to Luma Ray 2, Kling Pro, or Runway Gen-4 Turbo.
+            </p>
+          </div>
+          {(() => {
+            const activeMeta =
+              MOTION_PRESET_OPTIONS.find((p) => p.id === motionPresetId) || MOTION_PRESET_OPTIONS[0];
+            const credits = motionDurationSec === 10 ? activeMeta.credits10s : activeMeta.credits5s;
+            return (
+              <button
+                type="button"
+                disabled={isSubmittingMotion}
+                onClick={() => void handleGenerateMotionClip()}
+                className="inline-flex items-center gap-2 rounded-lg bg-zinc-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800 disabled:opacity-50"
+              >
+                {isSubmittingMotion ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" /> Queuing…
+                  </>
+                ) : (
+                  <>
+                    <Film size={14} /> Generate Motion ({credits} Cr)
+                  </>
+                )}
+              </button>
+            );
+          })()}
+        </div>
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              Motion Preset
+            </label>
+            <select
+              value={motionPresetId}
+              onChange={(e) => setMotionPresetId(e.target.value as MotionPresetId)}
+              className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs text-zinc-900 outline-none focus:border-zinc-900"
+            >
+              {MOTION_PRESET_OPTIONS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label} ({p.provider})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              Aspect Ratio
+            </label>
+            <select
+              value={motionAspectRatio}
+              onChange={(e) => setMotionAspectRatio(e.target.value as MotionAspectRatio)}
+              className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs text-zinc-900 outline-none focus:border-zinc-900"
+            >
+              <option value="9:16">9:16 (Reels / Shorts)</option>
+              <option value="4:5">4:5 (Instagram / Meta Feed)</option>
+              <option value="1:1">1:1 (Marketplace PDP)</option>
+              <option value="16:9">16:9 (Website Banner / YouTube)</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              Duration
+            </label>
+            <select
+              value={motionDurationSec}
+              onChange={(e) => setMotionDurationSec(Number(e.target.value) as MotionDurationSec)}
+              className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs text-zinc-900 outline-none focus:border-zinc-900"
+            >
+              <option value={5}>5 seconds</option>
+              <option value={10}>10 seconds</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-[11px] font-medium text-zinc-600">
+              Optional Camera Note
+            </label>
+            <input
+              type="text"
+              value={motionDirection}
+              onChange={(e) => setMotionDirection(e.target.value)}
+              placeholder="e.g., slow smooth tilt up"
+              className="h-9 w-full rounded-lg border border-zinc-200 bg-zinc-50 px-2.5 text-xs text-zinc-900 outline-none focus:border-zinc-900"
+            />
+          </div>
+        </div>
+
+        {lastMotionJob && (
+          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-900">
+            Queued <strong>{lastMotionJob.jobId}</strong> via <strong>{lastMotionJob.provider}</strong> ({lastMotionJob.durationSec}s · {lastMotionJob.aspectRatio})
+            {lastMotionJob.requestId ? ` · Request ID: ${lastMotionJob.requestId}` : ''}
+          </div>
+        )}
       </div>
 
       {/* 3-Pane Instagram-Style Editor Workspace */}
