@@ -1768,7 +1768,8 @@ export function CreationEngine() {
               </div>
             ) : (
               <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[12px] text-zinc-600">
-                Model: <strong className="text-zinc-900">{selectedModel.name}</strong> · Backdrop:{' '}
+                Model:{' '}
+                <strong className="text-zinc-900">{selectedModel.name}</strong> · Backdrop:{' '}
                 <strong className="text-zinc-900">{backdrop}</strong>
               </div>
             )}
