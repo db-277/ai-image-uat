@@ -16,6 +16,13 @@ import {
   compileIntelligentPrompt,
   type ReferenceMatchMode,
 } from './prompt-intelligence';
+import {
+  applyShootModeContract,
+  isProviderCircuitOpen,
+  recordProviderFailure,
+  recordProviderSuccess,
+  SHOOT_MODE_DESCRIPTORS,
+} from './model-gateway';
 import { persistGenerationToSupabase } from './admin-db';
 import {
   getSupabaseServerConfig,
@@ -231,6 +238,18 @@ async function callLiveImageApi(
     };
   }
 
+  if (isProviderCircuitOpen(primary.modelId)) {
+    return {
+      configured: Boolean(geminiKey),
+      imageUrl: null,
+      providerUsed: primary.label,
+      modelId: primary.modelId,
+      attempts,
+      providerCostUsdMicros: 0,
+      error: 'AI provider is temporarily cooling down after repeated errors. Please retry shortly.',
+    };
+  }
+
   // Google Gemini Image Models (via Google AI Studio GEMINI_API_KEY)
   if (geminiKey) {
     const parts: Array<
@@ -344,6 +363,9 @@ async function callLiveImageApi(
           const imgPart = json.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
           const mime = imgPart?.inlineData?.mimeType || 'image/png';
           const imageUrl = validateProviderImageOutput(mime, imgPart?.inlineData?.data);
+          if (imageUrl) {
+            recordProviderSuccess(primary.modelId);
+          }
 
           const attempt = buildRedactedAttemptRecord({
             modelId: candidate.modelId,
@@ -556,6 +578,11 @@ const generateCatalogInputSchema = z.object({
   primaryGarmentLabel: z.string().optional().default(''),
   extraGarmentDataUrls: z.array(z.string()).max(3).optional().default([]),
   extraGarmentLabels: z.array(z.string()).max(3).optional().default([]),
+  shootMode: z
+    .enum(['on_model', 'product_studio', 'white_cutout', 'ghost_mannequin'])
+    .optional()
+    .default('on_model'),
+  productStagingStyle: z.string().max(64).optional().default('marble-podium'),
   autoPromptMode: z.boolean().optional().default(false),
   garmentDescription: z.string().max(500).optional().default(''),
   oneLineComment: z.string().max(400).optional().default(''),
@@ -985,6 +1012,22 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       prompt = buildBackendEnhancedShootPrompt(data, analyzedPieces);
     }
 
+    prompt = applyShootModeContract({
+      shootMode: data.shootMode,
+      basePrompt:
+        data.shootMode === 'on_model'
+          ? prompt
+          : data.autoPromptMode
+            ? data.oneLineComment
+            : data.additionalPrompt,
+      productName: data.productName,
+      category: data.category,
+      aspectRatio: data.aspectRatio,
+      productStagingStyle: data.productStagingStyle,
+    });
+
+    const modeMeta = SHOOT_MODE_DESCRIPTORS[data.shootMode];
+
     const labeledPrimary: LabeledImageInput | undefined = parsedGarment
       ? { ...parsedGarment, label: analyzedPieces[0]?.label }
       : undefined;
@@ -1029,6 +1072,9 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
     }
 
     const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
+    if (!succeeded && apiResult.configured) {
+      recordProviderFailure(apiResult.modelId);
+    }
     await persistCatalogShootRecord({
       jobId,
       traceId,
@@ -1054,6 +1100,7 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       prompt,
       promptSource,
       learnedSignals,
+      shootMode: modeMeta.id,
     };
   });
 

@@ -288,6 +288,10 @@ export function CreationEngine() {
   const [aspectRatio, setAspectRatio] = useState('3:4');
   const [resolution, setResolution] = useState<'1K' | '2K' | '4K'>('2K');
   const [additionalPrompt, setAdditionalPrompt] = useState('');
+  const [shootMode, setShootMode] = useState<
+    'on_model' | 'product_studio' | 'white_cutout' | 'ghost_mannequin'
+  >('on_model');
+  const [productStagingStyle, setProductStagingStyle] = useState('marble-podium');
   const [autoPromptMode, setAutoPromptMode] = useState(false);
   const [garmentDescription, setGarmentDescription] = useState('');
   const [oneLineComment, setOneLineComment] = useState('');
@@ -494,6 +498,8 @@ export function CreationEngine() {
         extraGarmentLabels: extraGarments
           .filter((g) => g.image.startsWith('data:'))
           .map((g) => g.label.trim()),
+        shootMode,
+        productStagingStyle,
         autoPromptMode,
         garmentDescription: autoPromptMode ? garmentDescription.trim() : '',
         oneLineComment: autoPromptMode ? oneLineComment.trim() : '',
@@ -1043,6 +1049,65 @@ export function CreationEngine() {
                 <BrandTwinLockTooltip offset="mb-2" />
               </div>
             </div>
+
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[11px] font-semibold text-zinc-800">
+                  Shoot Mode
+                </label>
+                <span className="text-[10px] text-zinc-500">
+                  {shootMode === 'on_model'
+                    ? 'AI model wears your garment'
+                    : shootMode === 'product_studio'
+                      ? 'No model — commercial lifestyle staging'
+                      : shootMode === 'white_cutout'
+                        ? 'No model — pure white #FFFFFF marketplace packshot'
+                        : 'No model — invisible mannequin reconstruction'}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {(
+                  [
+                    { id: 'on_model', label: 'On-Model' },
+                    { id: 'product_studio', label: 'Product Studio' },
+                    { id: 'white_cutout', label: 'White Cutout' },
+                    { id: 'ghost_mannequin', label: 'Ghost Mannequin' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setShootMode(m.id)}
+                    className={`rounded-xl border px-3 py-2 text-[11px] font-semibold transition-colors ${
+                      shootMode === m.id
+                        ? 'border-zinc-900 bg-zinc-900 text-white'
+                        : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-400 hover:bg-white'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {shootMode === 'product_studio' && (
+              <div>
+                <label className="mb-1.5 block text-[11px] font-medium text-zinc-600">
+                  Staging Surface &amp; Style
+                </label>
+                <SelectField
+                  value={productStagingStyle}
+                  onChange={(e) => setProductStagingStyle(e.target.value)}
+                >
+                  <option value="marble-podium">Minimalist Marble Podium</option>
+                  <option value="travertine-plinth">Warm Travertine Plinth</option>
+                  <option value="daylight-linen">Soft Daylight Linen</option>
+                  <option value="water-reflection">Mirror / Water Reflection</option>
+                  <option value="vanity-tabletop">Luxury Vanity Tabletop</option>
+                  <option value="shadow-wall">Editorial Shadow Wall</option>
+                </SelectField>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="group relative">
