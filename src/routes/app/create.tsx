@@ -482,7 +482,14 @@ export function CreationEngine() {
     const accessToken = tokenStorage.getAccessToken() || undefined;
 
     setStageLabel(
-      params.stagePrefix || `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`
+      params.stagePrefix ||
+        (shootMode === 'product_studio'
+          ? 'Staging product in commercial scene…'
+          : shootMode === 'white_cutout'
+            ? 'Creating pure-white marketplace cutout…'
+            : shootMode === 'ghost_mannequin'
+              ? 'Reconstructing ghost mannequin…'
+              : `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`)
     );
 
     const shootRes = await runCatalogShootServerFn({

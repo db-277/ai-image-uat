@@ -51,7 +51,7 @@ import {
   setServerUserBalance,
 } from './telemetry-store';
 
-const GEMINI_TIMEOUT_MS = 45_000;
+const GEMINI_TIMEOUT_MS = 28_000;
 const MAX_RETRYABLE_ATTEMPTS = 2;
 
 function mapSafeProviderError(status: number): string {
@@ -975,16 +975,18 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       };
     }
 
-    const analyzedPieces = await analyzeUploadedGarments({
-      primary: parsedGarment,
-      primaryHint: (
-        data.garmentDescription ||
-        data.primaryGarmentLabel ||
-        `${data.category} — ${data.productName}`
-      ).trim(),
-      extras: parsedExtraGarments,
-      extraHints: data.extraGarmentLabels || [],
-    });
+    const analyzedPieces = data.autoPromptMode
+      ? []
+      : await analyzeUploadedGarments({
+          primary: parsedGarment,
+          primaryHint: (
+            data.garmentDescription ||
+            data.primaryGarmentLabel ||
+            `${data.category} — ${data.productName}`
+          ).trim(),
+          extras: parsedExtraGarments,
+          extraHints: data.extraGarmentLabels || [],
+        });
 
     let prompt: string;
     let promptSource: 'gemini-flash' | 'deterministic' | 'studio-manual' = 'studio-manual';

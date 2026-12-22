@@ -172,7 +172,7 @@ export async function compileIntelligentPrompt(
           'Content-Type': 'application/json',
           'x-goog-api-key': geminiKey,
         },
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(6000),
         body: JSON.stringify({
           contents: [{ parts }],
           generationConfig: {
