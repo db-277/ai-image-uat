@@ -35,6 +35,7 @@ import {
 } from '../../lib/server/video-pipeline';
 import {
   generateProductMotionVideoServerFn,
+  pollProductMotionVideoServerFn,
   type MotionAspectRatio,
   type MotionDurationSec,
   type MotionPresetId,
@@ -140,6 +141,10 @@ export function VideoStudio() {
   const [lastMotionJob, setLastMotionJob] = useState<{
     jobId: string;
     requestId: string | null;
+    statusUrl: string | null;
+    responseUrl: string | null;
+    status: string;
+    videoUrl: string | null;
     provider: string;
     aspectRatio: string;
     durationSec: number;
@@ -351,6 +356,10 @@ export function VideoStudio() {
       setLastMotionJob({
         jobId: res.jobId,
         requestId: res.requestId,
+        statusUrl: res.statusUrl,
+        responseUrl: res.responseUrl,
+        status: 'IN_QUEUE',
+        videoUrl: null,
         provider: res.pricing.providerLabel,
         aspectRatio: res.aspectRatio,
         durationSec: res.durationSec,
@@ -364,6 +373,58 @@ export function VideoStudio() {
       setIsSubmittingMotion(false);
     }
   };
+
+  // Poll active fal.ai motion job until COMPLETED or FAILED
+  useEffect(() => {
+    const statusUrl = lastMotionJob?.statusUrl;
+    if (!statusUrl || !lastMotionJob || lastMotionJob.videoUrl || lastMotionJob.status === 'FAILED') {
+      return;
+    }
+    let cancelled = false;
+    let attempts = 0;
+
+    const timer = window.setInterval(() => {
+      attempts += 1;
+      if (attempts > 40 || cancelled) {
+        window.clearInterval(timer);
+        return;
+      }
+      void (async () => {
+        if (!supabase) return;
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token || cancelled) return;
+
+        const poll = await pollProductMotionVideoServerFn({
+          data: {
+            accessToken: token,
+            statusUrl,
+            responseUrl: lastMotionJob.responseUrl || undefined,
+          },
+        });
+        if (cancelled) return;
+        if (!poll.ok) {
+          setLastMotionJob((prev) => (prev ? { ...prev, status: 'FAILED' } : prev));
+          window.clearInterval(timer);
+          return;
+        }
+        if (poll.status === 'COMPLETED' && poll.videoUrl) {
+          setLastMotionJob((prev) =>
+            prev ? { ...prev, status: 'COMPLETED', videoUrl: poll.videoUrl } : prev
+          );
+          toast.success('AI Motion video ready! Preview & download below.');
+          window.clearInterval(timer);
+        } else {
+          setLastMotionJob((prev) => (prev ? { ...prev, status: poll.status } : prev));
+        }
+      })();
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [lastMotionJob?.statusUrl, lastMotionJob?.responseUrl, lastMotionJob?.videoUrl, lastMotionJob?.status]);
 
   // Current caption snippet for live stage preview
   const words = script.trim().split(/\s+/).filter(Boolean);
@@ -508,9 +569,43 @@ export function VideoStudio() {
         </div>
 
         {lastMotionJob && (
-          <div className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2 text-[11px] text-emerald-900">
-            Queued <strong>{lastMotionJob.jobId}</strong> via <strong>{lastMotionJob.provider}</strong> ({lastMotionJob.durationSec}s · {lastMotionJob.aspectRatio})
-            {lastMotionJob.requestId ? ` · Request ID: ${lastMotionJob.requestId}` : ''}
+          <div className="mt-3 space-y-2.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-[11px] text-zinc-800">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <strong>{lastMotionJob.jobId}</strong> · {lastMotionJob.provider} ({lastMotionJob.durationSec}s · {lastMotionJob.aspectRatio})
+                {lastMotionJob.requestId ? ` · ID: ${lastMotionJob.requestId}` : ''}
+              </div>
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                  lastMotionJob.status === 'COMPLETED'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : lastMotionJob.status === 'FAILED'
+                      ? 'bg-rose-100 text-rose-800'
+                      : 'bg-amber-100 text-amber-800'
+                }`}
+              >
+                {lastMotionJob.status}
+              </span>
+            </div>
+            {lastMotionJob.videoUrl && (
+              <div className="space-y-2">
+                <video
+                  src={lastMotionJob.videoUrl}
+                  controls
+                  playsInline
+                  className="max-h-72 w-full rounded-lg border border-zinc-200 bg-black object-contain"
+                />
+                <a
+                  href={lastMotionJob.videoUrl}
+                  download={`atelier-motion-${lastMotionJob.jobId}.mp4`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-zinc-800"
+                >
+                  <Download size={12} /> Download MP4
+                </a>
+              </div>
+            )}
           </div>
         )}
       </div>

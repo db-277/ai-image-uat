@@ -239,3 +239,114 @@ export const generateProductMotionVideoServerFn = createServerFn({ method: 'POST
       };
     }
   });
+
+const pollMotionVideoSchema = z.object({
+  accessToken: z.string().min(1),
+  statusUrl: z.string().url(),
+  responseUrl: z.string().url().optional(),
+});
+
+function isAllowedFalQueueUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && parsed.hostname === 'queue.fal.run';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Polls an active fal.ai queue job for status and returns the finished MP4 URL once COMPLETED.
+ * Strictly validates that queue URLs resolve to https://queue.fal.run to prevent SSRF.
+ */
+export const pollProductMotionVideoServerFn = createServerFn({ method: 'POST' })
+  .validator((data: unknown) => pollMotionVideoSchema.parse(data))
+  .handler(async ({ data }) => {
+    const verified = await verifySupabaseAccessToken(data.accessToken);
+    if (!verified) {
+      return { ok: false as const, status: 'UNAUTHORIZED' as const, error: 'Unauthorized: invalid or expired session.' };
+    }
+
+    if (!isAllowedFalQueueUrl(data.statusUrl) || (data.responseUrl && !isAllowedFalQueueUrl(data.responseUrl))) {
+      return { ok: false as const, status: 'INVALID_URL' as const, error: 'Blocked non-fal.ai status URL.' };
+    }
+
+    const falKey = process.env.FAL_KEY?.trim();
+    if (!falKey) {
+      return { ok: false as const, status: 'UNCONFIGURED' as const, error: 'FAL_KEY is not configured on the server.' };
+    }
+
+    try {
+      const statusResp = await fetch(data.statusUrl, {
+        method: 'GET',
+        headers: { Authorization: `Key ${falKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!statusResp.ok) {
+        return {
+          ok: false as const,
+          status: 'ERROR' as const,
+          error: `fal.ai status check failed (HTTP ${statusResp.status}).`,
+        };
+      }
+
+      const statusJson = (await statusResp.json()) as {
+        status?: 'IN_QUEUE' | 'IN_PROGRESS' | 'COMPLETED' | string;
+        response_url?: string;
+        error?: string;
+      };
+
+      if (statusJson.status !== 'COMPLETED') {
+        return {
+          ok: true as const,
+          status: (statusJson.status || 'IN_PROGRESS') as string,
+          videoUrl: null,
+        };
+      }
+
+      const fetchUrl =
+        data.responseUrl ||
+        (statusJson.response_url && isAllowedFalQueueUrl(statusJson.response_url)
+          ? statusJson.response_url
+          : null);
+
+      if (!fetchUrl) {
+        return {
+          ok: false as const,
+          status: 'ERROR' as const,
+          error: 'Completed job did not return a valid fal.ai response URL.',
+        };
+      }
+
+      const resultResp = await fetch(fetchUrl, {
+        method: 'GET',
+        headers: { Authorization: `Key ${falKey}` },
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!resultResp.ok) {
+        return {
+          ok: false as const,
+          status: 'ERROR' as const,
+          error: `fal.ai result fetch failed (HTTP ${resultResp.status}).`,
+        };
+      }
+
+      const resultJson = (await resultResp.json()) as {
+        video?: { url?: string };
+        output?: { url?: string };
+      };
+      const videoUrl = resultJson.video?.url || resultJson.output?.url || null;
+
+      return {
+        ok: true as const,
+        status: 'COMPLETED' as const,
+        videoUrl,
+      };
+    } catch (err) {
+      return {
+        ok: false as const,
+        status: 'ERROR' as const,
+        error: err instanceof Error ? err.message : 'Status poll failed.',
+      };
+    }
+  });

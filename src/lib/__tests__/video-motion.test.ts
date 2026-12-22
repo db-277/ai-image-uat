@@ -21,6 +21,7 @@ import {
   estimateMotionVideoPricing,
   generateProductMotionVideoServerFn,
   MOTION_PRESETS,
+  pollProductMotionVideoServerFn,
 } from '../server/video-motion';
 
 describe('fal.ai Product Motion Video Gateway (Option 3)', () => {
@@ -80,5 +81,51 @@ describe('fal.ai Product Motion Video Gateway (Option 3)', () => {
     });
     expect(noKey.ok).toBe(false);
     expect(noKey.error).toMatch(/FAL_KEY is not configured/i);
+  });
+
+  it('blocks non-fal.ai SSRF URLs and returns videoUrl whenCOMPLETED', async () => {
+    vi.spyOn(supabaseAdmin, 'verifySupabaseAccessToken').mockResolvedValue({
+      id: 'user-1',
+      email: 'u@example.com',
+    });
+    process.env.FAL_KEY = 'test-fal-key';
+
+    const ssrf = await pollProductMotionVideoServerFn({
+      data: {
+        accessToken: 'good-token',
+        statusUrl: 'https://evil.internal/metadata',
+      },
+    });
+    expect(ssrf.ok).toBe(false);
+    expect(ssrf.status).toBe('INVALID_URL');
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'COMPLETED',
+          response_url: 'https://queue.fal.run/fal-ai/luma/requests/req-1',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    fetchSpy.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ video: { url: 'https://fal.media/files/out.mp4' } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const done = await pollProductMotionVideoServerFn({
+      data: {
+        accessToken: 'good-token',
+        statusUrl: 'https://queue.fal.run/fal-ai/luma/requests/req-1/status',
+      },
+    });
+    expect(done.ok).toBe(true);
+    expect(done.status).toBe('COMPLETED');
+    if (done.ok && done.status === 'COMPLETED') {
+      expect(done.videoUrl).toBe('https://fal.media/files/out.mp4');
+    }
   });
 });
