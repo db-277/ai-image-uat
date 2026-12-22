@@ -326,7 +326,7 @@ export function Creations() {
                       borderRadius: '4px',
                     }}
                   >
-                    {item.engine} · {item.resolution}
+                    {item.resolution}
                   </span>
                 </div>
 
@@ -349,7 +349,7 @@ export function Creations() {
                 <th style={{ padding: '12px', width: '40px' }}></th>
                 <th style={{ padding: '12px' }}>Look</th>
                 <th style={{ padding: '12px' }}>Category</th>
-                <th style={{ padding: '12px' }}>AI Engine</th>
+                <th style={{ padding: '12px' }}>Aspect Ratio</th>
                 <th style={{ padding: '12px' }}>Resolution</th>
                 <th style={{ padding: '12px' }}>Date</th>
                 <th style={{ padding: '12px', textAlign: 'right' }}>Action</th>
@@ -368,7 +368,7 @@ export function Creations() {
                     </div>
                   </td>
                   <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{item.category}</td>
-                  <td style={{ padding: '12px' }}>{item.engine}</td>
+                  <td style={{ padding: '12px' }}>{item.aspectRatio}</td>
                   <td style={{ padding: '12px', fontWeight: 600 }}>{item.resolution}</td>
                   <td style={{ padding: '12px', color: 'var(--text-muted)' }}>{item.date}</td>
                   <td style={{ padding: '12px', textAlign: 'right' }}>
@@ -456,8 +456,8 @@ export function Creations() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', margin: '18px 0' }}>
                   <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '6px' }}>
-                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>SYNTHESIS ENGINE</span>
-                    <strong style={{ fontSize: '12px' }}>{activeLightboxItem.engine}</strong>
+                    <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>ASPECT RATIO</span>
+                    <strong style={{ fontSize: '12px' }}>{activeLightboxItem.aspectRatio}</strong>
                   </div>
                   <div style={{ background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '6px' }}>
                     <span style={{ fontSize: '10px', color: 'var(--text-muted)', display: 'block' }}>RESOLUTION</span>
