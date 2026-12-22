@@ -1610,7 +1610,7 @@ export function CreationEngine() {
                   <Loader2 className="h-7 w-7 animate-spin text-zinc-900" />
                   <p className="mt-3 text-[13px] font-medium text-zinc-900">{stageLabel}</p>
                   <p className="mt-1 text-[11px] text-zinc-500">
-                    {selectedEngine.name} · {resolution} · {aspectRatio}
+                    {resolution} · {aspectRatio}
                   </p>
                 </div>
               )}
@@ -1768,8 +1768,7 @@ export function CreationEngine() {
               </div>
             ) : (
               <div className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[12px] text-zinc-600">
-                Engine: <strong className="text-zinc-900">{selectedEngine.name}</strong> · Model:{' '}
-                <strong className="text-zinc-900">{selectedModel.name}</strong> · Backdrop:{' '}
+                Model: <strong className="text-zinc-900">{selectedModel.name}</strong> · Backdrop:{' '}
                 <strong className="text-zinc-900">{backdrop}</strong>
               </div>
             )}
