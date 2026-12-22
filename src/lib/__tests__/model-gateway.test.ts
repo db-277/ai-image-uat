@@ -14,24 +14,10 @@ describe('Enterprise AI Model Gateway (Stage A)', () => {
     resetModelGatewayCircuitsForTests();
   });
 
-  it('exposes complete mode descriptors for all 4 Fashion & Lifestyle shoot modes', () => {
+  it('exposes complete mode descriptors for all 3 Fashion & Lifestyle shoot modes', () => {
     expect(SHOOT_MODE_DESCRIPTORS.on_model.requiresModel).toBe(true);
     expect(SHOOT_MODE_DESCRIPTORS.product_studio.requiresModel).toBe(false);
-    expect(SHOOT_MODE_DESCRIPTORS.white_cutout.requiresModel).toBe(false);
     expect(SHOOT_MODE_DESCRIPTORS.ghost_mannequin.requiresModel).toBe(false);
-  });
-
-  it('enforces pure white #FFFFFF and zero people for white_cutout mode', () => {
-    const prompt = applyShootModeContract({
-      shootMode: 'white_cutout',
-      basePrompt: 'ignored base',
-      productName: 'Leather Tote Bag',
-      category: 'Handbag',
-      aspectRatio: '1:1',
-    });
-    expect(prompt).toContain('#FFFFFF');
-    expect(prompt).toContain('PRODUCT LOCK (IMMUTABLE)');
-    expect(prompt).toContain('ZERO people or hands');
   });
 
   it('enforces invisible mannequin reconstruction for ghost_mannequin mode', () => {

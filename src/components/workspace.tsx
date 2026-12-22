@@ -215,7 +215,7 @@ export function Workspace() {
       }
     };
     void syncCredits();
-    const timer = setInterval(syncCredits, 10_000);
+    const timer = setInterval(syncCredits, 30_000);
     return () => {
       active = false;
       clearInterval(timer);

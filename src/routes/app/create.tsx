@@ -292,7 +292,7 @@ export function CreationEngine() {
   const [resolution, setResolution] = useState<'1K' | '2K' | '4K'>('2K');
   const [additionalPrompt, setAdditionalPrompt] = useState('');
   const [shootMode, setShootMode] = useState<
-    'on_model' | 'product_studio' | 'white_cutout' | 'ghost_mannequin'
+    'on_model' | 'product_studio' | 'ghost_mannequin'
   >('on_model');
   const [productStagingStyle, setProductStagingStyle] = useState('marble-podium');
   const [autoPromptMode, setAutoPromptMode] = useState(false);
@@ -485,11 +485,9 @@ export function CreationEngine() {
       params.stagePrefix ||
         (shootMode === 'product_studio'
           ? 'Staging product in commercial scene…'
-          : shootMode === 'white_cutout'
-            ? 'Creating pure-white marketplace cutout…'
-            : shootMode === 'ghost_mannequin'
-              ? 'Reconstructing ghost mannequin…'
-              : `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`)
+          : shootMode === 'ghost_mannequin'
+            ? 'Reconstructing ghost mannequin…'
+            : `Draping ${effectiveCategory.toLowerCase()} onto ${selectedModel.name}…`)
     );
 
     const shootRes = await runCatalogShootServerFn({
@@ -1123,17 +1121,14 @@ export function CreationEngine() {
                     ? 'AI model wears your garment'
                     : shootMode === 'product_studio'
                       ? 'No model — commercial lifestyle staging'
-                      : shootMode === 'white_cutout'
-                        ? 'No model — pure white #FFFFFF marketplace packshot'
-                        : 'No model — invisible mannequin reconstruction'}
+                      : 'No model — invisible mannequin reconstruction'}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     { id: 'on_model', label: 'On-Model' },
                     { id: 'product_studio', label: 'Product Studio' },
-                    { id: 'white_cutout', label: 'White Cutout' },
                     { id: 'ghost_mannequin', label: 'Ghost Mannequin' },
                   ] as const
                 ).map((m) => (

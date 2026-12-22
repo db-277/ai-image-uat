@@ -580,7 +580,7 @@ const generateCatalogInputSchema = z.object({
   extraGarmentDataUrls: z.array(z.string()).max(3).optional().default([]),
   extraGarmentLabels: z.array(z.string()).max(3).optional().default([]),
   shootMode: z
-    .enum(['on_model', 'product_studio', 'white_cutout', 'ghost_mannequin'])
+    .enum(['on_model', 'product_studio', 'ghost_mannequin'])
     .optional()
     .default('on_model'),
   productStagingStyle: z.string().max(64).optional().default('marble-podium'),

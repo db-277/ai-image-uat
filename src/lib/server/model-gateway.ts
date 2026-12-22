@@ -7,7 +7,6 @@
 export type StudioShootMode =
   | 'on_model'
   | 'product_studio'
-  | 'white_cutout'
   | 'ghost_mannequin';
 
 export interface ProductStagingPreset {
@@ -81,14 +80,6 @@ export const SHOOT_MODE_DESCRIPTORS: Record<StudioShootMode, ShootModeDescriptor
     estimatedCostUsdMicros: 35_000,
     timeoutMs: 40_000,
   },
-  white_cutout: {
-    id: 'white_cutout',
-    label: 'White Cutout',
-    shortDesc: 'Marketplace pure-white #FFFFFF background with realistic contact shadow.',
-    requiresModel: false,
-    estimatedCostUsdMicros: 25_000,
-    timeoutMs: 35_000,
-  },
   ghost_mannequin: {
     id: 'ghost_mannequin',
     label: 'Ghost Mannequin',
@@ -123,16 +114,6 @@ export function applyShootModeContract(params: {
   }
 
   const productLock = `PRODUCT LOCK (IMMUTABLE): Preserve the exact uploaded ${params.category} ("${params.productName}") — color, texture, stitching, material finish, print, logo, hardware, and silhouette with zero redesign or substitution.`;
-
-  if (mode === 'white_cutout') {
-    return [
-      'Commercial marketplace e-commerce packshot photography.',
-      productLock,
-      'BACKGROUND: Pure uniform solid white #FFFFFF (#FFFFFF, RGB 255,255,255) studio background suitable for Amazon, Myntra, Flipkart, and Shopify PDP compliance.',
-      'LIGHTING & SHADOW: Even softbox catalog lighting with crisp edge separation and one subtle, natural soft contact shadow directly beneath the product for realistic grounding. ZERO props, ZERO text, ZERO watermarks, ZERO people or hands.',
-      `COMPOSITION: Centered with balanced clean white margin on all four sides, full product visible, ${params.aspectRatio} aspect ratio, tack-sharp focus across the entire product.`,
-    ].join('\n\n');
-  }
 
   if (mode === 'ghost_mannequin') {
     return [
