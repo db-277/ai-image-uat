@@ -203,11 +203,20 @@ function AdminLayout() {
 
   const syncServerTelemetry = async () => {
     try {
-      const state = useAuthStore.getState();
+      let adminEmail = useAuthStore.getState().user?.email || '';
+      let accessToken = tokenStorage.getAccessToken() || undefined;
+      if (adminSupabase) {
+        const { data } = await adminSupabase.auth.getSession();
+        if (data.session?.access_token) {
+          accessToken = data.session.access_token;
+          adminEmail = data.session.user?.email || adminEmail;
+        }
+      }
+      if (!accessToken) return;
       const snapshot = await fetchAdminDashboardDataServerFn({
         data: {
-          adminEmail: state.user?.email || '',
-          accessToken: tokenStorage.getAccessToken() || undefined,
+          adminEmail,
+          accessToken,
         },
       });
       useAdminTelemetryStore.getState().hydrateFromServer(snapshot);
