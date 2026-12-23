@@ -583,7 +583,7 @@ const generateCatalogInputSchema = z.object({
     .enum(['on_model', 'product_studio', 'ghost_mannequin'])
     .optional()
     .default('on_model'),
-  productStagingStyle: z.string().max(64).optional().default('marble-podium'),
+  productStagingStyle: z.string().max(64).optional().default('hanger-boutique-wall'),
   autoPromptMode: z.boolean().optional().default(false),
   garmentDescription: z.string().max(500).optional().default(''),
   oneLineComment: z.string().max(400).optional().default(''),

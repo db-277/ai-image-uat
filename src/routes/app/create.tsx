@@ -294,7 +294,7 @@ export function CreationEngine() {
   const [shootMode, setShootMode] = useState<
     'on_model' | 'product_studio' | 'ghost_mannequin'
   >('on_model');
-  const [productStagingStyle, setProductStagingStyle] = useState('marble-podium');
+  const [productStagingStyle, setProductStagingStyle] = useState('hanger-boutique-wall');
   const [autoPromptMode, setAutoPromptMode] = useState(false);
   const [garmentDescription, setGarmentDescription] = useState('');
   const [oneLineComment, setOneLineComment] = useState('');
@@ -1157,12 +1157,17 @@ export function CreationEngine() {
                   value={productStagingStyle}
                   onChange={(e) => setProductStagingStyle(e.target.value)}
                 >
-                  <option value="marble-podium">Minimalist Marble Podium</option>
-                  <option value="travertine-plinth">Warm Travertine Plinth</option>
-                  <option value="daylight-linen">Soft Daylight Linen</option>
-                  <option value="water-reflection">Mirror / Water Reflection</option>
-                  <option value="vanity-tabletop">Luxury Vanity Tabletop</option>
-                  <option value="shadow-wall">Editorial Shadow Wall</option>
+                  <optgroup label="Apparel (Clothing)">
+                    <option value="hanger-boutique-wall">Minimalist Hanger / Boutique Wall</option>
+                    <option value="styled-linen-flatlay">Styled Linen Flat-Lay</option>
+                    <option value="folded-editorial-stack">Folded Editorial Stack</option>
+                  </optgroup>
+                  <optgroup label="Accessories, Jewelry &amp; Beauty">
+                    <option value="marble-podium">Minimalist Marble Podium</option>
+                    <option value="travertine-plinth">Warm Travertine Plinth</option>
+                    <option value="water-reflection">Mirror / Water Reflection</option>
+                    <option value="vanity-tabletop">Luxury Vanity Tabletop</option>
+                  </optgroup>
                 </SelectField>
               </div>
             )}

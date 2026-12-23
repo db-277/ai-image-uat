@@ -16,23 +16,37 @@ export interface ProductStagingPreset {
 }
 
 export const PRODUCT_STAGING_PRESETS: ProductStagingPreset[] = [
+  // Apparel-appropriate retail staging
+  {
+    id: 'hanger-boutique-wall',
+    label: 'Minimalist Hanger / Boutique Wall',
+    promptDirective:
+      'Garment neatly hung straight on a sleek minimalist natural oak wooden hanger (or brushed brass hook) against a clean warm textured plaster boutique wall with soft natural window daylight and crisp realistic shadows. Keep the full garment cleanly visible, centered, symmetrical, and wrinkle-free.',
+  },
+  {
+    id: 'styled-linen-flatlay',
+    label: 'Styled Linen Flat-Lay',
+    promptDirective:
+      'Clean top-down overhead flat-lay photography neatly styled on unbleached ivory linen fabric, gentle diffused north-facing window daylight, crisp straight folds and accurate garment silhouette.',
+  },
+  {
+    id: 'folded-editorial-stack',
+    label: 'Folded Editorial Stack',
+    promptDirective:
+      'Garment neatly and crisply folded on a smooth warm stone or oak boutique display table, soft directional daylight highlighting fabric texture, weave, and true color.',
+  },
+  // Accessories, Jewelry, Footwear & Beauty staging
   {
     id: 'marble-podium',
     label: 'Minimalist Marble Podium',
     promptDirective:
-      'Placed on a clean honed white-and-grey Carrara marble cylindrical podium, soft directional studio daylight, subtle specular reflection, luxury commercial depth.',
+      'Small accessory/beauty product placed upright on a clean honed white-and-grey Carrara marble cylindrical podium, soft directional studio daylight, subtle specular reflection, luxury commercial depth.',
   },
   {
     id: 'travertine-plinth',
     label: 'Warm Travertine Plinth',
     promptDirective:
       'Staged on a monolithic warm beige travertine stone plinth with crisp architectural sunlight shadow lines, editorial warm minimal aesthetic.',
-  },
-  {
-    id: 'daylight-linen',
-    label: 'Soft Daylight Linen',
-    promptDirective:
-      'Arranged naturally on softly draped unbleached ivory linen fabric, gentle north-facing window daylight, organic tactile high-craft styling.',
   },
   {
     id: 'water-reflection',
@@ -45,12 +59,6 @@ export const PRODUCT_STAGING_PRESETS: ProductStagingPreset[] = [
     label: 'Luxury Vanity Tabletop',
     promptDirective:
       'Positioned on a sleek brushed brass and warm stone vanity tabletop with tasteful minimalist lifestyle props kept out of focus in the background.',
-  },
-  {
-    id: 'shadow-wall',
-    label: 'Editorial Shadow Wall',
-    promptDirective:
-      'Presented against a clean chalk-white plaster backdrop with crisp diagonal botanical window shadow play, balanced commercial contrast.',
   },
 ];
 
