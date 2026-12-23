@@ -79,7 +79,6 @@ export const DEFAULT_PRODUCT_PLANS: ProductPlan[] = [
     features: [
       '130 Credits / month (₹7.68/Cr)',
       '4K Photoshoot Renders & Multi-Model Casting',
-      'Video & Reels Studio (9:16 15s Reels)',
       'Brand Kit & Catalog Creation History',
       'Buy Rollover Add-On Credits Anytime',
     ],
