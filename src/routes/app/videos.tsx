@@ -375,9 +375,13 @@ export function VideoStudio() {
   };
 
   // Poll active fal.ai motion job until COMPLETED or FAILED
+  const motionStatusUrl = lastMotionJob?.statusUrl ?? null;
+  const motionResponseUrl = lastMotionJob?.responseUrl ?? null;
+  const motionVideoUrl = lastMotionJob?.videoUrl ?? null;
+  const motionStatus = lastMotionJob?.status ?? null;
+
   useEffect(() => {
-    const statusUrl = lastMotionJob?.statusUrl;
-    if (!statusUrl || !lastMotionJob || lastMotionJob.videoUrl || lastMotionJob.status === 'FAILED') {
+    if (!motionStatusUrl || motionVideoUrl || motionStatus === 'FAILED') {
       return;
     }
     let cancelled = false;
@@ -398,8 +402,8 @@ export function VideoStudio() {
         const poll = await pollProductMotionVideoServerFn({
           data: {
             accessToken: token,
-            statusUrl,
-            responseUrl: lastMotionJob.responseUrl || undefined,
+            statusUrl: motionStatusUrl,
+            responseUrl: motionResponseUrl || undefined,
           },
         });
         if (cancelled) return;
@@ -424,7 +428,7 @@ export function VideoStudio() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [lastMotionJob?.statusUrl, lastMotionJob?.responseUrl, lastMotionJob?.videoUrl, lastMotionJob?.status]);
+  }, [motionStatusUrl, motionResponseUrl, motionVideoUrl, motionStatus]);
 
   // Current caption snippet for live stage preview
   const words = script.trim().split(/\s+/).filter(Boolean);
