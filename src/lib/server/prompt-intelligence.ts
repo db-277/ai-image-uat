@@ -17,6 +17,8 @@ export interface AutoPromptInput {
   modelBuild?: string;
   backdrop: string;
   aspectRatio: string;
+  resolution?: '1K' | '2K' | '4K';
+  extraPiecesSummary?: string;
   referenceMatchMode?: ReferenceMatchMode;
   hasReferenceImage: boolean;
   garmentImage?: { mimeType: string; data: string };
@@ -92,14 +94,20 @@ export function buildDeterministicIntelligentPrompt(
     input.hasReferenceImage ? `Reference match: ${matchMode.replace(/_/g, ' ')} (no garment overwrite)` : 'Reference: none',
   ];
 
+  const extraPiecesLine = input.extraPiecesSummary?.trim()
+    ? `Additional Outfit Pieces to Include: ${input.extraPiecesSummary.trim()}.`
+    : '';
+  const resolutionLabel = input.resolution || '2K';
+
   const finalPrompt = [
     'High-resolution commercial fashion photography.',
     garmentLockSummary,
+    extraPiecesLine,
     modelLine + '.',
     settingLine,
     directionLine,
     referenceDirective,
-    `Framing & Output: ${input.aspectRatio} aspect ratio, tack-sharp textile detail, realistic drape physics, natural depth of field, zero watermarks, zero text overlays, zero extra accessories that obscure the garment.`,
+    `Framing & Output: ${input.aspectRatio} aspect ratio at ${resolutionLabel} resolution, tack-sharp textile detail, realistic drape physics, natural depth of field, zero watermarks, zero text overlays, zero extra accessories that obscure the garment.`,
   ]
     .filter(Boolean)
     .join('\n\n');
@@ -153,7 +161,10 @@ export async function compileIntelligentPrompt(
       `Mandatory garment description from user: "${input.garmentDescription.trim()}" (${input.category}).`,
       `User one-line comment: "${input.oneLineComment.trim() || 'Clean editorial lookbook shot'}".`,
       `Model: ${input.modelName} (${input.gender}${input.modelBuild ? `, ${input.modelBuild}` : ''}).`,
-      `Aspect ratio: ${input.aspectRatio}.`,
+      input.extraPiecesSummary?.trim()
+        ? `Additional outfit pieces: ${input.extraPiecesSummary.trim()}.`
+        : '',
+      `Output format: ${input.aspectRatio} aspect ratio, ${input.resolution || '2K'} resolution.`,
       input.hasReferenceImage
         ? `Reference photo attached. Match mode: ${matchMode}. Describe ONLY the matched ${matchMode.replace(/_/g, ' ')} attributes cleanly — strictly forbid copying the clothing/garment from the reference photo.`
         : `Backdrop: ${input.backdrop}.`,

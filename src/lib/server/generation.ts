@@ -60,9 +60,9 @@ function mapSafeProviderError(status: number): string {
   return `AI generation failed (HTTP ${status}).`;
 }
 
-const NANO_BANANA_MODEL_ID = 'gemini-nano-banana-2.1';
-const NANO_BANANA_LABEL = 'Google Gemini Nano Banana 2.1';
-const GEMINI_API_MODEL_ID = (process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image').trim();
+const NANO_BANANA_MODEL_ID = 'gemini-nano-banana-3';
+const NANO_BANANA_LABEL = 'Google Gemini Nano Banana 3';
+const GEMINI_API_MODEL_ID = (process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3').trim();
 
 function resolveGeminiModel(): { modelId: string; apiModelId: string; label: string } {
   return {
@@ -195,7 +195,8 @@ async function callLiveImageApi(
   resolution: '1K' | '2K' | '4K' = '2K',
   strictApiKeyOnly = false,
   extraImages: LabeledImageInput[] = [],
-  referenceImage?: { mimeType: string; data: string; matchMode: ReferenceMatchMode }
+  referenceImage?: { mimeType: string; data: string; matchMode: ReferenceMatchMode },
+  aspectRatio?: string
 ): Promise<{
   imageUrl: string | null;
   providerUsed: string;
@@ -319,7 +320,11 @@ async function callLiveImageApi(
             body: JSON.stringify({
               contents: [{ parts }],
               generationConfig: {
-                responseModalities: ['TEXT', 'IMAGE'],
+                responseModalities: ['IMAGE'],
+                imageConfig: {
+                  imageSize: resolution,
+                  ...(aspectRatio ? { aspectRatio } : {}),
+                },
               },
             }),
           });
@@ -992,6 +997,10 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
     let learnedSignals: string[] = [];
 
     if (data.autoPromptMode) {
+      const extraPiecesSummary = (data.extraGarmentLabels || [])
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .join(', ');
       const compiled = await compileIntelligentPrompt({
         oneLineComment: data.oneLineComment,
         garmentDescription: data.garmentDescription,
@@ -1002,6 +1011,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
         modelBuild: data.modelBuild,
         backdrop: data.backdrop,
         aspectRatio: data.aspectRatio,
+        resolution: data.resolution,
+        extraPiecesSummary,
         referenceMatchMode: data.referenceMatchMode,
         hasReferenceImage: Boolean(parsedReference),
         garmentImage: parsedGarment,
@@ -1055,7 +1066,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
             data.resolution,
             true,
             labeledExtras,
-            refInput
+            refInput,
+            data.aspectRatio
           );
           return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
         },
