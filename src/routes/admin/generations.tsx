@@ -177,8 +177,12 @@ function AdminGenerationsPage() {
             </div>
             <div className="space-y-5 p-6">
 
-          {/* Uploaded Input vs Generated Output */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {/* Uploaded Input vs Generated Output (+ Reference Photo if provided) */}
+          <div
+            className={`grid grid-cols-1 gap-4 ${
+              selected.referenceImage ? 'md:grid-cols-3' : 'md:grid-cols-2'
+            }`}
+          >
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
               <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                 Uploaded Image (User Input)
@@ -211,6 +215,19 @@ function AdminGenerationsPage() {
               )}
             </div>
 
+            {selected.referenceImage && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-3">
+                <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-amber-800">
+                  Reference Photo ({selected.referenceMatchMode || 'style match'})
+                </p>
+                <img
+                  src={selected.referenceImage}
+                  alt="Style reference photo"
+                  className="max-h-80 w-full rounded-lg border border-amber-200 bg-white object-contain"
+                />
+              </div>
+            )}
+
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3">
               <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
                 Generated Image (Output)
@@ -237,6 +254,7 @@ function AdminGenerationsPage() {
             </h3>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {[
+                ['Prompt Mode', selected.autoPromptMode ? 'Auto-Prompt (AI)' : 'Manual Studio'],
                 ['Category', selected.category || '—'],
                 ['Gender', selected.gender || '—'],
                 [
@@ -266,20 +284,86 @@ function AdminGenerationsPage() {
             </div>
           </div>
 
-          {/* Custom User Input & Full Prompt */}
+          {/* User Input Proof & Simplified Prompt Sent to Gemini API */}
           <div className="space-y-3">
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
-              <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                Custom Prompt / User Guidance
+            <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 space-y-2.5">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+                User Input Proof
               </p>
-              <p className="text-xs leading-relaxed text-zinc-800">
-                {selected.userGuidance?.trim() ? selected.userGuidance : 'None provided'}
-              </p>
+              {selected.garmentDescription?.trim() && (
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                    Compulsory Garment Description
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-800">
+                    {selected.garmentDescription}
+                  </p>
+                </div>
+              )}
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                  {selected.autoPromptMode
+                    ? 'One-Line Comment / User Direction'
+                    : 'Custom Prompt / User Guidance'}
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed text-zinc-800">
+                  {(selected.oneLineComment || selected.userGuidance)?.trim()
+                    ? selected.oneLineComment || selected.userGuidance
+                    : 'None provided'}
+                </p>
+              </div>
+              {(selected.primaryGarmentLabel?.trim() ||
+                (selected.extraGarmentLabels && selected.extraGarmentLabels.length > 0)) && (
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                    Garment Labels
+                  </p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-zinc-800">
+                    {[
+                      selected.primaryGarmentLabel ? `Primary: ${selected.primaryGarmentLabel}` : '',
+                      selected.extraGarmentLabels && selected.extraGarmentLabels.length > 0
+                        ? `Extra: ${selected.extraGarmentLabels.join(', ')}`
+                        : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </p>
+                </div>
+              )}
+              {selected.referenceMatchMode && (
+                <div>
+                  <p className="text-[10px] font-medium uppercase tracking-wide text-zinc-500">
+                    Reference Match Mode
+                  </p>
+                  <p className="mt-0.5 text-xs font-medium text-amber-800">
+                    {selected.referenceMatchMode}
+                  </p>
+                </div>
+              )}
             </div>
+
+            {(selected.promptSource ||
+              (selected.learnedSignals && selected.learnedSignals.length > 0)) && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3.5">
+                <p className="mb-1.5 font-mono text-[10px] uppercase tracking-wider text-emerald-800">
+                  Prompt Intelligence Summary
+                  {selected.promptSource ? ` · Source: ${selected.promptSource}` : ''}
+                </p>
+                {selected.learnedSignals && selected.learnedSignals.length > 0 ? (
+                  <ul className="list-inside list-disc space-y-0.5 text-xs text-emerald-950">
+                    {selected.learnedSignals.map((sig, i) => (
+                      <li key={i}>{sig}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs text-emerald-900">Compiled without extra learned signals.</p>
+                )}
+              </div>
+            )}
 
             <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
               <p className="mb-1 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
-                Full Prompt Sent to Model
+                Simplified / Full Prompt Sent to Gemini API
               </p>
               <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-800">
                 {selected.promptRedacted}

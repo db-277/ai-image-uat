@@ -1095,6 +1095,8 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       actor,
       data,
       prompt,
+      promptSource,
+      learnedSignals,
       costCredits,
       apiResult,
       succeeded,
@@ -1124,35 +1126,49 @@ async function persistCatalogShootRecord(params: {
   actor: { userId?: string; userEmail?: string };
   data: z.infer<typeof generateCatalogInputSchema>;
   prompt: string;
+  promptSource?: 'gemini-flash' | 'deterministic' | 'studio-manual';
+  learnedSignals?: string[];
   costCredits: number;
   apiResult: Awaited<ReturnType<typeof callLiveImageApi>>;
   succeeded: boolean;
 }) {
   const ownerFolder = (params.actor.userId || 'anonymous').replace(/[^a-zA-Z0-9_-]/g, '_');
   const extraUrls = (params.data.extraGarmentDataUrls || []).filter((u) => u.startsWith('data:'));
-  const [sourceImagePath, renderImagePath, ...extraSourceImagePaths] = await Promise.all([
-    params.data.garmentDataUrl
-      ? uploadDataUrlToSupabaseStorage({
+  const [sourceImagePath, renderImagePath, referenceImagePath, ...extraSourceImagePaths] =
+    await Promise.all([
+      params.data.garmentDataUrl
+        ? uploadDataUrlToSupabaseStorage({
+            bucket: 'garments',
+            objectPath: `${ownerFolder}/${params.jobId}.jpg`,
+            dataUrl: params.data.garmentDataUrl,
+          })
+        : Promise.resolve(null),
+      params.succeeded && params.apiResult.imageUrl?.startsWith('data:')
+        ? uploadDataUrlToSupabaseStorage({
+            bucket: 'renders',
+            objectPath: `${ownerFolder}/${params.jobId}.png`,
+            dataUrl: params.apiResult.imageUrl,
+          })
+        : Promise.resolve(null),
+      params.data.referenceImageDataUrl?.startsWith('data:')
+        ? uploadDataUrlToSupabaseStorage({
+            bucket: 'garments',
+            objectPath: `${ownerFolder}/${params.jobId}_reference.jpg`,
+            dataUrl: params.data.referenceImageDataUrl,
+          })
+        : Promise.resolve(null),
+      ...extraUrls.map((url, idx) =>
+        uploadDataUrlToSupabaseStorage({
           bucket: 'garments',
-          objectPath: `${ownerFolder}/${params.jobId}.jpg`,
-          dataUrl: params.data.garmentDataUrl,
+          objectPath: `${ownerFolder}/${params.jobId}_extra_${idx + 1}.jpg`,
+          dataUrl: url,
         })
-      : Promise.resolve(null),
-    params.succeeded && params.apiResult.imageUrl?.startsWith('data:')
-      ? uploadDataUrlToSupabaseStorage({
-          bucket: 'renders',
-          objectPath: `${ownerFolder}/${params.jobId}.png`,
-          dataUrl: params.apiResult.imageUrl,
-        })
-      : Promise.resolve(null),
-    ...extraUrls.map((url, idx) =>
-      uploadDataUrlToSupabaseStorage({
-        bucket: 'garments',
-        objectPath: `${ownerFolder}/${params.jobId}_extra_${idx + 1}.jpg`,
-        dataUrl: url,
-      })
-    ),
-  ]);
+      ),
+    ]);
+
+  const userGuidance = params.data.autoPromptMode
+    ? params.data.oneLineComment || params.data.garmentDescription
+    : params.data.additionalPrompt;
 
   await persistGenerationToSupabase({
     id: params.jobId,
@@ -1174,7 +1190,18 @@ async function persistCatalogShootRecord(params: {
     castingModelName: params.data.modelName,
     castingModelTag: params.data.modelTag,
     backdrop: params.data.backdrop,
-    userGuidance: params.data.additionalPrompt,
+    userGuidance,
+    autoPromptMode: params.data.autoPromptMode,
+    garmentDescription: params.data.garmentDescription || undefined,
+    oneLineComment: params.data.oneLineComment || undefined,
+    referenceImagePath: referenceImagePath || undefined,
+    referenceMatchMode: referenceImagePath ? params.data.referenceMatchMode : undefined,
+    primaryGarmentLabel: params.data.primaryGarmentLabel || undefined,
+    extraGarmentLabels: params.data.extraGarmentLabels?.length
+      ? params.data.extraGarmentLabels
+      : undefined,
+    promptSource: params.promptSource,
+    learnedSignals: params.learnedSignals?.length ? params.learnedSignals : undefined,
     sourceImagePath: sourceImagePath || undefined,
     extraSourceImagePaths: extraSourceImagePaths.filter((p): p is string => Boolean(p)),
     renderImagePath: renderImagePath || undefined,

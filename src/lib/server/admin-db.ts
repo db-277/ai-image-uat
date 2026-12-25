@@ -108,6 +108,15 @@ export async function persistGenerationToSupabase(params: {
   castingModelTag?: string;
   backdrop?: string;
   userGuidance?: string;
+  autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  referenceImagePath?: string;
+  referenceMatchMode?: string;
+  primaryGarmentLabel?: string;
+  extraGarmentLabels?: string[];
+  promptSource?: string;
+  learnedSignals?: string[];
   sourceImagePath?: string;
   extraSourceImagePaths?: string[];
   renderImagePath?: string;
@@ -130,6 +139,14 @@ export async function persistGenerationToSupabase(params: {
     castingModelTag: params.castingModelTag,
     backdrop: params.backdrop,
     userGuidance: params.userGuidance,
+    autoPromptMode: params.autoPromptMode,
+    garmentDescription: params.garmentDescription,
+    oneLineComment: params.oneLineComment,
+    referenceMatchMode: params.referenceMatchMode,
+    primaryGarmentLabel: params.primaryGarmentLabel,
+    extraGarmentLabels: params.extraGarmentLabels,
+    promptSource: params.promptSource,
+    learnedSignals: params.learnedSignals,
     promptRedacted: params.promptRedacted,
     status: params.status,
     creditsChargedMicros: params.creditsChargedMicros ?? 0,
@@ -162,6 +179,15 @@ export async function persistGenerationToSupabase(params: {
         castingModelTag: params.castingModelTag,
         backdrop: params.backdrop,
         userGuidance: params.userGuidance,
+        autoPromptMode: params.autoPromptMode,
+        garmentDescription: params.garmentDescription,
+        oneLineComment: params.oneLineComment,
+        referenceImagePath: params.referenceImagePath,
+        referenceMatchMode: params.referenceMatchMode,
+        primaryGarmentLabel: params.primaryGarmentLabel,
+        extraGarmentLabels: params.extraGarmentLabels,
+        promptSource: params.promptSource,
+        learnedSignals: params.learnedSignals,
         sourceImagePath: params.sourceImagePath,
         extraSourceImagePaths: params.extraSourceImagePaths,
         renderImagePath: params.renderImagePath,
@@ -375,6 +401,15 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
         castingModelTag?: string;
         backdrop?: string;
         userGuidance?: string;
+        autoPromptMode?: boolean;
+        garmentDescription?: string;
+        oneLineComment?: string;
+        referenceImagePath?: string;
+        referenceMatchMode?: string;
+        primaryGarmentLabel?: string;
+        extraGarmentLabels?: string[];
+        promptSource?: string;
+        learnedSignals?: string[];
         sourceImagePath?: string;
         extraSourceImagePaths?: string[];
         renderImagePath?: string;
@@ -401,6 +436,7 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
           rows
             .flatMap((r) => [
               r.params?.sourceImagePath || '',
+              r.params?.referenceImagePath || '',
               ...(Array.isArray(r.params?.extraSourceImagePaths)
                 ? r.params.extraSourceImagePaths
                 : []),
@@ -417,6 +453,9 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
         const p = row.params || {};
         const jobId = p.jobId || row.id;
         const sourceUrl = p.sourceImagePath ? signedGarments[p.sourceImagePath] : undefined;
+        const referenceUrl = p.referenceImagePath
+          ? signedGarments[p.referenceImagePath]
+          : undefined;
         const extraSourceUrls = Array.isArray(p.extraSourceImagePaths)
           ? p.extraSourceImagePaths
               .map((path) => signedGarments[path])
@@ -431,6 +470,7 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
           mergedGenerations[existingIdx] = {
             ...existing,
             sourceImage: existing.sourceImage || sourceUrl,
+            referenceImage: existing.referenceImage || referenceUrl,
             extraSourceImages: existing.extraSourceImages?.length
               ? existing.extraSourceImages
               : extraSourceUrls,
@@ -442,6 +482,18 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
             castingModelTag: existing.castingModelTag || p.castingModelTag,
             backdrop: existing.backdrop || p.backdrop,
             userGuidance: existing.userGuidance ?? p.userGuidance,
+            autoPromptMode: existing.autoPromptMode ?? p.autoPromptMode,
+            garmentDescription: existing.garmentDescription ?? p.garmentDescription,
+            oneLineComment: existing.oneLineComment ?? p.oneLineComment,
+            referenceMatchMode: existing.referenceMatchMode ?? p.referenceMatchMode,
+            primaryGarmentLabel: existing.primaryGarmentLabel ?? p.primaryGarmentLabel,
+            extraGarmentLabels: existing.extraGarmentLabels?.length
+              ? existing.extraGarmentLabels
+              : p.extraGarmentLabels,
+            promptSource: existing.promptSource ?? p.promptSource,
+            learnedSignals: existing.learnedSignals?.length
+              ? existing.learnedSignals
+              : p.learnedSignals,
           };
           continue;
         }
@@ -462,6 +514,15 @@ export const fetchAdminDashboardDataServerFn = createServerFn({ method: 'POST' }
           castingModelTag: p.castingModelTag,
           backdrop: p.backdrop,
           userGuidance: p.userGuidance,
+          autoPromptMode: p.autoPromptMode,
+          garmentDescription: p.garmentDescription,
+          oneLineComment: p.oneLineComment,
+          referenceImage: referenceUrl,
+          referenceMatchMode: p.referenceMatchMode,
+          primaryGarmentLabel: p.primaryGarmentLabel,
+          extraGarmentLabels: p.extraGarmentLabels,
+          promptSource: p.promptSource,
+          learnedSignals: p.learnedSignals,
           sourceImage: sourceUrl,
           extraSourceImages: extraSourceUrls,
           renderImage: renderUrl,

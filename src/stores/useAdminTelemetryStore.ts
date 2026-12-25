@@ -19,6 +19,15 @@ export interface AdminGenerationRecord {
   castingModelTag?: string;
   backdrop?: string;
   userGuidance?: string;
+  autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  referenceImage?: string;
+  referenceMatchMode?: string;
+  primaryGarmentLabel?: string;
+  extraGarmentLabels?: string[];
+  promptSource?: string;
+  learnedSignals?: string[];
   sourceImage?: string;
   extraSourceImages?: string[];
   promptRedacted: string;
