@@ -78,6 +78,9 @@ function resolveOrderPricing(input: {
     if (amountInr < CUSTOM_TOPUP_RULES.minInr) {
       throw new Error(`Minimum custom top-up is ₹${CUSTOM_TOPUP_RULES.minInr}.`);
     }
+    if (amountInr > 100_000) {
+      throw new Error('Maximum single custom top-up is ₹1,00,000.');
+    }
     const credits = calculateCustomTopupCredits(amountInr);
     if (credits <= 0) {
       throw new Error('Invalid custom top-up amount.');
@@ -307,3 +310,117 @@ export const verifyRazorpayPayment = createServerFn({ method: 'POST' })
       totalCreditsAfter: grant.totalCreditsAfter,
     };
   });
+
+/**
+ * Verifies and processes an incoming Razorpay webhook event (e.g. payment.captured)
+ * so credits are granted idempotently even if the user closes the browser before client verify.
+ */
+export async function processRazorpayWebhookPayload(params: {
+  rawBody: string;
+  signature: string;
+}): Promise<{
+  ok: boolean;
+  status: number;
+  event?: string;
+  deduplicated?: boolean;
+  error?: string;
+}> {
+  const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+  if (!webhookSecret) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'RAZORPAY_WEBHOOK_SECRET is not configured.',
+    };
+  }
+
+  const valid = await verifyRazorpayHmacSha256(
+    params.rawBody,
+    params.signature,
+    webhookSecret
+  );
+  if (!valid) {
+    return { ok: false, status: 401, error: 'Invalid Razorpay webhook signature.' };
+  }
+
+  let parsed: {
+    event?: string;
+    payload?: {
+      payment?: {
+        entity?: {
+          id?: string;
+          order_id?: string;
+          status?: string;
+        };
+      };
+    };
+  };
+  try {
+    parsed = JSON.parse(params.rawBody);
+  } catch {
+    return { ok: false, status: 400, error: 'Malformed webhook JSON payload.' };
+  }
+
+  const event = parsed.event || 'unknown';
+  if (event !== 'payment.captured') {
+    return { ok: true, status: 200, event, deduplicated: true };
+  }
+
+  const payment = parsed.payload?.payment?.entity;
+  const orderId = payment?.order_id?.trim();
+  const paymentId = payment?.id?.trim();
+  if (!orderId || !paymentId) {
+    return { ok: false, status: 400, error: 'Missing order_id or payment id.' };
+  }
+
+  const cfg = getSupabaseServerConfig();
+  if (!cfg) {
+    return { ok: false, status: 503, error: 'Database is not configured.' };
+  }
+
+  const orderRes = await supabaseRest<PaymentOrderRow[]>(
+    `payment_orders?provider_order_id=eq.${encodeURIComponent(orderId)}&select=*&limit=1`
+  );
+  const order = Array.isArray(orderRes.data) ? orderRes.data[0] : undefined;
+  if (!order) {
+    return { ok: false, status: 404, error: 'Payment order not found.' };
+  }
+  if (order.status === 'paid') {
+    return { ok: true, status: 200, event, deduplicated: true };
+  }
+
+  await supabaseRest(
+    `payment_orders?id=eq.${encodeURIComponent(order.id)}&status=eq.created`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({
+        status: 'paid',
+        provider_payment_id: paymentId,
+        updated_at: new Date().toISOString(),
+      }),
+    }
+  );
+
+  const isPlan = order.order_type === 'plan';
+  const expiresAt = isPlan
+    ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    : null;
+
+  const grant = await grantWalletCreditsServer({
+    userId: order.user_id,
+    bucket: isPlan ? 'plan' : 'addon',
+    credits: order.credits_to_grant,
+    actionType: isPlan ? 'plan_grant' : 'addon_purchase',
+    referenceId: paymentId,
+    idempotencyKey: `rzp:${orderId}`,
+    planId: isPlan ? order.plan_or_pack_id : undefined,
+    planExpiresAt: expiresAt,
+    reason: `Webhook reconciled ${order.credits_to_grant} credits for ${order.plan_or_pack_id}`,
+  });
+
+  if (!grant.ok) {
+    return { ok: false, status: 500, error: grant.error || 'Failed to credit wallet.' };
+  }
+
+  return { ok: true, status: 200, event, deduplicated: false };
+}
