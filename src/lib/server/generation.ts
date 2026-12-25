@@ -23,7 +23,7 @@ import {
   recordProviderSuccess,
   SHOOT_MODE_DESCRIPTORS,
 } from './model-gateway';
-import { persistGenerationToSupabase } from './admin-db';
+import { persistGenerationToSupabase } from './core/generation-persist';
 import {
   getSupabaseServerConfig,
   isAllowedAdminEmail,
