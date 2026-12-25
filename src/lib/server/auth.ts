@@ -440,24 +440,33 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
     const partialFailures: string[] = [];
 
     if (cfg?.isServiceRole) {
+      // D-07: Paginate through ALL stored objects in each user bucket folder.
       for (const bucket of ['garments', 'renders', 'personas']) {
         try {
-          const listResp = await fetch(`${cfg.url}/storage/v1/object/list/${bucket}`, {
-            method: 'POST',
-            headers: {
-              apikey: cfg.key,
-              Authorization: `Bearer ${cfg.key}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({ prefix: `${verified.id}/`, limit: 100 }),
-          });
-          if (listResp.ok) {
+          let offset = 0;
+          const PAGE_SIZE = 100;
+          for (let page = 0; page < 50; page++) {
+            const listResp = await fetch(`${cfg.url}/storage/v1/object/list/${bucket}`, {
+              method: 'POST',
+              headers: {
+                apikey: cfg.key,
+                Authorization: `Bearer ${cfg.key}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ prefix: `${verified.id}/`, limit: PAGE_SIZE, offset }),
+            });
+            if (!listResp.ok) {
+              partialFailures.push(`storage:${bucket}:list`);
+              break;
+            }
             const items = (await listResp.json()) as Array<{ name?: string }>;
+            if (!Array.isArray(items) || items.length === 0) break;
+
             const prefixes = items
               .map((i) => (i.name ? `${verified.id}/${i.name}` : ''))
               .filter(Boolean);
             if (prefixes.length > 0) {
-              await fetch(`${cfg.url}/storage/v1/object/${bucket}`, {
+              const delResp = await fetch(`${cfg.url}/storage/v1/object/${bucket}`, {
                 method: 'DELETE',
                 headers: {
                   apikey: cfg.key,
@@ -466,18 +475,26 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
                 },
                 body: JSON.stringify({ prefixes }),
               });
+              if (!delResp.ok) partialFailures.push(`storage:${bucket}:delete`);
             }
+            if (items.length < PAGE_SIZE) break;
+            offset += PAGE_SIZE;
           }
         } catch {
           partialFailures.push(`storage:${bucket}`);
         }
       }
 
-      const profileDel = await supabaseRest(
-        `profiles?id=eq.${encodeURIComponent(verified.id)}`,
-        { method: 'DELETE' }
-      );
-      if (!profileDel.ok) partialFailures.push('profiles');
+      // D-07: Explicitly delete user-owned records across tables before removing auth user.
+      for (const [label, path] of [
+        ['social_integrations', `social_integrations?user_id=eq.${encodeURIComponent(verified.id)}`],
+        ['generation_jobs', `generation_jobs?user_id=eq.${encodeURIComponent(verified.id)}`],
+        ['generation_requests', `generation_requests?user_id=eq.${encodeURIComponent(verified.id)}`],
+        ['profiles', `profiles?id=eq.${encodeURIComponent(verified.id)}`],
+      ] as const) {
+        const res = await supabaseRest(path, { method: 'DELETE' });
+        if (!res.ok) partialFailures.push(label);
+      }
 
       const authDel = await fetch(
         `${cfg.url}/auth/v1/admin/users/${encodeURIComponent(verified.id)}`,
@@ -497,16 +514,17 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
       await persistUserStore();
     }
 
+    // D-04 / D-07: Record deletion by user ID (not email) for privacy minimization.
     await appendServerAuditLog({
       id: `aud_${Date.now().toString(36)}`,
-      actorId: verified.email,
+      actorId: verified.id,
       action: 'user.account.deleted',
       entityType: 'user',
       entityId: verified.id,
       reason:
         partialFailures.length > 0
           ? `Account deletion completed with partial failures: ${partialFailures.join(', ')}`
-          : 'User account and studio storage objects deleted.',
+          : 'User account, records, and all studio storage objects deleted.',
       traceId: `tr_${Date.now().toString(36)}`,
       prevHash: 'server',
       hash: `h_del_${verified.id.slice(0, 8)}`,
