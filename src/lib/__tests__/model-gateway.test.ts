@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  applyColorwayContract,
   applyShootModeContract,
   isProviderCircuitOpen,
   recordProviderFailure,
@@ -65,26 +64,5 @@ describe('Enterprise AI Model Gateway (Stage A)', () => {
     // Success resets circuit completely
     recordProviderSuccess(id);
     expect(isProviderCircuitOpen(id, 35_001)).toBe(false);
-  });
-
-  it('builds strict COLOR CHANGE ONLY contract for colorway variants and rejects empty color', () => {
-    expect(() =>
-      applyColorwayContract({
-        targetColor: '   ',
-        productName: 'Silk Saree',
-        category: 'Saree',
-        aspectRatio: '3:4',
-      })
-    ).toThrow(/Target color is required/i);
-
-    const prompt = applyColorwayContract({
-      targetColor: 'Burgundy',
-      productName: 'Silk Saree',
-      category: 'Saree',
-      aspectRatio: '3:4',
-    });
-    expect(prompt).toContain('COLOR CHANGE ONLY');
-    expect(prompt).toContain('Burgundy');
-    expect(prompt).toContain('IMMUTABLE LOCK (DO NOT CHANGE)');
   });
 });

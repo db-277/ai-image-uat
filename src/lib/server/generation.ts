@@ -17,7 +17,6 @@ import {
   type ReferenceMatchMode,
 } from './prompt-intelligence';
 import {
-  applyColorwayContract,
   applyShootModeContract,
   isProviderCircuitOpen,
   recordProviderFailure,
@@ -1104,122 +1103,6 @@ export const runCatalogShootServerFn = createServerFn({ method: 'POST' })
       promptSource,
       learnedSignals,
       shootMode: modeMeta.id,
-    };
-  });
-
-const colorwayVariantInputSchema = z.object({
-  sourceImageDataUrl: z.string().min(1),
-  targetColor: z.string().trim().min(2).max(60),
-  productName: z.string().min(1).max(160),
-  category: z.string().min(1).max(80),
-  aspectRatio: z.string().min(1).default('3:4'),
-  resolution: z.enum(['1K', '2K', '4K']).default('2K'),
-  accessToken: z.string().optional(),
-  idempotencyKey: z.string().optional(),
-});
-
-/**
- * 1-Click Colorway Variant: recolors an approved shoot output while strictly locking
- * model, pose, camera framing, background, lighting, and garment construction.
- */
-export const runColorwayVariantServerFn = createServerFn({ method: 'POST' })
-  .validator((data: unknown) => colorwayVariantInputSchema.parse(data))
-  .handler(async ({ data }) => {
-    const traceId = createTraceId();
-    const jobId = `CW-${Math.floor(1000 + Math.random() * 9000)}`;
-    const actor = await resolveGenerationActor(data);
-    if (!actor.userId) {
-      return {
-        ok: false as const,
-        jobId,
-        traceId,
-        error: 'Unauthorized: please sign in to generate colorway variants.',
-      };
-    }
-
-    const rateKey = `gen:${actor.userId}`;
-    const rateCheck = checkRateLimit(rateKey, 15, 60_000);
-    if (!rateCheck.allowed) {
-      return {
-        ok: false as const,
-        jobId,
-        traceId,
-        error: `Rate limit exceeded. Retry in ${rateCheck.retryAfterSeconds}s.`,
-      };
-    }
-
-    let sourceImage: { mimeType: string; data: string } | undefined;
-    try {
-      sourceImage = parseDataUrl(data.sourceImageDataUrl);
-    } catch (err) {
-      return {
-        ok: false as const,
-        jobId,
-        traceId,
-        error: err instanceof Error ? err.message : 'Invalid source image.',
-      };
-    }
-    if (!sourceImage) {
-      return {
-        ok: false as const,
-        jobId,
-        traceId,
-        error: 'A valid source image data URL is required for colorway variants.',
-      };
-    }
-
-    const prompt = applyColorwayContract({
-      targetColor: data.targetColor,
-      productName: data.productName,
-      category: data.category,
-      aspectRatio: data.aspectRatio,
-    });
-
-    const costCredits = getResolutionCreditCost(data.resolution);
-    let apiResult!: Awaited<ReturnType<typeof callLiveImageApi>>;
-    const creditGate = await withConcurrencyLimit(rateKey, 2, () =>
-      checkAndDeductServerCredits(
-        actor.userId,
-        costCredits,
-        async () => {
-          apiResult = await callLiveImageApi(
-            prompt,
-            'Google Gemini',
-            { ...sourceImage!, label: `SOURCE LOOK TO RECOLOR TO ${data.targetColor.toUpperCase()}` },
-            data.resolution,
-            true
-          );
-          return { ok: Boolean(apiResult.imageUrl && !apiResult.error) };
-        },
-        jobId,
-        data.idempotencyKey
-      )
-    );
-
-    if (!creditGate.allowed) {
-      return {
-        ok: false as const,
-        jobId,
-        traceId,
-        error: creditGate.error,
-      };
-    }
-
-    const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
-    if (!succeeded && apiResult.configured) {
-      recordProviderFailure(apiResult.modelId);
-    }
-
-    return {
-      ok: true as const,
-      jobId,
-      traceId,
-      colorName: data.targetColor,
-      renderImage: apiResult.imageUrl,
-      error: apiResult.error,
-      modelId: apiResult.modelId,
-      providerCostUsdMicros: apiResult.providerCostUsdMicros,
-      creditsCharged: succeeded ? costCredits : 0,
     };
   });
 

@@ -185,26 +185,3 @@ export function recordProviderFailure(providerId: string, nowMs = Date.now()): v
 export function resetModelGatewayCircuitsForTests(): void {
   circuitMap.clear();
 }
-
-/**
- * Generates a strict colorway-variant prompt that changes ONLY the product/garment color
- * while keeping model, face, pose, camera framing, background, lighting, shadows, and fabric identical.
- */
-export function applyColorwayContract(params: {
-  targetColor: string;
-  productName: string;
-  category: string;
-  aspectRatio: string;
-}): string {
-  const color = params.targetColor.trim();
-  if (!color) {
-    throw new Error('Target color is required for a colorway variant.');
-  }
-  return [
-    `Commercial fashion & lifestyle COLORWAY VARIANT edit.`,
-    `COLOR CHANGE ONLY: Recolor the primary ${params.category} ("${params.productName}") to ${color}. Render realistic dye saturation, highlights, and deep shadows in the new ${color} shade consistent with the original fabric material and weave.`,
-    `IMMUTABLE LOCK (DO NOT CHANGE): Keep the EXACT same human model (if present), face, hair, skin tone, expression, body pose, hands, camera angle, framing, background environment, props, lighting direction, and cast shadows pixel-for-pixel consistent with the provided source photo.`,
-    `DETAIL PRESERVATION: Preserve exact stitching, buttons, zippers, embroidery placement, logos, labels, pleats, seams, and silhouette. Do NOT alter secondary accessories unless they are part of the same garment fabric.`,
-    `OUTPUT: ${params.aspectRatio} aspect ratio, tack-sharp catalog quality, zero text overlays, zero watermarks.`,
-  ].join('\n\n');
-}
