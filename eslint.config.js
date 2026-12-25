@@ -15,4 +15,23 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+  // D-12: Enforce client/server import boundary so server-only core modules & secrets
+  // cannot be accidentally imported into browser code.
+  {
+    files: ['src/components/**/*.{ts,tsx}', 'src/routes/**/*.{ts,tsx}', 'src/stores/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/server/core/*', '**/server/core', '**/server/telemetry-store'],
+              message:
+                'Do not import server-only core/telemetry modules into client code. Call a createServerFn RPC instead (D-12).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 )
