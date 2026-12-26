@@ -40,6 +40,7 @@ export function Signup() {
   const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
   const [countdown, setCountdown] = useState(60);
   const [canResend, setCanResend] = useState(false);
+  const [trustDevice, setTrustDevice] = useState(false);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
 
   // Timer countdown for OTP resend
@@ -156,7 +157,12 @@ export function Signup() {
     try {
       const res = await authService.verifySignupOtp(email, code);
       if (res.success) {
-        toast.success('Workspace verified! 100 creation credits granted.');
+        if (trustDevice) {
+          await authService.trustCurrentDevice();
+          toast.success('Workspace verified! Device trusted for 60 days.');
+        } else {
+          toast.success('Workspace verified! 100 creation credits granted.');
+        }
         navigate({ to: '/app' });
       } else {
         setOtpError(res.error || 'Invalid OTP code.');
@@ -429,6 +435,26 @@ export function Signup() {
                   {otpError}
                 </div>
               )}
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  marginBottom: '16px',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={trustDevice}
+                  onChange={(e) => setTrustDevice(e.target.checked)}
+                />
+                Trust this device for 60 days
+              </label>
 
               <button
                 type="button"

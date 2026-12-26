@@ -40,10 +40,12 @@ export function Login() {
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
-  // Two-factor (TOTP) challenge state
-  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
-  const [mfaCode, setMfaCode] = useState('');
-  const [isMfaVerifying, setIsMfaVerifying] = useState(false);
+  // Email OTP + Trusted Device (60 days) state
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [otpCode, setOtpCode] = useState('');
+  const [trustDevice, setTrustDevice] = useState(false);
+  const [isOtpVerifying, setIsOtpVerifying] = useState(false);
+  const [isResendingOtp, setIsResendingOtp] = useState(false);
 
   const handleDirectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,10 +64,11 @@ export function Login() {
     setIsSubmitting(true);
     try {
       const result = await authService.login(email, password);
-      if (result.mfaRequired && result.factorId) {
-        setMfaFactorId(result.factorId);
-        setMfaCode('');
-        toast.info('Enter the 6-digit code from your authenticator app to finish signing in.');
+      if (result.otpRequired) {
+        setOtpRequired(true);
+        setOtpCode('');
+        setTrustDevice(false);
+        toast.info('We sent a 6-digit verification code to your email.');
       } else if (result.success) {
         toast.success(`Welcome back, ${result.user?.fullName || 'Creator'}!`);
         navigate({ to: redirectTarget });
@@ -85,31 +88,48 @@ export function Login() {
     navigate({ to: redirectTarget });
   };
 
-  const handleMfaSubmit = async (e: React.FormEvent) => {
+  const handleOtpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!mfaFactorId) return;
-    setIsMfaVerifying(true);
+    setIsOtpVerifying(true);
     try {
-      const res = await authService.verifyMfaLogin(mfaFactorId, mfaCode, email);
+      const res = await authService.verifyLoginEmailOtp(email, otpCode, trustDevice);
       if (res.success) {
-        toast.success(`Welcome back, ${res.user?.fullName || 'Creator'}!`);
-        setMfaFactorId(null);
-        setMfaCode('');
+        toast.success(
+          trustDevice
+            ? `Welcome back, ${res.user?.fullName || 'Creator'}! Device trusted for 60 days.`
+            : `Welcome back, ${res.user?.fullName || 'Creator'}!`
+        );
+        setOtpRequired(false);
+        setOtpCode('');
         navigate({ to: redirectTarget });
       } else {
-        toast.error(res.error || 'Invalid 6-digit code.');
+        toast.error(res.error || 'Invalid or expired verification code.');
       }
     } catch {
-      toast.error('Unable to verify 2FA code.');
+      toast.error('Unable to verify email code.');
     } finally {
-      setIsMfaVerifying(false);
+      setIsOtpVerifying(false);
     }
   };
 
-  const handleMfaCancel = async () => {
-    await authService.cancelMfaLogin();
-    setMfaFactorId(null);
-    setMfaCode('');
+  const handleResendLoginOtp = async () => {
+    setIsResendingOtp(true);
+    try {
+      const res = await authService.sendLoginEmailOtp(email);
+      if (res.success) {
+        toast.success('A new 6-digit code has been sent to your email.');
+      } else {
+        toast.error(res.error || 'Could not resend code.');
+      }
+    } finally {
+      setIsResendingOtp(false);
+    }
+  };
+
+  const handleOtpCancel = async () => {
+    await authService.cancelEmailOtpLogin();
+    setOtpRequired(false);
+    setOtpCode('');
   };
 
   const handleGoogleLogin = async () => {
@@ -207,9 +227,9 @@ export function Login() {
             </div>
           )}
 
-          {mfaFactorId ? (
+          {otpRequired ? (
             <form
-              onSubmit={handleMfaSubmit}
+              onSubmit={handleOtpSubmit}
               style={{ display: 'flex', flexDirection: 'column', gap: '14px', margin: '16px 0' }}
             >
               <div
@@ -226,24 +246,24 @@ export function Login() {
                 <ShieldCheck size={18} color="#34d399" />
                 <div>
                   <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Two-Factor Authentication Required
+                    Email Verification Required
                   </div>
                   <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Enter the 6-digit code from your authenticator app for {email}.
+                    Enter the 6-digit OTP sent to {email}.
                   </div>
                 </div>
               </div>
 
               <label>
-                Verification code
+                Email OTP code
                 <input
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   maxLength={6}
                   placeholder="123456"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   style={{
                     textAlign: 'center',
                     fontFamily: 'monospace',
@@ -255,13 +275,32 @@ export function Login() {
                 />
               </label>
 
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontSize: '13px',
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  margin: 0,
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={trustDevice}
+                  onChange={(e) => setTrustDevice(e.target.checked)}
+                />
+                Trust this device for 60 days
+              </label>
+
               <button
                 className="button button-dark button-full"
                 type="submit"
-                disabled={isMfaVerifying || mfaCode.length !== 6}
+                disabled={isOtpVerifying || otpCode.length !== 6}
                 style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
               >
-                {isMfaVerifying ? (
+                {isOtpVerifying ? (
                   <>
                     <Loader2 size={16} className="animate-spin" /> Verifying...
                   </>
@@ -272,14 +311,24 @@ export function Login() {
                 )}
               </button>
 
-              <button
-                type="button"
-                className="button button-ghost button-small button-full"
-                onClick={handleMfaCancel}
-                disabled={isMfaVerifying}
-              >
-                Back to Sign In
-              </button>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="button button-ghost button-small"
+                  onClick={handleOtpCancel}
+                  disabled={isOtpVerifying}
+                >
+                  Back to Sign In
+                </button>
+                <button
+                  type="button"
+                  className="button button-ghost button-small"
+                  onClick={handleResendLoginOtp}
+                  disabled={isResendingOtp || isOtpVerifying}
+                >
+                  {isResendingOtp ? 'Sending...' : 'Resend OTP'}
+                </button>
+              </div>
             </form>
           ) : authMode === 'direct' ? (
             <>

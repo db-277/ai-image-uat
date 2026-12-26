@@ -19,7 +19,7 @@ import { deleteAccountServerFn } from '../../lib/server/auth';
 import { formatIST } from '../../lib/time';
 import { SelectField } from '../../components/ui/SelectField';
 import { ConnectedChannelsCard } from '../../components/studio/ConnectedChannelsCard';
-import { TwoFactorCard } from '../../components/studio/TwoFactorCard';
+import { TrustedDevicesCard } from '../../components/studio/TrustedDevicesCard';
 
 export const Route = createFileRoute('/app/settings')({ component: Settings });
 
@@ -465,7 +465,7 @@ function Settings() {
         </section>
       </div>
 
-      <TwoFactorCard />
+      <TrustedDevicesCard />
 
       <ConnectedChannelsCard />
 

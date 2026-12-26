@@ -5,6 +5,15 @@ import { useAdminTelemetryStore } from '../stores/useAdminTelemetryStore';
 import { tokenStorage } from './api/client';
 import { adminSupabase, supabase, isSupabaseConfigured } from './supabase';
 import {
+  checkTrustedDeviceServerFn,
+  trustCurrentDeviceServerFn,
+} from './server/trusted-devices';
+import {
+  getBrowserDeviceLabel,
+  getStoredTrustedDeviceToken,
+  setStoredTrustedDeviceToken,
+} from './trusted-device';
+import {
   registerServerFn,
   verifyOtpServerFn,
   resendOtpServerFn,
@@ -140,40 +149,84 @@ async function hydrateSessionUser(
 
 export const authService = {
   /**
-   * Complete a pending Supabase TOTP 2FA challenge and finalize the session at aal2
+   * Persist the current browser as a 60-day trusted device for the signed-in user.
    */
-  async verifyMfaLogin(
-    factorId: string,
+  async trustCurrentDevice(accessToken?: string): Promise<{ ok: boolean; expiresAt?: string; error?: string }> {
+    const token = accessToken || tokenStorage.getAccessToken();
+    if (!token) return { ok: false, error: 'Missing session token.' };
+    try {
+      const res = await trustCurrentDeviceServerFn({
+        data: { accessToken: token, deviceLabel: getBrowserDeviceLabel() },
+      });
+      if (res.ok && res.deviceToken) {
+        setStoredTrustedDeviceToken(res.deviceToken);
+        return { ok: true, expiresAt: res.expiresAt };
+      }
+      return { ok: false, error: res.error || 'Could not trust device.' };
+    } catch {
+      return { ok: false, error: 'Could not trust device.' };
+    }
+  },
+
+  /**
+   * Re-send a 6-digit login verification code via email using Supabase Auth OTP.
+   */
+  async sendLoginEmailOtp(email: string): Promise<{ success: boolean; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: 'Supabase Auth is not configured.' };
+    }
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false },
+      });
+      if (error) return { success: false, error: error.message };
+      return { success: true };
+    } catch (err) {
+      return {
+        success: false,
+        error: extractErrorMessage(err, 'Unable to send verification code to your email.'),
+      };
+    }
+  },
+
+  /**
+   * Verify the 6-digit Email OTP code during login, optionally trusting the device for 60 days.
+   */
+  async verifyLoginEmailOtp(
+    email: string,
     code: string,
-    fallbackEmail = ''
+    trustDevice: boolean
   ): Promise<{ success: boolean; user?: User; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: 'Supabase Auth is not configured.' };
     }
     const clean = code.replace(/\D/g, '');
     if (clean.length !== 6) {
-      return { success: false, error: 'Please enter a valid 6-digit authenticator code.' };
+      return { success: false, error: 'Please enter the 6-digit code sent to your email.' };
     }
     try {
-      const { error } = await supabase.auth.mfa.challengeAndVerify({
-        factorId,
-        code: clean,
+      const { data, error } = await supabase.auth.verifyOtp({
+        email,
+        token: clean,
+        type: 'email',
       });
       if (error) {
-        return { success: false, error: error.message || 'Invalid verification code.' };
+        return { success: false, error: error.message || 'Invalid or expired code.' };
       }
-      const { data: sessionData } = await supabase.auth.getSession();
-      const sbUser = sessionData.session?.user;
-      if (!sbUser) {
-        return { success: false, error: 'Session expired. Please sign in again.' };
+      const sbUser = data.user || data.session?.user;
+      const accessToken = data.session?.access_token;
+      if (!sbUser || !accessToken) {
+        return { success: false, error: 'Verification failed. Please sign in again.' };
       }
+
       const user: User = {
         id: sbUser.id,
-        email: sbUser.email ?? fallbackEmail,
+        email: sbUser.email ?? email,
         fullName:
           sbUser.user_metadata?.full_name ||
           sbUser.user_metadata?.name ||
-          (sbUser.email ?? fallbackEmail).split('@')[0],
+          email.split('@')[0],
         brandName: sbUser.user_metadata?.brand_name || 'ATELIER Studio',
         role: 'USER',
         creditBalance: getStoredCredits(sbUser.id),
@@ -181,24 +234,29 @@ export const authService = {
         createdAt: sbUser.created_at,
       };
       const authPayload: AuthResponse = {
-        accessToken: sessionData.session?.access_token ?? '',
-        refreshToken: sessionData.session?.refresh_token ?? '',
+        accessToken,
+        refreshToken: data.session?.refresh_token ?? '',
         tokenType: 'Bearer',
-        expiresIn: sessionData.session?.expires_in ?? 3600,
+        expiresIn: data.session?.expires_in ?? 3600,
         user,
       };
       useAuthStore.getState().setAuth(authPayload);
       syncUserToAdmin(user);
+
+      if (trustDevice) {
+        await this.trustCurrentDevice(accessToken);
+      }
+
       return { success: true, user };
     } catch (err) {
       return {
         success: false,
-        error: extractErrorMessage(err, 'Could not verify 2FA code.'),
+        error: extractErrorMessage(err, 'Could not verify email OTP code.'),
       };
     }
   },
 
-  async cancelMfaLogin(): Promise<void> {
+  async cancelEmailOtpLogin(): Promise<void> {
     if (isSupabaseConfigured && supabase) {
       await supabase.auth.signOut().catch(() => undefined);
     }
@@ -214,8 +272,7 @@ export const authService = {
     success: boolean;
     user?: User;
     error?: string;
-    mfaRequired?: boolean;
-    factorId?: string;
+    otpRequired?: boolean;
   }> {
     // 1. Direct Supabase Auth when configured
     if (isSupabaseConfigured && supabase && password) {
@@ -224,21 +281,36 @@ export const authService = {
         if (error) {
           return { success: false, error: error.message };
         }
-        if (data.user) {
-          // If the user has a verified TOTP factor, require aal2 verification before entering /app
-          const aalRes = await supabase.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => null);
-          if (aalRes?.data?.nextLevel === 'aal2' && aalRes.data.currentLevel !== 'aal2') {
-            const factorsRes = await supabase.auth.mfa.listFactors().catch(() => null);
-            const verifiedFactor = (factorsRes?.data?.totp || []).find(
-              (f) => f.status === 'verified'
-            );
-            if (verifiedFactor) {
+        if (data.user && data.session?.access_token) {
+          // Check if this browser is already a trusted device (valid for 60 days)
+          const storedToken = getStoredTrustedDeviceToken();
+          let isTrusted = false;
+          if (storedToken) {
+            const check = await checkTrustedDeviceServerFn({
+              data: {
+                accessToken: data.session.access_token,
+                deviceToken: storedToken,
+              },
+            }).catch(() => ({ trusted: false as const }));
+            isTrusted = Boolean(check.trusted);
+          }
+
+          if (!isTrusted) {
+            // Untrusted device: sign out the unverified session and require Email OTP
+            await supabase.auth.signOut().catch(() => undefined);
+            const otpSend = await this.sendLoginEmailOtp(email);
+            if (!otpSend.success) {
               return {
                 success: false,
-                mfaRequired: true,
-                factorId: verifiedFactor.id,
+                error:
+                  otpSend.error ||
+                  'Unable to send verification OTP to your email. Please try again.',
               };
             }
+            return {
+              success: false,
+              otpRequired: true,
+            };
           }
 
           const user: User = {
@@ -255,10 +327,10 @@ export const authService = {
             createdAt: data.user.created_at,
           };
           const authPayload: AuthResponse = {
-            accessToken: data.session?.access_token ?? 'sb_token_' + Date.now(),
-            refreshToken: data.session?.refresh_token ?? 'sb_refresh_' + Date.now(),
+            accessToken: data.session.access_token,
+            refreshToken: data.session.refresh_token ?? 'sb_refresh_' + Date.now(),
             tokenType: 'Bearer',
-            expiresIn: data.session?.expires_in ?? 3600,
+            expiresIn: data.session.expires_in ?? 3600,
             user,
           };
           useAuthStore.getState().setAuth(authPayload);
