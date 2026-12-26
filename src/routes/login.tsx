@@ -40,6 +40,11 @@ export function Login() {
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
+  // Two-factor (TOTP) challenge state
+  const [mfaFactorId, setMfaFactorId] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [isMfaVerifying, setIsMfaVerifying] = useState(false);
+
   const handleDirectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFieldErrors({});
@@ -57,7 +62,11 @@ export function Login() {
     setIsSubmitting(true);
     try {
       const result = await authService.login(email, password);
-      if (result.success) {
+      if (result.mfaRequired && result.factorId) {
+        setMfaFactorId(result.factorId);
+        setMfaCode('');
+        toast.info('Enter the 6-digit code from your authenticator app to finish signing in.');
+      } else if (result.success) {
         toast.success(`Welcome back, ${result.user?.fullName || 'Creator'}!`);
         navigate({ to: redirectTarget });
       } else {
@@ -74,6 +83,33 @@ export function Login() {
     const user = authService.loginWithDemo(type);
     toast.success(`Signed in as ${user.fullName} (${user.brandName}) — ${user.creditBalance} Credits available`);
     navigate({ to: redirectTarget });
+  };
+
+  const handleMfaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mfaFactorId) return;
+    setIsMfaVerifying(true);
+    try {
+      const res = await authService.verifyMfaLogin(mfaFactorId, mfaCode, email);
+      if (res.success) {
+        toast.success(`Welcome back, ${res.user?.fullName || 'Creator'}!`);
+        setMfaFactorId(null);
+        setMfaCode('');
+        navigate({ to: redirectTarget });
+      } else {
+        toast.error(res.error || 'Invalid 6-digit code.');
+      }
+    } catch {
+      toast.error('Unable to verify 2FA code.');
+    } finally {
+      setIsMfaVerifying(false);
+    }
+  };
+
+  const handleMfaCancel = async () => {
+    await authService.cancelMfaLogin();
+    setMfaFactorId(null);
+    setMfaCode('');
   };
 
   const handleGoogleLogin = async () => {
@@ -171,7 +207,81 @@ export function Login() {
             </div>
           )}
 
-          {authMode === 'direct' ? (
+          {mfaFactorId ? (
+            <form
+              onSubmit={handleMfaSubmit}
+              style={{ display: 'flex', flexDirection: 'column', gap: '14px', margin: '16px 0' }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '12px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid rgba(52, 211, 153, 0.3)',
+                  background: 'rgba(52, 211, 153, 0.08)',
+                }}
+              >
+                <ShieldCheck size={18} color="#34d399" />
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    Two-Factor Authentication Required
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                    Enter the 6-digit code from your authenticator app for {email}.
+                  </div>
+                </div>
+              </div>
+
+              <label>
+                Verification code
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={mfaCode}
+                  onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  style={{
+                    textAlign: 'center',
+                    fontFamily: 'monospace',
+                    fontSize: '18px',
+                    letterSpacing: '0.35em',
+                  }}
+                  required
+                  autoFocus
+                />
+              </label>
+
+              <button
+                className="button button-dark button-full"
+                type="submit"
+                disabled={isMfaVerifying || mfaCode.length !== 6}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              >
+                {isMfaVerifying ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" /> Verifying...
+                  </>
+                ) : (
+                  <>
+                    Verify &amp; Sign In <ArrowUpRight size={15} />
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                className="button button-ghost button-small button-full"
+                onClick={handleMfaCancel}
+                disabled={isMfaVerifying}
+              >
+                Back to Sign In
+              </button>
+            </form>
+          ) : authMode === 'direct' ? (
             <>
               {/* Social Login */}
               <button

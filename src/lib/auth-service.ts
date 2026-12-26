@@ -140,9 +140,83 @@ async function hydrateSessionUser(
 
 export const authService = {
   /**
+   * Complete a pending Supabase TOTP 2FA challenge and finalize the session at aal2
+   */
+  async verifyMfaLogin(
+    factorId: string,
+    code: string,
+    fallbackEmail = ''
+  ): Promise<{ success: boolean; user?: User; error?: string }> {
+    if (!isSupabaseConfigured || !supabase) {
+      return { success: false, error: 'Supabase Auth is not configured.' };
+    }
+    const clean = code.replace(/\D/g, '');
+    if (clean.length !== 6) {
+      return { success: false, error: 'Please enter a valid 6-digit authenticator code.' };
+    }
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId,
+        code: clean,
+      });
+      if (error) {
+        return { success: false, error: error.message || 'Invalid verification code.' };
+      }
+      const { data: sessionData } = await supabase.auth.getSession();
+      const sbUser = sessionData.session?.user;
+      if (!sbUser) {
+        return { success: false, error: 'Session expired. Please sign in again.' };
+      }
+      const user: User = {
+        id: sbUser.id,
+        email: sbUser.email ?? fallbackEmail,
+        fullName:
+          sbUser.user_metadata?.full_name ||
+          sbUser.user_metadata?.name ||
+          (sbUser.email ?? fallbackEmail).split('@')[0],
+        brandName: sbUser.user_metadata?.brand_name || 'ATELIER Studio',
+        role: 'USER',
+        creditBalance: getStoredCredits(sbUser.id),
+        emailVerified: Boolean(sbUser.email_confirmed_at),
+        createdAt: sbUser.created_at,
+      };
+      const authPayload: AuthResponse = {
+        accessToken: sessionData.session?.access_token ?? '',
+        refreshToken: sessionData.session?.refresh_token ?? '',
+        tokenType: 'Bearer',
+        expiresIn: sessionData.session?.expires_in ?? 3600,
+        user,
+      };
+      useAuthStore.getState().setAuth(authPayload);
+      syncUserToAdmin(user);
+      return { success: true, user };
+    } catch (err) {
+      return {
+        success: false,
+        error: extractErrorMessage(err, 'Could not verify 2FA code.'),
+      };
+    }
+  },
+
+  async cancelMfaLogin(): Promise<void> {
+    if (isSupabaseConfigured && supabase) {
+      await supabase.auth.signOut().catch(() => undefined);
+    }
+  },
+
+  /**
    * Log in via Supabase Auth (primary), with Spring Boot / TanStack Start fallback
    */
-  async login(email: string, password?: string): Promise<{ success: boolean; user?: User; error?: string }> {
+  async login(
+    email: string,
+    password?: string
+  ): Promise<{
+    success: boolean;
+    user?: User;
+    error?: string;
+    mfaRequired?: boolean;
+    factorId?: string;
+  }> {
     // 1. Direct Supabase Auth when configured
     if (isSupabaseConfigured && supabase && password) {
       try {
@@ -151,6 +225,22 @@ export const authService = {
           return { success: false, error: error.message };
         }
         if (data.user) {
+          // If the user has a verified TOTP factor, require aal2 verification before entering /app
+          const aalRes = await supabase.auth.mfa.getAuthenticatorAssuranceLevel().catch(() => null);
+          if (aalRes?.data?.nextLevel === 'aal2' && aalRes.data.currentLevel !== 'aal2') {
+            const factorsRes = await supabase.auth.mfa.listFactors().catch(() => null);
+            const verifiedFactor = (factorsRes?.data?.totp || []).find(
+              (f) => f.status === 'verified'
+            );
+            if (verifiedFactor) {
+              return {
+                success: false,
+                mfaRequired: true,
+                factorId: verifiedFactor.id,
+              };
+            }
+          }
+
           const user: User = {
             id: data.user.id,
             email: data.user.email ?? email,
