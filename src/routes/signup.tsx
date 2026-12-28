@@ -4,7 +4,9 @@ import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
+import { getTurnstileSiteKey, TurnstileWidget } from '../components/ui/TurnstileWidget';
 import { authService } from '../lib/auth-service';
+import { verifyTurnstileServerFn } from '../lib/server/turnstile-fn';
 import { creativeAssetUrl } from '../lib/creatives-cdn';
 
 export const signupSchema = z.object({
@@ -42,6 +44,11 @@ export function Signup() {
   const [canResend, setCanResend] = useState(false);
   const [trustDevice, setTrustDevice] = useState(false);
   const otpInputsRef = useRef<(HTMLInputElement | null)[]>([]);
+
+  // Cloudflare Turnstile state
+  const turnstileEnabled = Boolean(getTurnstileSiteKey());
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Timer countdown for OTP resend
   useEffect(() => {
@@ -82,6 +89,21 @@ export function Signup() {
 
     setIsSubmitting(true);
     try {
+      if (turnstileEnabled) {
+        if (!turnstileToken) {
+          toast.error('Please complete the human verification challenge.');
+          setIsSubmitting(false);
+          return;
+        }
+        const check = await verifyTurnstileServerFn({ data: { token: turnstileToken } });
+        if (!check.ok) {
+          setTurnstileResetKey((k) => k + 1);
+          toast.error(check.reason || 'Bot verification failed. Please retry.');
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
       const res = await authService.register({
         email,
         password,
@@ -102,9 +124,11 @@ export function Signup() {
         // Focus first OTP slot after transition
         setTimeout(() => otpInputsRef.current[0]?.focus(), 150);
       } else {
+        setTurnstileResetKey((k) => k + 1);
         toast.error(res.error || 'Registration failed. Please check your details.');
       }
     } catch {
+      setTurnstileResetKey((k) => k + 1);
       toast.error('Unable to reach the registration service. Please try again.');
     } finally {
       setIsSubmitting(false);
@@ -351,10 +375,15 @@ export function Signup() {
                   </span>
                 )}
 
+                <TurnstileWidget
+                  onTokenChange={setTurnstileToken}
+                  resetKey={turnstileResetKey}
+                />
+
                 <button
                   className="button button-dark button-full"
                   type="submit"
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || (turnstileEnabled && !turnstileToken)}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', marginTop: '12px' }}
                 >
                   {isSubmitting ? (
