@@ -60,19 +60,44 @@ function TermsOfServicePage() {
 
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-zinc-900">
-              3. Likeness Consent &amp; Acceptable Use
+              3. Copyright, Portrait Rights &amp; Acceptable Use
             </h2>
             <p>
-              You warrant that you hold necessary rights and explicit consent for any garments,
-              trademarks, reference images, or real human likenesses uploaded to ATELIER. You may
-              not upload infringing, unlawful, sexually explicit, harmful, or deceptive content, nor
-              attempt to bypass credit, rate-limit, Turnstile, OTP, or access controls.
+              You retain ownership of your original uploaded photos and grant ATELIER only a
+              limited, non-exclusive license to store, process, and send them to our AI processing
+              sub-processors solely to deliver the service. You warrant that you hold all necessary
+              copyrights, trademarks, and explicit written consent for any garments, prints,
+              reference photos, competitor/stock images, or real human likenesses (portrait rights)
+              uploaded to ATELIER. You may not upload infringing, unlawful, sexually explicit,
+              harmful, or deceptive content, nor attempt to bypass credit, rate-limit, Turnstile,
+              OTP, or access controls.
+            </p>
+            <p>
+              <strong>Copyright &amp; Takedown Notice (EU / DMCA / India):</strong> If you believe
+              content uploaded to or generated via ATELIER infringes your copyright, trademark, or
+              portrait rights, email{' '}
+              <a href="mailto:directors@atelier.fashion" className="underline">
+                directors@atelier.fashion
+              </a>{' '}
+              with proof of ownership and the relevant asset details for prompt review and removal.
             </p>
           </section>
 
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-zinc-900">
-              4. Credits, Cancellations &amp; Refunds
+              4. Third-Party Links &amp; Integrations
+            </h2>
+            <p>
+              ATELIER may contain links to or integrate with third-party websites and services
+              (such as payment gateways, social platforms, or external documentation). We do not
+              control, endorse, or assume responsibility for the content, copyrights, availability,
+              or privacy practices of any external websites or third-party links.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-zinc-900">
+              5. Credits, Cancellations &amp; Refunds
             </h2>
             <p>
               Credits are consumed per generation job according to the active model and resolution
@@ -90,7 +115,7 @@ function TermsOfServicePage() {
 
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-zinc-900">
-              5. Warranty Disclaimer &amp; Limitation of Liability
+              6. Warranty Disclaimer &amp; Limitation of Liability
             </h2>
             <p>
               ATELIER is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without
@@ -103,7 +128,7 @@ function TermsOfServicePage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">6. Indemnification</h2>
+            <h2 className="text-base font-semibold text-zinc-900">7. Indemnification</h2>
             <p>
               You agree to indemnify and hold harmless ATELIER and its operators from any claims,
               losses, or legal costs arising from content you upload (including copyrighted designs,
@@ -114,7 +139,7 @@ function TermsOfServicePage() {
 
           <section className="space-y-2">
             <h2 className="text-base font-semibold text-zinc-900">
-              7. Governing Law &amp; Updates
+              8. Governing Law &amp; Updates
             </h2>
             <p>
               These Terms are governed by the laws of India, without regard to conflict-of-law

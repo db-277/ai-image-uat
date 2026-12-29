@@ -91,7 +91,8 @@ function PrivacyPolicyPage() {
             </h2>
             <p>
               Depending on where you access ATELIER, your data may be processed in India, the
-              United States, and European edge regions by:
+              United States, and European edge regions under provider-level transfer safeguards
+              (such as Standard Contractual Clauses or applicable adequacy frameworks) by:
             </p>
             <ul className="list-disc space-y-1 pl-5">
               <li>
