@@ -238,15 +238,13 @@ export const runAdminQaDiagnosticsServerFn = createServerFn({ method: 'POST' })
         const required = {
           GEMINI_API_KEY: Boolean(process.env.GEMINI_API_KEY?.trim()),
           SUPABASE_SERVICE_ROLE_KEY: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+          AUTH_TOKEN_SECRET: Boolean(process.env.AUTH_TOKEN_SECRET?.trim()),
         };
         const optional = {
+          GEMINI_IMAGE_MODEL: Boolean(process.env.GEMINI_IMAGE_MODEL?.trim()),
+          TURNSTILE_SECRET_KEY: Boolean(process.env.TURNSTILE_SECRET_KEY?.trim()),
           RAZORPAY_KEY_ID: Boolean(process.env.RAZORPAY_KEY_ID?.trim()),
-          ELEVENLABS_API_KEY: Boolean(process.env.ELEVENLABS_API_KEY?.trim()),
-          SHOTSTACK_API_KEY: Boolean(process.env.SHOTSTACK_API_KEY?.trim()),
-          SERPAPI_KEY: Boolean(process.env.SERPAPI_KEY?.trim()),
-          APIFY_API_TOKEN: Boolean(process.env.APIFY_API_TOKEN?.trim()),
-          META_AD_LIBRARY_TOKEN: Boolean(process.env.META_AD_LIBRARY_TOKEN?.trim()),
-          TAVILY_API_KEY: Boolean(process.env.TAVILY_API_KEY?.trim()),
+          RAZORPAY_WEBHOOK_SECRET: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET?.trim()),
         };
         const missingReq = Object.entries(required)
           .filter(([, v]) => !v)
@@ -257,12 +255,12 @@ export const runAdminQaDiagnosticsServerFn = createServerFn({ method: 'POST' })
         if (missingReq.length > 0) {
           return {
             status: 'WARN',
-            detail: `Missing core keys: ${missingReq.join(', ')}. Active optional: ${activeOpt.join(', ') || 'none (safe fallback mode)'}.`,
+            detail: `Missing core keys: ${missingReq.join(', ')}. Active optional: ${activeOpt.join(', ') || 'none'}.`,
           };
         }
         return {
           status: 'PASS',
-          detail: `Core keys active. Optional live connectors: ${activeOpt.join(', ') || 'none (using Gemini Grounding + fallback)'}.`,
+          detail: `Core keys active. Optional keys configured: ${activeOpt.join(', ') || 'none'}.`,
         };
       })
     );
