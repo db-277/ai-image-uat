@@ -81,6 +81,7 @@ export async function supabaseRest<T = unknown>(
   try {
     const resp = await fetch(`${cfg.url}/rest/v1/${path}`, {
       ...restOptions,
+      signal: restOptions.signal ?? AbortSignal.timeout(10_000),
       headers: {
         apikey: cfg.key,
         Authorization: `Bearer ${authBearer}`,
@@ -128,6 +129,7 @@ export async function verifySupabaseAccessToken(
 
   try {
     const resp = await fetch(`${cfg.url}/auth/v1/user`, {
+      signal: AbortSignal.timeout(6_000),
       headers: {
         apikey: cfg.anonKey || cfg.key,
         Authorization: `Bearer ${token}`,
@@ -211,6 +213,7 @@ export async function uploadDataUrlToSupabaseStorage(params: {
     const bytes = decodeBase64ToBytes(base64);
     const resp = await fetch(`${cfg.url}/storage/v1/object/${params.bucket}/${params.objectPath}`, {
       method: 'POST',
+      signal: AbortSignal.timeout(15_000),
       headers: {
         apikey: cfg.key,
         Authorization: `Bearer ${cfg.key}`,
@@ -240,6 +243,7 @@ export async function signSupabaseStoragePaths(
   try {
     const resp = await fetch(`${cfg.url}/storage/v1/object/sign/${bucket}`, {
       method: 'POST',
+      signal: AbortSignal.timeout(8_000),
       headers: {
         apikey: cfg.key,
         Authorization: `Bearer ${cfg.key}`,
