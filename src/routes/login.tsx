@@ -52,6 +52,8 @@ export function Login() {
   const turnstileEnabled = Boolean(getTurnstileSiteKey());
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [forgotTurnstileToken, setForgotTurnstileToken] = useState<string | null>(null);
+  const [forgotTurnstileResetKey, setForgotTurnstileResetKey] = useState(0);
 
   const handleDirectSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,16 +171,25 @@ export function Login() {
       toast.error('Please enter a valid email address');
       return;
     }
+    if (turnstileEnabled && !forgotTurnstileToken) {
+      toast.error('Please complete the human verification challenge.');
+      return;
+    }
     setIsForgotSubmitting(true);
     try {
-      const res = await authService.forgotPassword(forgotEmail);
+      const res = await authService.forgotPassword(
+        forgotEmail,
+        turnstileEnabled ? forgotTurnstileToken || undefined : undefined
+      );
       if (res.success) {
         setForgotSuccess(true);
         toast.success(res.message || 'Password reset instructions sent to your email.');
       } else {
+        setForgotTurnstileResetKey((k) => k + 1);
         toast.error(res.error || 'Unable to reach the password recovery service.');
       }
     } catch {
+      setForgotTurnstileResetKey((k) => k + 1);
       toast.error('Unable to reach the password recovery service. Please try again.');
     } finally {
       setIsForgotSubmitting(false);
@@ -534,6 +545,10 @@ export function Login() {
                     required
                   />
                 </label>
+                <TurnstileWidget
+                  onTokenChange={setForgotTurnstileToken}
+                  resetKey={forgotTurnstileResetKey}
+                />
                 <div style={{ display: 'flex', gap: '10px' }}>
                   <button
                     type="button"
@@ -547,7 +562,7 @@ export function Login() {
                     type="submit"
                     className="button button-dark"
                     style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
-                    disabled={isForgotSubmitting}
+                    disabled={isForgotSubmitting || (turnstileEnabled && !forgotTurnstileToken)}
                   >
                     {isForgotSubmitting ? <Loader2 size={15} className="animate-spin" /> : 'Send Link'}
                   </button>

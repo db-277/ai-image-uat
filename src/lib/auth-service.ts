@@ -147,6 +147,8 @@ async function hydrateSessionUser(
   return hydrated;
 }
 
+const EMAIL_OTP_ENABLED = import.meta.env?.VITE_ENABLE_EMAIL_OTP === 'true';
+
 export const authService = {
   /**
    * Persist the current browser as a 60-day trusted device for the signed-in user.
@@ -293,35 +295,36 @@ export const authService = {
           return { success: false, error: error.message };
         }
         if (data.user && data.session?.access_token) {
-          // Check if this browser is already a trusted device (valid for 60 days)
-          const storedToken = getStoredTrustedDeviceToken();
-          let isTrusted = false;
-          if (storedToken) {
-            const check = await checkTrustedDeviceServerFn({
-              data: {
-                accessToken: data.session.access_token,
-                deviceToken: storedToken,
-              },
-            }).catch(() => ({ trusted: false as const }));
-            isTrusted = Boolean(check.trusted);
-          }
+          // Only challenge untrusted devices with Email OTP when Custom SMTP / OTP is enabled
+          if (EMAIL_OTP_ENABLED) {
+            const storedToken = getStoredTrustedDeviceToken();
+            let isTrusted = false;
+            if (storedToken) {
+              const check = await checkTrustedDeviceServerFn({
+                data: {
+                  accessToken: data.session.access_token,
+                  deviceToken: storedToken,
+                },
+              }).catch(() => ({ trusted: false as const }));
+              isTrusted = Boolean(check.trusted);
+            }
 
-          if (!isTrusted) {
-            // Untrusted device: sign out the unverified session and require Email OTP
-            await supabase.auth.signOut().catch(() => undefined);
-            const otpSend = await this.sendLoginEmailOtp(email);
-            if (!otpSend.success) {
+            if (!isTrusted) {
+              await supabase.auth.signOut().catch(() => undefined);
+              const otpSend = await this.sendLoginEmailOtp(email);
+              if (!otpSend.success) {
+                return {
+                  success: false,
+                  error:
+                    otpSend.error ||
+                    'Unable to send verification OTP to your email. Please try again.',
+                };
+              }
               return {
                 success: false,
-                error:
-                  otpSend.error ||
-                  'Unable to send verification OTP to your email. Please try again.',
+                otpRequired: true,
               };
             }
-            return {
-              success: false,
-              otpRequired: true,
-            };
           }
 
           const user: User = {
@@ -560,12 +563,18 @@ export const authService = {
     }
   },
 
-  async forgotPassword(email: string): Promise<{ success: boolean; message?: string; error?: string }> {
+  async forgotPassword(
+    email: string,
+    captchaToken?: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
     if (isSupabaseConfigured && supabase) {
       try {
         const redirectTo =
           typeof window !== 'undefined' ? `${window.location.origin}/login` : undefined;
-        const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo,
+          ...(captchaToken ? { captchaToken } : {}),
+        });
         if (error) {
           return { success: false, error: error.message };
         }
