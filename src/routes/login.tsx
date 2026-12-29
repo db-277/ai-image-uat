@@ -41,13 +41,6 @@ export function Login() {
   const [isForgotSubmitting, setIsForgotSubmitting] = useState(false);
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
-  // Email OTP + Trusted Device (60 days) state
-  const [otpRequired, setOtpRequired] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
-  const [trustDevice, setTrustDevice] = useState(false);
-  const [isOtpVerifying, setIsOtpVerifying] = useState(false);
-  const [isResendingOtp, setIsResendingOtp] = useState(false);
-
   // Cloudflare Turnstile state
   const turnstileEnabled = Boolean(getTurnstileSiteKey());
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
@@ -82,12 +75,7 @@ export function Login() {
         password,
         turnstileEnabled ? turnstileToken || undefined : undefined
       );
-      if (result.otpRequired) {
-        setOtpRequired(true);
-        setOtpCode('');
-        setTrustDevice(false);
-        toast.info('We sent a 6-digit verification code to your email.');
-      } else if (result.success) {
+      if (result.success) {
         toast.success(`Welcome back, ${result.user?.fullName || 'Creator'}!`);
         navigate({ to: redirectTarget });
       } else {
@@ -106,50 +94,6 @@ export function Login() {
     const user = authService.loginWithDemo(type);
     toast.success(`Signed in as ${user.fullName} (${user.brandName}) — ${user.creditBalance} Credits available`);
     navigate({ to: redirectTarget });
-  };
-
-  const handleOtpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsOtpVerifying(true);
-    try {
-      const res = await authService.verifyLoginEmailOtp(email, otpCode, trustDevice);
-      if (res.success) {
-        toast.success(
-          trustDevice
-            ? `Welcome back, ${res.user?.fullName || 'Creator'}! Device trusted for 60 days.`
-            : `Welcome back, ${res.user?.fullName || 'Creator'}!`
-        );
-        setOtpRequired(false);
-        setOtpCode('');
-        navigate({ to: redirectTarget });
-      } else {
-        toast.error(res.error || 'Invalid or expired verification code.');
-      }
-    } catch {
-      toast.error('Unable to verify email code.');
-    } finally {
-      setIsOtpVerifying(false);
-    }
-  };
-
-  const handleResendLoginOtp = async () => {
-    setIsResendingOtp(true);
-    try {
-      const res = await authService.sendLoginEmailOtp(email);
-      if (res.success) {
-        toast.success('A new 6-digit code has been sent to your email.');
-      } else {
-        toast.error(res.error || 'Could not resend code.');
-      }
-    } finally {
-      setIsResendingOtp(false);
-    }
-  };
-
-  const handleOtpCancel = async () => {
-    await authService.cancelEmailOtpLogin();
-    setOtpRequired(false);
-    setOtpCode('');
   };
 
   const handleGoogleLogin = async () => {
@@ -256,110 +200,7 @@ export function Login() {
             </div>
           )}
 
-          {otpRequired ? (
-            <form
-              onSubmit={handleOtpSubmit}
-              style={{ display: 'flex', flexDirection: 'column', gap: '14px', margin: '16px 0' }}
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  padding: '12px 14px',
-                  borderRadius: '10px',
-                  border: '1px solid rgba(52, 211, 153, 0.3)',
-                  background: 'rgba(52, 211, 153, 0.08)',
-                }}
-              >
-                <ShieldCheck size={18} color="#34d399" />
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Email Verification Required
-                  </div>
-                  <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                    Enter the 6-digit OTP sent to {email}.
-                  </div>
-                </div>
-              </div>
-
-              <label>
-                Email OTP code
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  placeholder="123456"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  style={{
-                    textAlign: 'center',
-                    fontFamily: 'monospace',
-                    fontSize: '18px',
-                    letterSpacing: '0.35em',
-                  }}
-                  required
-                  autoFocus
-                />
-              </label>
-
-              <label
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px',
-                  fontSize: '13px',
-                  color: 'var(--text-secondary)',
-                  cursor: 'pointer',
-                  margin: 0,
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={trustDevice}
-                  onChange={(e) => setTrustDevice(e.target.checked)}
-                />
-                Trust this device for 60 days
-              </label>
-
-              <button
-                className="button button-dark button-full"
-                type="submit"
-                disabled={isOtpVerifying || otpCode.length !== 6}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-              >
-                {isOtpVerifying ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" /> Verifying...
-                  </>
-                ) : (
-                  <>
-                    Verify &amp; Sign In <ArrowUpRight size={15} />
-                  </>
-                )}
-              </button>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <button
-                  type="button"
-                  className="button button-ghost button-small"
-                  onClick={handleOtpCancel}
-                  disabled={isOtpVerifying}
-                >
-                  Back to Sign In
-                </button>
-                <button
-                  type="button"
-                  className="button button-ghost button-small"
-                  onClick={handleResendLoginOtp}
-                  disabled={isResendingOtp || isOtpVerifying}
-                >
-                  {isResendingOtp ? 'Sending...' : 'Resend OTP'}
-                </button>
-              </div>
-            </form>
-          ) : authMode === 'direct' ? (
+          {authMode === 'direct' ? (
             <>
               {/* Social Login */}
               <button

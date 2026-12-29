@@ -40,10 +40,9 @@ function PrivacyPolicyPage() {
             </h2>
             <p>
               ATELIER collects your name, work email address, brand/studio name, authentication
-              metadata (via Supabase Auth), hashed trusted-device identifiers (never raw tokens),
-              billing order identifiers (card details remain solely with the payment processor),
-              and security telemetry (rate-limit, Turnstile verification, and tamper-evident audit
-              records).
+              metadata (via Supabase Auth), billing order identifiers (card details remain solely
+              with the payment processor), and security telemetry (rate-limit, Turnstile
+              verification, and tamper-evident audit records).
             </p>
           </section>
 
@@ -71,8 +70,8 @@ function PrivacyPolicyPage() {
                 generating requested imagery.
               </li>
               <li>
-                <strong>Consent:</strong> Processing uploaded photos/likenesses, optional
-                60-day trusted-device persistence, and optional third-party social connections.
+                <strong>Consent:</strong> Processing uploaded photos/likenesses and optional
+                third-party social connections.
               </li>
               <li>
                 <strong>Legitimate interests:</strong> Fraud/bot prevention, Turnstile challenges,
@@ -111,17 +110,11 @@ function PrivacyPolicyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">
-              5. Browser Storage &amp; Trusted Devices
-            </h2>
+            <h2 className="text-base font-semibold text-zinc-900">5. Browser Storage</h2>
             <p>
               We use browser <code>localStorage</code>, <code>sessionStorage</code>, and{' '}
               <code>IndexedDB</code> solely for session continuity, workspace preferences, and
-              cached studio history. Session and workspace caches are cleared when you sign out. If
-              you explicitly opt in to <strong>&ldquo;Trust this device for 60 days&rdquo;</strong>,
-              an opaque device token remains in browser <code>localStorage</code> across logouts so
-              you are not prompted for an email OTP on every login; you can revoke it anytime from{' '}
-              <strong>Settings → Email OTP &amp; Trusted Devices</strong>.
+              cached studio history. Session and workspace caches are cleared when you sign out.
             </p>
           </section>
 
