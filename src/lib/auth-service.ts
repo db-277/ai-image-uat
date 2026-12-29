@@ -171,14 +171,20 @@ export const authService = {
   /**
    * Re-send a 6-digit login verification code via email using Supabase Auth OTP.
    */
-  async sendLoginEmailOtp(email: string): Promise<{ success: boolean; error?: string }> {
+  async sendLoginEmailOtp(
+    email: string,
+    captchaToken?: string
+  ): Promise<{ success: boolean; error?: string }> {
     if (!isSupabaseConfigured || !supabase) {
       return { success: false, error: 'Supabase Auth is not configured.' };
     }
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: false },
+        options: {
+          shouldCreateUser: false,
+          ...(captchaToken ? { captchaToken } : {}),
+        },
       });
       if (error) return { success: false, error: error.message };
       return { success: true };
@@ -267,7 +273,8 @@ export const authService = {
    */
   async login(
     email: string,
-    password?: string
+    password?: string,
+    captchaToken?: string
   ): Promise<{
     success: boolean;
     user?: User;
@@ -277,7 +284,11 @@ export const authService = {
     // 1. Direct Supabase Auth when configured
     if (isSupabaseConfigured && supabase && password) {
       try {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+          ...(captchaToken ? { options: { captchaToken } } : {}),
+        });
         if (error) {
           return { success: false, error: error.message };
         }
@@ -416,6 +427,7 @@ export const authService = {
     fullName: string;
     brandName?: string;
     phone?: string;
+    captchaToken?: string;
   }): Promise<{ success: boolean; requiresOtp?: boolean; devOtp?: string; message?: string; error?: string }> {
     try {
       const res = await authApi.register({
@@ -443,6 +455,7 @@ export const authService = {
                 full_name: params.fullName,
                 brand_name: params.brandName,
               },
+              ...(params.captchaToken ? { captchaToken: params.captchaToken } : {}),
             },
           });
           if (!error) {

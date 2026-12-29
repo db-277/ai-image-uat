@@ -6,7 +6,6 @@ import { z } from 'zod';
 import { Brand } from '../components/brand';
 import { getTurnstileSiteKey, TurnstileWidget } from '../components/ui/TurnstileWidget';
 import { authService } from '../lib/auth-service';
-import { verifyTurnstileServerFn } from '../lib/server/turnstile-fn';
 import { creativeAssetUrl } from '../lib/creatives-cdn';
 
 export const loginSchema = z.object({
@@ -70,22 +69,17 @@ export function Login() {
 
     setIsSubmitting(true);
     try {
-      if (turnstileEnabled) {
-        if (!turnstileToken) {
-          toast.error('Please complete the human verification challenge.');
-          setIsSubmitting(false);
-          return;
-        }
-        const check = await verifyTurnstileServerFn({ data: { token: turnstileToken } });
-        if (!check.ok) {
-          setTurnstileResetKey((k) => k + 1);
-          toast.error(check.reason || 'Bot verification failed. Please retry.');
-          setIsSubmitting(false);
-          return;
-        }
+      if (turnstileEnabled && !turnstileToken) {
+        toast.error('Please complete the human verification challenge.');
+        setIsSubmitting(false);
+        return;
       }
 
-      const result = await authService.login(email, password);
+      const result = await authService.login(
+        email,
+        password,
+        turnstileEnabled ? turnstileToken || undefined : undefined
+      );
       if (result.otpRequired) {
         setOtpRequired(true);
         setOtpCode('');
