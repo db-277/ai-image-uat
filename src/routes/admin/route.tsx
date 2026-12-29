@@ -18,7 +18,8 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '../../components/layout/AppShell';
-import { getTurnstileSiteKey, TurnstileWidget } from '../../components/ui/TurnstileWidget';
+import { TurnstileWidget } from '../../components/ui/TurnstileWidget';
+import { getTurnstileSiteKey } from '../../lib/turnstile-config';
 import { useAdminTelemetryStore } from '../../stores/useAdminTelemetryStore';
 import { getStoredCredits, useAuthStore } from '../../stores/useAuthStore';
 import { tokenStorage } from '../../lib/api/client';

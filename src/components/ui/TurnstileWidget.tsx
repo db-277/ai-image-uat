@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { getTurnstileSiteKey } from '../../lib/turnstile-config';
 
 declare global {
   interface Window {
@@ -45,10 +46,6 @@ function loadTurnstileScript(): Promise<void> {
   });
 
   return window.__atelierTurnstileScriptLoading;
-}
-
-export function getTurnstileSiteKey(): string {
-  return (import.meta.env?.VITE_TURNSTILE_SITE_KEY || '').trim();
 }
 
 export function TurnstileWidget({

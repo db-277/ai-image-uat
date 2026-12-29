@@ -4,7 +4,8 @@ import { useState, useRef, useEffect } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import { Brand } from '../components/brand';
-import { getTurnstileSiteKey, TurnstileWidget } from '../components/ui/TurnstileWidget';
+import { TurnstileWidget } from '../components/ui/TurnstileWidget';
+import { getTurnstileSiteKey } from '../lib/turnstile-config';
 import { authService } from '../lib/auth-service';
 import { creativeAssetUrl } from '../lib/creatives-cdn';
 
