@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '../../components/layout/AppShell';
+import { getTurnstileSiteKey, TurnstileWidget } from '../../components/ui/TurnstileWidget';
 import { useAdminTelemetryStore } from '../../stores/useAdminTelemetryStore';
 import { getStoredCredits, useAuthStore } from '../../stores/useAuthStore';
 import { tokenStorage } from '../../lib/api/client';
@@ -46,6 +47,9 @@ function AdminLayout() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const turnstileEnabled = Boolean(getTurnstileSiteKey());
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   const checkOwnerAuthorization = async (
     candidateEmail: string,
@@ -242,13 +246,21 @@ function AdminLayout() {
       toast.error('Supabase Auth is not configured.');
       return;
     }
+    if (turnstileEnabled && !turnstileToken) {
+      toast.error('Please complete the human verification challenge.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const { data, error } = await adminSupabase.auth.signInWithPassword({
         email: email.trim(),
         password,
+        ...(turnstileEnabled && turnstileToken
+          ? { options: { captchaToken: turnstileToken } }
+          : {}),
       });
       if (error || !data.user || !data.session) {
+        setTurnstileResetKey((k) => k + 1);
         toast.error(error?.message || 'Invalid credentials.');
         return;
       }
@@ -412,9 +424,14 @@ function AdminLayout() {
                   className="h-10 w-full rounded-xl border border-zinc-200 bg-zinc-50 px-3 text-sm text-zinc-900 outline-none focus:border-zinc-900 focus:bg-white"
                 />
               </div>
+              <TurnstileWidget
+                onTokenChange={setTurnstileToken}
+                resetKey={turnstileResetKey}
+                theme="light"
+              />
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (turnstileEnabled && !turnstileToken)}
                 className="h-10 w-full rounded-full bg-zinc-900 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
               >
                 {isSubmitting ? 'Verifying…' : 'Sign In as Owner'}
