@@ -19,15 +19,25 @@ function TermsOfServicePage() {
         </Link>
 
         <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.2em] text-zinc-500">
-          TERMS OF SERVICE · UPDATED 25 DEC 2026
+          TERMS OF SERVICE · UPDATED 29 DEC 2026
         </p>
         <h1 className="mt-2 font-serif text-4xl font-normal text-zinc-950">
           Terms of Service &amp; Acceptable Use
         </h1>
+        <p className="mt-3 text-xs text-zinc-500">
+          Operator: ATELIER (pre-incorporation platform; formal legal entity registration in
+          progress). Contact:{' '}
+          <a href="mailto:directors@atelier.fashion" className="underline">
+            directors@atelier.fashion
+          </a>
+          .
+        </p>
 
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-zinc-700">
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">1. Eligibility &amp; Commercial Output</h2>
+            <h2 className="text-base font-semibold text-zinc-900">
+              1. Eligibility &amp; Commercial Output
+            </h2>
             <p>
               You must be at least 18 years old (or the age of majority in your jurisdiction) to use
               ATELIER. Subject to your active plan and credit balance, you retain commercial usage
@@ -36,32 +46,81 @@ function TermsOfServicePage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">2. AI-Generated Content Disclosure</h2>
+            <h2 className="text-base font-semibold text-zinc-900">
+              2. AI-Generated Content Disclosure &amp; Limitations
+            </h2>
             <p>
-              Outputs created in ATELIER are synthetically generated using AI models. You should
-              review every image for accuracy before publishing and apply applicable synthetic
-              content or AI-generated model disclosures required in your advertising jurisdictions.
+              Outputs created in ATELIER are synthetically generated using third-party AI models.
+              Minor variations in fabric texture, color shade, drape, or details may occur. You are
+              solely responsible for reviewing every output for accuracy before publishing and for
+              applying any synthetic-media or AI-generated model disclosures required by law (such
+              as the EU AI Act or local advertising standards).
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">3. Likeness Consent &amp; Acceptable Use</h2>
+            <h2 className="text-base font-semibold text-zinc-900">
+              3. Likeness Consent &amp; Acceptable Use
+            </h2>
             <p>
-              You warrant that you hold necessary rights and consent for any garments, trademarks,
-              or real human likenesses uploaded to ATELIER. You may not upload infringing, unlawful,
-              or deceptive content, nor attempt to bypass credit, rate-limit, or access controls.
+              You warrant that you hold necessary rights and explicit consent for any garments,
+              trademarks, reference images, or real human likenesses uploaded to ATELIER. You may
+              not upload infringing, unlawful, sexually explicit, harmful, or deceptive content, nor
+              attempt to bypass credit, rate-limit, Turnstile, OTP, or access controls.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="text-base font-semibold text-zinc-900">4. Credits, Refunds &amp; Support</h2>
+            <h2 className="text-base font-semibold text-zinc-900">
+              4. Credits, Cancellations &amp; Refunds
+            </h2>
             <p>
-              Credits are consumed per generation job according to the active model schedule. For
-              billing inquiries or refund requests, contact{' '}
+              Credits are consumed per generation job according to the active model and resolution
+              schedule. Failed generations caused by verified provider or system errors are not
+              charged or are refunded to your credit balance. Because AI compute costs are incurred
+              immediately upon generation, completed renders are generally non-refundable. You may
+              delete your account at any time from Settings. For billing inquiries or refund
+              requests, contact{' '}
               <a href="mailto:directors@atelier.fashion" className="underline">
                 directors@atelier.fashion
               </a>
               .
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-zinc-900">
+              5. Warranty Disclaimer &amp; Limitation of Liability
+            </h2>
+            <p>
+              ATELIER is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo; without
+              warranties of uninterrupted uptime, exact physical color matching, or fitness for a
+              particular purpose. To the maximum extent permitted by applicable law, ATELIER shall
+              not be liable for any indirect, incidental, consequential, or lost-profit damages,
+              and total aggregate liability for any claim shall not exceed the amount actually paid
+              by you to ATELIER in the three (3) months preceding the claim.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-zinc-900">6. Indemnification</h2>
+            <p>
+              You agree to indemnify and hold harmless ATELIER and its operators from any claims,
+              losses, or legal costs arising from content you upload (including copyrighted designs,
+              trademarks, or non-consensual likenesses), your published AI imagery, or your breach
+              of these Terms.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="text-base font-semibold text-zinc-900">
+              7. Governing Law &amp; Updates
+            </h2>
+            <p>
+              These Terms are governed by the laws of India, without regard to conflict-of-law
+              principles. We may update these Terms and the Privacy Policy as our legal entity
+              registration and services evolve; material changes will be reflected by the updated
+              date above.
             </p>
           </section>
         </div>
