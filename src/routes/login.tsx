@@ -35,6 +35,8 @@ export function Login() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [authMode, setAuthMode] = useState<'direct' | 'quick-demo'>('direct');
 
+  const SHOW_FORGOT_PASSWORD = false;
+
   // Forgot password state
   const [isForgotPasswordOpen, setIsForgotPasswordOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
@@ -262,16 +264,18 @@ export function Login() {
                   <label className="checkbox-label" style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13px', margin: 0 }}>
                     <input type="checkbox" defaultChecked /> Remember me
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotEmail(email);
-                      setIsForgotPasswordOpen(true);
-                    }}
-                    style={{ background: 'none', border: 'none', color: 'var(--accent-gold-hover)', textDecoration: 'underline', fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    Forgot password?
-                  </button>
+                  {SHOW_FORGOT_PASSWORD && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotEmail(email);
+                        setIsForgotPasswordOpen(true);
+                      }}
+                      style={{ background: 'none', border: 'none', color: 'var(--accent-gold-hover)', textDecoration: 'underline', fontSize: '13px', cursor: 'pointer' }}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
                 </div>
 
                 <TurnstileWidget
