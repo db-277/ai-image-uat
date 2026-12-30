@@ -448,6 +448,7 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
           for (let page = 0; page < 50; page++) {
             const listResp = await fetch(`${cfg.url}/storage/v1/object/list/${bucket}`, {
               method: 'POST',
+              signal: AbortSignal.timeout(10_000),
               headers: {
                 apikey: cfg.key,
                 Authorization: `Bearer ${cfg.key}`,
@@ -468,6 +469,7 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
             if (prefixes.length > 0) {
               const delResp = await fetch(`${cfg.url}/storage/v1/object/${bucket}`, {
                 method: 'DELETE',
+                signal: AbortSignal.timeout(10_000),
                 headers: {
                   apikey: cfg.key,
                   Authorization: `Bearer ${cfg.key}`,
@@ -500,6 +502,7 @@ export const deleteAccountServerFn = createServerFn({ method: 'POST' })
         `${cfg.url}/auth/v1/admin/users/${encodeURIComponent(verified.id)}`,
         {
           method: 'DELETE',
+          signal: AbortSignal.timeout(10_000),
           headers: {
             apikey: cfg.key,
             Authorization: `Bearer ${cfg.key}`,

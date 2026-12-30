@@ -1,4 +1,5 @@
 import handler from '@tanstack/react-start/server-entry';
+import { handleMobileApiRequest } from './lib/server/mobile-api';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -12,9 +13,12 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> {
-    const response = await (handler as {
-      fetch: (req: Request, e: unknown, c: unknown) => Promise<Response>;
-    }).fetch(request, env, ctx);
+    const mobileResp = await handleMobileApiRequest(request);
+    const response =
+      mobileResp ??
+      (await (handler as {
+        fetch: (req: Request, e: unknown, c: unknown) => Promise<Response>;
+      }).fetch(request, env, ctx));
 
     const headers = new Headers(response.headers);
     for (const [k, v] of Object.entries(SECURITY_HEADERS)) {
@@ -22,7 +26,7 @@ export default {
     }
 
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith('/app') || pathname.startsWith('/admin')) {
+    if (pathname.startsWith('/app') || pathname.startsWith('/admin') || pathname.startsWith('/api/')) {
       headers.set('Cache-Control', 'private, no-store');
     }
 

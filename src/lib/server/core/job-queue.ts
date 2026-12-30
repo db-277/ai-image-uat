@@ -50,7 +50,7 @@ function getMemJobs(): Map<string, GenerationJobRecord> {
 async function persistJobToDb(job: GenerationJobRecord): Promise<void> {
   const cfg = getSupabaseServerConfig();
   if (!cfg) return;
-  await supabaseRest('generation_jobs', {
+  const res = await supabaseRest('generation_jobs', {
     method: 'POST',
     headers: { Prefer: 'resolution=merge-duplicates' },
     body: JSON.stringify({
@@ -61,7 +61,10 @@ async function persistJobToDb(job: GenerationJobRecord): Promise<void> {
       payload_json: job,
       updated_at: new Date(job.updatedAtMs).toISOString(),
     }),
-  }).catch(() => {});
+  });
+  if (!res.ok && !process.env.VITEST) {
+    throw new Error(`Failed to persist generation job ${job.jobId}: ${res.error || res.status}`);
+  }
 }
 
 async function loadJobFromDb(jobId: string): Promise<GenerationJobRecord | null> {
