@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { recoverFailedDispatchJob } from '../server/core/generation-consumer';
 import {
   dispatchGenerationJob,
   processGenerationDlqBatch,
@@ -347,5 +348,90 @@ describe('ATELIER durable generation queue (UAT)', () => {
     expect(send).not.toHaveBeenCalled();
     expect(h.jobs.get('job-1')?.status).toBe('failed');
     expect(h.balance()).toEqual({ available: 5, held: 0 });
+  });
+
+  it('9. Database persistence failure never marks job succeeded or captures credits', async () => {
+    const h = createInMemoryHarness(100);
+    const sent: GenerationQueueMessage[] = [];
+
+    await dispatchGenerationJob(baseInput, {
+      store: h.store,
+      wallet: h.wallet,
+      queue: { send: async (m) => { sent.push(m); } },
+    });
+
+    const { handle, ack, retry } = makeMessage(sent[0], 1);
+    await processGenerationQueueBatch(
+      { queue: UAT_PRIMARY_QUEUE, messages: [handle] },
+      {
+        store: h.store,
+        wallet: h.wallet,
+        executeGeneration: async () => {
+          throw new RetryableGenerationError('Failed to persist generation record: DB_ERROR');
+        },
+        maxRetries: 3,
+      }
+    );
+
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(ack).not.toHaveBeenCalled();
+    expect(h.jobs.get('job-1')?.status).not.toBe('succeeded');
+    expect(h.balance()).toEqual({ available: 80, held: 20 });
+  });
+
+  it('10. Recovering a dispatch-failed persisted job re-enqueues without duplicate hold', async () => {
+    const h = createInMemoryHarness(100);
+    const sent: GenerationQueueMessage[] = [];
+
+    const initial = await dispatchGenerationJob(baseInput, {
+      store: h.store,
+      wallet: h.wallet,
+      queue: {
+        send: async () => {
+          throw new Error('Initial queue outage');
+        },
+      },
+    });
+    expect(initial.ok).toBe(false);
+    expect(h.balance()).toEqual({ available: 80, held: 20 });
+
+    const recovered = await recoverFailedDispatchJob(
+      {
+        jobId: baseInput.jobId,
+        traceId: baseInput.traceId,
+        userId: baseInput.userId,
+        idempotencyKey: baseInput.idempotencyKey,
+        costMicros: baseInput.costMicros,
+        resolution: baseInput.resolution,
+        prompt: baseInput.prompt,
+        enqueuedAt: new Date().toISOString(),
+      },
+      {
+        store: h.store,
+        queue: { send: async (m) => { sent.push(m); } },
+      }
+    );
+
+    expect(recovered).toEqual({ ok: true, recovered: true });
+    expect(sent).toHaveLength(1);
+    expect(h.balance()).toEqual({ available: 80, held: 20 });
+  });
+
+  it('11. Concurrent requests cannot overdraw wallet balance', async () => {
+    const h = createInMemoryHarness(30);
+    const sent: GenerationQueueMessage[] = [];
+    const queue = { send: async (m: GenerationQueueMessage) => { sent.push(m); } };
+
+    const [r1, r2] = await Promise.all([
+      dispatchGenerationJob({ ...baseInput, jobId: 'job-c1', idempotencyKey: 'idem-c1' }, { store: h.store, wallet: h.wallet, queue }),
+      dispatchGenerationJob({ ...baseInput, jobId: 'job-c2', idempotencyKey: 'idem-c2' }, { store: h.store, wallet: h.wallet, queue }),
+    ]);
+
+    const okCount = [r1, r2].filter((r) => r.ok).length;
+    const failCount = [r1, r2].filter((r) => !r.ok).length;
+    expect(okCount).toBe(1);
+    expect(failCount).toBe(1);
+    expect(sent).toHaveLength(1);
+    expect(h.balance()).toEqual({ available: 10, held: 20 });
   });
 });

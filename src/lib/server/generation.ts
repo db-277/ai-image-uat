@@ -159,7 +159,7 @@ async function checkAndDeductServerCredits(
 
 type LabeledImageInput = { mimeType: string; data: string; label?: string };
 
-async function callLiveImageApi(
+export async function callLiveImageApi(
   prompt: string,
   preferredProvider?: string,
   inputImage?: LabeledImageInput,

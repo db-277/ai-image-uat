@@ -1,12 +1,7 @@
 import handler from '@tanstack/react-start/server-entry';
-import {
-  UAT_DLQ_QUEUE,
-  processGenerationDlqBatch,
-  type GenerationQueueMessage,
-  type QueueBatchHandle,
-} from './lib/server/core/generation-queue';
+import { handleGenerationQueueBatch } from './lib/server/core/generation-consumer';
+import type { GenerationQueueMessage, QueueBatchHandle } from './lib/server/core/generation-queue';
 import { handleMobileApiRequest } from './lib/server/mobile-api';
-import { supabaseRest } from './lib/server/core/supabase-admin';
 
 const SECURITY_HEADERS: Record<string, string> = {
   'X-Content-Type-Options': 'nosniff',
@@ -46,61 +41,11 @@ export default {
 
   /**
    * Cloudflare Queues consumer entry point (UAT only).
-   * Primary queue remains gated behind end-to-end reliability testing while
-   * POST /api/v1/generate returns 501 QUEUE_NOT_BOUND.
+   * Connected to the existing Gemini generation pipeline via `handleGenerationQueueBatch`.
+   * NOTE: `POST /api/v1/generate` remains gated at 501 QUEUE_NOT_BOUND until live E2E
+   * certification passes.
    */
   async queue(batch: QueueBatchHandle<GenerationQueueMessage>): Promise<void> {
-    if (batch.queue === UAT_DLQ_QUEUE) {
-      await processGenerationDlqBatch(batch, {
-        store: {
-          createOrGet: async () => {
-            throw new Error('Not supported in DLQ consumer');
-          },
-          get: async (jobId) => {
-            const res = await supabaseRest<Array<{ payload_json: unknown }>>(
-              `generation_jobs?job_id=eq.${encodeURIComponent(jobId)}&select=payload_json&limit=1`
-            );
-            return (res.data?.[0]?.payload_json as never) ?? null;
-          },
-          markRunning: async () => null,
-          markSucceeded: async () => null,
-          markFailed: async (jobId, error) => {
-            await supabaseRest(`generation_jobs?job_id=eq.${encodeURIComponent(jobId)}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ status: 'failed', updated_at: new Date().toISOString() }),
-            });
-            console.error('[DLQ] Generation job failed:', { jobId, error });
-            return null;
-          },
-        },
-        wallet: {
-          reserve: async () => ({ ok: false, error: 'Not supported in DLQ consumer' }),
-          capture: async () => ({ ok: false, error: 'Not supported in DLQ consumer' }),
-          release: async ({ userId, referenceId, idempotencyKey, reason }) => {
-            const res = await supabaseRest('rpc/release_wallet_hold', {
-              method: 'POST',
-              body: JSON.stringify({
-                p_user_id: userId,
-                p_reference_id: referenceId,
-                p_idempotency_key: idempotencyKey,
-                p_reason: reason,
-              }),
-            });
-            return { ok: res.ok, error: res.error };
-          },
-        },
-      });
-      return;
-    }
-
-    // Primary queue consumer stays inert until end-to-end provider wiring is approved.
-    for (const msg of batch.messages) {
-      console.info('[QUEUE] Primary consumer received message while gated:', {
-        queue: batch.queue,
-        jobId: msg.body?.jobId,
-        attempts: msg.attempts,
-      });
-      msg.ack();
-    }
+    await handleGenerationQueueBatch(batch);
   },
 };
