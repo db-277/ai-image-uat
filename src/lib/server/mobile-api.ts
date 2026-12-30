@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { createTraceId } from '../admin/trace';
 import { getResolutionCreditCost } from '../ai-models';
-import { getAuthorizedJob } from './core/job-queue';
+import { createSupabaseWalletHoldClient } from './core/generation-consumer';
+import {
+  dispatchGenerationJob,
+  type GenerationQueueMessage,
+  type QueueProducerBinding,
+} from './core/generation-queue';
+import { createOrGetIdempotentJob, getAuthorizedJob, transitionJob } from './core/job-queue';
 import { checkDistributedRateLimit } from './core/security';
 import {
   getSupabaseServerConfig,
@@ -390,11 +396,166 @@ async function handleDeleteAccount(
   );
 }
 
+export const mobileGenerateSchema = z.object({
+  prompt: z.string().trim().min(3).max(4000),
+  resolution: z.enum(['1K', '2K', '4K']).default('1K'),
+  idempotencyKey: z.string().trim().min(8).max(128).optional(),
+  modelId: z.string().trim().min(1).max(80).optional(),
+});
+
+export interface MobileApiEnv {
+  GENERATION_QUEUE?: QueueProducerBinding<GenerationQueueMessage>;
+}
+
+async function handlePostGenerate(
+  request: Request,
+  user: { id: string; email: string },
+  traceId: string,
+  env?: MobileApiEnv
+): Promise<Response> {
+  if (!env?.GENERATION_QUEUE) {
+    return errorResponse(
+      'QUEUE_NOT_BOUND',
+      'Durable generation queue binding (GENERATION_QUEUE) is not available in this environment.',
+      501,
+      traceId
+    );
+  }
+
+  const rate = await checkDistributedRateLimit(`mobile:generate:${user.id}`, 10, 60);
+  if (!rate.allowed) {
+    return errorResponse(
+      'RATE_LIMITED',
+      `Too many generation requests. Retry in ${rate.retryAfterSeconds}s.`,
+      429,
+      traceId
+    );
+  }
+
+  let rawBody: unknown;
+  try {
+    rawBody = await request.json();
+  } catch {
+    return errorResponse('INVALID_REQUEST', 'Request body must be valid JSON.', 400, traceId);
+  }
+
+  const headerKey =
+    request.headers.get('idempotency-key') || request.headers.get('Idempotency-Key') || '';
+  const merged =
+    rawBody && typeof rawBody === 'object' && !Array.isArray(rawBody)
+      ? {
+          ...(rawBody as Record<string, unknown>),
+          ...(headerKey && !(rawBody as Record<string, unknown>).idempotencyKey
+            ? { idempotencyKey: headerKey }
+            : {}),
+        }
+      : rawBody;
+
+  const parsedResult = mobileGenerateSchema.safeParse(merged);
+  if (!parsedResult.success) {
+    return errorResponse(
+      'INVALID_REQUEST',
+      parsedResult.error.issues[0]?.message || 'Invalid generation payload.',
+      400,
+      traceId
+    );
+  }
+
+  const parsed = parsedResult.data;
+  const idempotencyKey = parsed.idempotencyKey || headerKey.trim();
+  if (!idempotencyKey || idempotencyKey.length < 8) {
+    return errorResponse(
+      'IDEMPOTENCY_KEY_REQUIRED',
+      'Provide an Idempotency-Key header or idempotencyKey body field (8–128 chars).',
+      400,
+      traceId
+    );
+  }
+
+  const costCredits = getResolutionCreditCost(parsed.resolution);
+  const costMicros = costCredits * 1_000_000;
+  const jobId = `mob_${crypto.randomUUID().replace(/-/g, '')}`;
+
+  const result = await dispatchGenerationJob(
+    {
+      jobId,
+      traceId,
+      userId: user.id,
+      userEmail: user.email,
+      idempotencyKey,
+      modelId: parsed.modelId || 'gemini-nano-banana-3',
+      provider: 'gemini',
+      prompt: parsed.prompt,
+      resolution: parsed.resolution,
+      costMicros,
+    },
+    {
+      store: {
+        createOrGet: (record) => createOrGetIdempotentJob(record),
+        get: async (id) => {
+          const auth = await getAuthorizedJob(id, user.id, true);
+          return auth.ok ? auth.job : null;
+        },
+        markRunning: (id) => transitionJob(id, 'running'),
+        markSucceeded: (id, renderImage) => transitionJob(id, 'succeeded', { renderImage }),
+        markFailed: (id, error) => transitionJob(id, 'failed', { error }),
+        markDispatchFailed: async (id, error) => {
+          // Keep job in `queued` status so reconciliation can re-dispatch cleanly.
+          console.error('[MOBILE_API] Queue dispatch failed for persisted job:', { id, error });
+          const auth = await getAuthorizedJob(id, user.id, true);
+          return auth.ok ? auth.job : null;
+        },
+      },
+      wallet: createSupabaseWalletHoldClient(),
+      queue: env.GENERATION_QUEUE,
+    }
+  );
+
+  if (result.ok) {
+    return jsonResponse(
+      {
+        ok: true,
+        jobId: result.job.jobId,
+        traceId: result.job.traceId,
+        status: result.job.status,
+        deduplicated: result.deduplicated,
+        resolution: parsed.resolution,
+        costCredits,
+      },
+      202
+    );
+  }
+
+  if (result.stage === 'hold') {
+    return errorResponse(
+      'INSUFFICIENT_CREDITS',
+      result.error || 'Insufficient credits.',
+      402,
+      traceId
+    );
+  }
+
+  return jsonResponse(
+    {
+      ok: false,
+      code: 'DISPATCH_FAILED',
+      message: result.error,
+      jobId: result.job.jobId,
+      recoverable: true,
+      traceId,
+    },
+    503
+  );
+}
+
 /**
  * Versioned REST API dispatcher (`/api/v1/*`) for ATELIER Mobile.
  * Returns null if the request path is not handled by the mobile API.
  */
-export async function handleMobileApiRequest(request: Request): Promise<Response | null> {
+export async function handleMobileApiRequest(
+  request: Request,
+  env?: MobileApiEnv
+): Promise<Response | null> {
   const url = new URL(request.url);
   if (!url.pathname.startsWith('/api/v1/')) return null;
 
@@ -432,12 +593,7 @@ export async function handleMobileApiRequest(request: Request): Promise<Response
     return handleDeleteAccount(request, verified.id, verified.email, traceId);
   }
   if (method === 'POST' && path === '/api/v1/generate') {
-    return errorResponse(
-      'QUEUE_NOT_BOUND',
-      'Durable generation queue binding (GENERATION_QUEUE) is pending Cloudflare plan verification.',
-      501,
-      traceId
-    );
+    return handlePostGenerate(request, verified, traceId, env);
   }
 
   return errorResponse('NOT_FOUND', 'Unknown API endpoint.', 404, traceId);

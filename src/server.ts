@@ -15,7 +15,10 @@ const SECURITY_HEADERS: Record<string, string> = {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown): Promise<Response> {
-    const mobileResp = await handleMobileApiRequest(request);
+    const mobileResp = await handleMobileApiRequest(
+      request,
+      env as { GENERATION_QUEUE?: Parameters<typeof handleMobileApiRequest>[1] extends { GENERATION_QUEUE?: infer Q } ? Q : never }
+    );
     const response =
       mobileResp ??
       (await (handler as {

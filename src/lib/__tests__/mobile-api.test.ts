@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handleMobileApiRequest } from '../server/mobile-api';
+import { handleMobileApiRequest, mobileGenerateSchema } from '../server/mobile-api';
 
 describe('ATELIER Mobile API (/api/v1/*)', () => {
   it('ignores non-/api/v1/ routes and returns null', async () => {
@@ -35,5 +35,23 @@ describe('ATELIER Mobile API (/api/v1/*)', () => {
       })
     );
     expect(res?.status).toBe(401);
+  });
+
+  it('validates generation request payloads via mobileGenerateSchema', () => {
+    expect(mobileGenerateSchema.safeParse({ prompt: '' }).success).toBe(false);
+    expect(
+      mobileGenerateSchema.safeParse({ prompt: 'Silk saree shoot', resolution: '8K' }).success
+    ).toBe(false);
+    expect(
+      mobileGenerateSchema.safeParse({ prompt: 'Silk saree shoot', idempotencyKey: 'short' })
+        .success
+    ).toBe(false);
+
+    const valid = mobileGenerateSchema.safeParse({
+      prompt: 'Editorial ivory silk blouse on travertine studio backdrop',
+      resolution: '1K',
+      idempotencyKey: 'idem-valid-1234',
+    });
+    expect(valid.success).toBe(true);
   });
 });
