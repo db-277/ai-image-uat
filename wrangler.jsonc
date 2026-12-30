@@ -10,6 +10,32 @@
     "VITE_SUPABASE_URL": "https://xdldpicqbirzbtzsvgec.supabase.co",
     "VITE_SUPABASE_ANON_KEY": "sb_publishable_Ug7Vaaw-bW6waHlpsfTR6A_2AZZRgpH"
   },
+  "queues": {
+    "producers": [
+      {
+        "binding": "GENERATION_QUEUE",
+        "queue": "atelier-generation-uat"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "atelier-generation-uat",
+        "max_batch_size": 1,
+        "max_batch_timeout": 5,
+        "max_retries": 3,
+        "max_concurrency": 2,
+        "retry_delay": 15,
+        "dead_letter_queue": "atelier-generation-uat-dlq"
+      },
+      {
+        "queue": "atelier-generation-uat-dlq",
+        "max_batch_size": 5,
+        "max_batch_timeout": 30,
+        "max_retries": 1,
+        "max_concurrency": 1
+      }
+    ]
+  },
   "env": {
     "staging": {
       "name": "ai-image-uat-staging",
