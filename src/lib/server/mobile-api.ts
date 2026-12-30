@@ -526,6 +526,19 @@ async function handlePostGenerate(
     );
   }
 
+  if (result.stage === 'idempotency_conflict') {
+    return jsonResponse(
+      {
+        ok: false,
+        code: 'IDEMPOTENCY_CONFLICT',
+        message: result.error,
+        existingJobId: result.job.jobId,
+        traceId,
+      },
+      409
+    );
+  }
+
   if (result.stage === 'hold') {
     return errorResponse(
       'INSUFFICIENT_CREDITS',

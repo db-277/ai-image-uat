@@ -95,7 +95,17 @@ export interface DispatchInput {
 
 export type DispatchResult =
   | { ok: true; job: GenerationJobRecord; deduplicated: boolean; queued: true }
-  | { ok: false; stage: 'hold' | 'dispatch'; job: GenerationJobRecord; error: string; recoverable: boolean };
+  | {
+      ok: false;
+      stage: 'hold' | 'dispatch' | 'idempotency_conflict';
+      job: GenerationJobRecord;
+      error: string;
+      recoverable: boolean;
+    };
+
+function normalizePrompt(prompt: string): string {
+  return prompt.trim().replace(/\s+/g, ' ');
+}
 
 /**
  * Durable generation producer flow:
@@ -125,6 +135,17 @@ export async function dispatchGenerationJob(
   });
 
   if (deduplicated) {
+    const samePrompt = normalizePrompt(job.prompt) === normalizePrompt(input.prompt);
+    const sameModel = job.modelId === input.modelId;
+    if (!samePrompt || !sameModel) {
+      return {
+        ok: false,
+        stage: 'idempotency_conflict',
+        job,
+        error: 'Idempotency key was already used with a different generation payload.',
+        recoverable: false,
+      };
+    }
     return { ok: true, job, deduplicated: true, queued: true };
   }
 

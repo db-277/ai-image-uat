@@ -434,4 +434,32 @@ describe('ATELIER durable generation queue (UAT)', () => {
     expect(sent).toHaveLength(1);
     expect(h.balance()).toEqual({ available: 10, held: 20 });
   });
+
+  it('12. Same idempotency key with different normalized payload returns idempotency_conflict', async () => {
+    const h = createInMemoryHarness(100);
+    const sent: GenerationQueueMessage[] = [];
+    const queue = { send: async (m: GenerationQueueMessage) => { sent.push(m); } };
+
+    const first = await dispatchGenerationJob(baseInput, { store: h.store, wallet: h.wallet, queue });
+    expect(first.ok).toBe(true);
+
+    // Same key, identical normalized prompt (extra whitespace ignored) -> deduplicated OK
+    const sameNorm = await dispatchGenerationJob(
+      { ...baseInput, jobId: 'job-norm', prompt: '  Editorial   silk saree studio shoot  ' },
+      { store: h.store, wallet: h.wallet, queue }
+    );
+    expect(sameNorm.ok && sameNorm.deduplicated).toBe(true);
+
+    // Same key, different prompt -> idempotency_conflict (409)
+    const conflict = await dispatchGenerationJob(
+      { ...baseInput, jobId: 'job-diff', prompt: 'Completely different linen kurta shoot' },
+      { store: h.store, wallet: h.wallet, queue }
+    );
+    expect(conflict.ok).toBe(false);
+    if (!conflict.ok) {
+      expect(conflict.stage).toBe('idempotency_conflict');
+    }
+    expect(sent).toHaveLength(1);
+    expect(h.balance()).toEqual({ available: 80, held: 20 });
+  });
 });
