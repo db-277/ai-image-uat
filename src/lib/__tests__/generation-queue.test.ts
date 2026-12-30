@@ -450,6 +450,16 @@ describe('ATELIER durable generation queue (UAT)', () => {
     );
     expect(sameNorm.ok && sameNorm.deduplicated).toBe(true);
 
+    // Same key, different resolution (same prompt & model) -> idempotency_conflict (409)
+    const diffRes = await dispatchGenerationJob(
+      { ...baseInput, jobId: 'job-diff-res', resolution: '4K' },
+      { store: h.store, wallet: h.wallet, queue }
+    );
+    expect(diffRes.ok).toBe(false);
+    if (!diffRes.ok) {
+      expect(diffRes.stage).toBe('idempotency_conflict');
+    }
+
     // Same key, different prompt -> idempotency_conflict (409)
     const conflict = await dispatchGenerationJob(
       { ...baseInput, jobId: 'job-diff', prompt: 'Completely different linen kurta shoot' },

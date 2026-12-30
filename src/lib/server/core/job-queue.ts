@@ -14,6 +14,8 @@ export interface GenerationJobRecord {
   provider: string;
   configured: boolean;
   prompt: string;
+  resolution?: '1K' | '2K' | '4K';
+  payloadFingerprint?: string;
   renderImage: string | null;
   attempts: ProviderAttemptRecord[];
   providerCostUsdMicros: number;

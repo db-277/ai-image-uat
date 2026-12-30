@@ -82,10 +82,16 @@ async function main() {
   // 6. Repeated identical request -> 202 deduplicated: true
   await call('repeated_identical', 'POST', '/api/v1/generate', validPayload);
 
-  // 7. Same key + different payload -> 409 IDEMPOTENCY_CONFLICT
-  await call('idempotency_conflict', 'POST', '/api/v1/generate', {
+  // 7a. Same key + different prompt -> 409 IDEMPOTENCY_CONFLICT
+  await call('idempotency_conflict_prompt', 'POST', '/api/v1/generate', {
     ...validPayload,
     prompt: 'Completely different linen kurta studio shoot',
+  });
+
+  // 7b. Same key + different resolution -> 409 IDEMPOTENCY_CONFLICT
+  await call('idempotency_conflict_resolution', 'POST', '/api/v1/generate', {
+    ...validPayload,
+    resolution: '4K',
   });
 
   // 8. Concurrent identical requests -> 1 created / 1 deduplicated

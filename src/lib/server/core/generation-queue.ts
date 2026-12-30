@@ -91,6 +91,13 @@ export interface DispatchInput {
   prompt: string;
   resolution: '1K' | '2K' | '4K';
   costMicros: number;
+  aspectRatio?: string;
+  garmentImagePath?: string;
+  referenceImagePath?: string;
+  referenceMatchMode?: string;
+  backdrop?: string;
+  castingModelId?: string;
+  autoPromptMode?: boolean;
 }
 
 export type DispatchResult =
@@ -108,16 +115,54 @@ function normalizePrompt(prompt: string): string {
 }
 
 /**
+ * Computes a deterministic SHA-256 hex fingerprint over all generation-affecting,
+ * validated request fields (excludes transient auth tokens, traceId, and headers).
+ */
+export async function computeGenerationPayloadFingerprint(input: {
+  prompt: string;
+  modelId: string;
+  resolution: '1K' | '2K' | '4K';
+  aspectRatio?: string;
+  garmentImagePath?: string;
+  referenceImagePath?: string;
+  referenceMatchMode?: string;
+  backdrop?: string;
+  castingModelId?: string;
+  autoPromptMode?: boolean;
+}): Promise<string> {
+  const canonical = {
+    aspectRatio: input.aspectRatio?.trim() || '3:4',
+    autoPromptMode: Boolean(input.autoPromptMode),
+    backdrop: input.backdrop?.trim() || '',
+    castingModelId: input.castingModelId?.trim() || '',
+    garmentImagePath: input.garmentImagePath?.trim() || '',
+    modelId: input.modelId.trim(),
+    prompt: normalizePrompt(input.prompt),
+    referenceImagePath: input.referenceImagePath?.trim() || '',
+    referenceMatchMode: input.referenceMatchMode?.trim() || '',
+    resolution: input.resolution,
+  };
+  const encoded = new TextEncoder().encode(JSON.stringify(canonical));
+  const digest = await crypto.subtle.digest('SHA-256', encoded);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+/**
  * Durable generation producer flow:
  * 1. Persist job row BEFORE hold/dispatch so no request is ever lost.
- * 2. Atomically reserve credits via hold RPC using deterministic idempotency key.
- * 3. Enqueue onto Cloudflare Queue. If dispatch fails, retain job record as
- *    recoverable and release the hold if requested or allow safe re-dispatch.
+ * 2. Compare canonical payload fingerprint on idempotency key reuse (409 on mismatch).
+ * 3. Atomically reserve credits via hold RPC using deterministic idempotency key.
+ * 4. Enqueue onto Cloudflare Queue. If dispatch fails, retain job record as
+ *    recoverable and allow safe re-dispatch.
  */
 export async function dispatchGenerationJob(
   input: DispatchInput,
   deps: DispatchDependencies
 ): Promise<DispatchResult> {
+  const payloadFingerprint = await computeGenerationPayloadFingerprint(input);
+
   // 1. Persist job first
   const { job, deduplicated } = await deps.store.createOrGet({
     jobId: input.jobId,
@@ -129,15 +174,22 @@ export async function dispatchGenerationJob(
     provider: input.provider,
     configured: true,
     prompt: input.prompt,
+    resolution: input.resolution,
+    payloadFingerprint,
     renderImage: null,
     attempts: [],
     providerCostUsdMicros: 0,
   });
 
   if (deduplicated) {
-    const samePrompt = normalizePrompt(job.prompt) === normalizePrompt(input.prompt);
-    const sameModel = job.modelId === input.modelId;
-    if (!samePrompt || !sameModel) {
+    const existingFp =
+      job.payloadFingerprint ??
+      (await computeGenerationPayloadFingerprint({
+        prompt: job.prompt,
+        modelId: job.modelId,
+        resolution: job.resolution ?? '1K',
+      }));
+    if (existingFp !== payloadFingerprint) {
       return {
         ok: false,
         stage: 'idempotency_conflict',
