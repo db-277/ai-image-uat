@@ -15,6 +15,17 @@ export interface GenerationJobRecord {
   configured: boolean;
   prompt: string;
   resolution?: '1K' | '2K' | '4K';
+  aspectRatio?: string;
+  autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  garmentImagePath?: string;
+  referenceImagePath?: string;
+  referenceMatchMode?: string;
+  castingModelId?: string;
+  backdrop?: string;
+  category?: string;
+  gender?: string;
   payloadFingerprint?: string;
   renderImage: string | null;
   attempts: ProviderAttemptRecord[];

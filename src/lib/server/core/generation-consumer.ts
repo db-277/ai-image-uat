@@ -1,5 +1,11 @@
+import {
+  BACKDROP_LABEL_MAP,
+  CASTING_MODEL_NAME_MAP,
+} from '../../contracts/mobile-generation';
 import { callLiveImageApi } from '../generation';
+import { compileIntelligentPrompt } from '../prompt-intelligence';
 import { persistGenerationToSupabase } from './generation-persist';
+import { verifyOwnedStorageObject } from './storage-guard';
 import {
   DEFAULT_MAX_RETRIES,
   DEFAULT_RETRY_BASE_SECONDS,
@@ -208,22 +214,106 @@ export async function recoverFailedDispatchJob(
   return { ok: true, recovered: true };
 }
 
+function encodeBytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 /**
  * Executes a queued generation message through the EXISTING `callLiveImageApi`
  * Gemini pipeline, uploads the output to private `renders` storage, and persists
  * the generation record to Supabase. Throws on storage or DB failure so credits
  * are NEVER captured without persisted output.
+ *
+ * When `autoPromptMode: true`, invokes existing `compileIntelligentPrompt()`.
+ * Never silently falls back to manual prompting if Auto-Prompt compilation fails.
  */
 export async function executeQueuedGeneration(
   msg: GenerationQueueMessage
 ): Promise<{ renderImage: string }> {
   const startedAt = Date.now();
+  let garmentInput: { mimeType: string; data: string; label?: string } | undefined;
+  let referenceInput:
+    | { mimeType: string; data: string; matchMode: 'background' | 'pose' | 'lighting' | 'background_and_pose' }
+    | undefined;
+
+  if (msg.garmentImagePath) {
+    const verifiedGarment = await verifyOwnedStorageObject({
+      bucket: 'garments',
+      objectPath: msg.garmentImagePath,
+      userId: msg.userId,
+    });
+    if (!verifiedGarment.ok) {
+      throw new Error(`Garment image verification failed: ${verifiedGarment.error}`);
+    }
+    garmentInput = {
+      mimeType: verifiedGarment.mimeType,
+      data: encodeBytesToBase64(verifiedGarment.bytes),
+      label: msg.category || 'Apparel',
+    };
+  }
+
+  if (msg.referenceImagePath) {
+    const verifiedRef = await verifyOwnedStorageObject({
+      bucket: 'garments',
+      objectPath: msg.referenceImagePath,
+      userId: msg.userId,
+    });
+    if (!verifiedRef.ok) {
+      throw new Error(`Reference image verification failed: ${verifiedRef.error}`);
+    }
+    referenceInput = {
+      mimeType: verifiedRef.mimeType,
+      data: encodeBytesToBase64(verifiedRef.bytes),
+      matchMode: msg.referenceMatchMode || 'background',
+    };
+  }
+
+  const castingModelName =
+    (msg.castingModelId && CASTING_MODEL_NAME_MAP.get(msg.castingModelId)) || 'Studio Model';
+  const backdropLabel =
+    (msg.backdrop && BACKDROP_LABEL_MAP.get(msg.backdrop)) || 'Minimalist Travertine Daylight Studio';
+  const aspectRatio = msg.aspectRatio || '3:4';
+
+  let finalPrompt = msg.prompt;
+  let promptSource: string | undefined;
+  let learnedSignals: string[] | undefined;
+
+  if (msg.autoPromptMode) {
+    const compiled = await compileIntelligentPrompt({
+      oneLineComment: msg.oneLineComment || '',
+      garmentDescription: msg.garmentDescription || '',
+      category: msg.category || 'Apparel',
+      modelName: castingModelName,
+      gender: msg.gender || 'Women',
+      backdrop: backdropLabel,
+      aspectRatio,
+      resolution: msg.resolution,
+      referenceMatchMode: msg.referenceMatchMode,
+      hasReferenceImage: Boolean(referenceInput),
+      garmentImage: garmentInput ? { mimeType: garmentInput.mimeType, data: garmentInput.data } : undefined,
+      referenceImage: referenceInput
+        ? { mimeType: referenceInput.mimeType, data: referenceInput.data }
+        : undefined,
+    });
+    finalPrompt = compiled.finalPrompt;
+    promptSource = compiled.source;
+    learnedSignals = compiled.learnedSignals;
+  }
+
   const apiResult = await callLiveImageApi(
-    msg.prompt,
+    finalPrompt,
     'gemini',
-    undefined,
+    garmentInput,
     msg.resolution,
-    true
+    true,
+    [],
+    referenceInput,
+    aspectRatio
   );
 
   if (!apiResult.imageUrl) {
@@ -252,13 +342,25 @@ export async function executeQueuedGeneration(
     traceId: msg.traceId,
     userId: msg.userId,
     modelId: apiResult.modelId,
-    promptRedacted: msg.prompt,
+    promptRedacted: finalPrompt,
     resolution: msg.resolution,
-    aspectRatio: '3:4',
+    aspectRatio,
     status: 'succeeded',
     creditsChargedMicros: msg.costMicros,
     providerCostUsdMicros: apiResult.providerCostUsdMicros,
     latencyMs: Date.now() - startedAt,
+    category: msg.category,
+    gender: msg.gender,
+    castingModelName: msg.castingModelId ? castingModelName : undefined,
+    backdrop: msg.backdrop ? backdropLabel : undefined,
+    autoPromptMode: msg.autoPromptMode,
+    garmentDescription: msg.garmentDescription,
+    oneLineComment: msg.oneLineComment,
+    referenceImagePath: msg.referenceImagePath,
+    referenceMatchMode: msg.referenceMatchMode,
+    promptSource,
+    learnedSignals,
+    sourceImagePath: msg.garmentImagePath,
     renderImagePath,
     attempts: apiResult.attempts,
   });

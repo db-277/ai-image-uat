@@ -1,7 +1,7 @@
 import { getSupabaseServerConfig, supabaseRest } from './supabase-admin';
 
-const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
-const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20 MB
+export const ALLOWED_IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 const ALLOWED_UPSTREAM_HOSTS = new Set([
   'generativelanguage.googleapis.com',
 ]);
@@ -33,7 +33,7 @@ export function assertSafeUpstreamUrl(rawUrl: string): URL {
   return url;
 }
 
-function matchesImageSignature(bytes: Uint8Array, mimeType: string): boolean {
+export function matchesImageSignature(bytes: Uint8Array, mimeType: string): boolean {
   if (bytes.length < 12) return false;
   if (mimeType === 'image/png') {
     return (

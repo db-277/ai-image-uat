@@ -14,6 +14,17 @@ export interface GenerationQueueMessage {
   resolution: '1K' | '2K' | '4K';
   prompt: string;
   enqueuedAt: string;
+  aspectRatio?: string;
+  autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  garmentImagePath?: string;
+  referenceImagePath?: string;
+  referenceMatchMode?: 'background' | 'pose' | 'lighting' | 'background_and_pose';
+  castingModelId?: string;
+  backdrop?: string;
+  category?: string;
+  gender?: string;
 }
 
 export interface QueueProducerBinding<T = GenerationQueueMessage> {
@@ -98,6 +109,10 @@ export interface DispatchInput {
   backdrop?: string;
   castingModelId?: string;
   autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  category?: string;
+  gender?: string;
 }
 
 export type DispatchResult =
@@ -129,16 +144,24 @@ export async function computeGenerationPayloadFingerprint(input: {
   backdrop?: string;
   castingModelId?: string;
   autoPromptMode?: boolean;
+  garmentDescription?: string;
+  oneLineComment?: string;
+  category?: string;
+  gender?: string;
 }): Promise<string> {
   const canonical = {
     aspectRatio: input.aspectRatio?.trim() || '3:4',
     autoPromptMode: Boolean(input.autoPromptMode),
     backdrop: input.backdrop?.trim() || '',
     castingModelId: input.castingModelId?.trim() || '',
-    garmentImagePath: input.garmentImagePath?.trim() || '',
+    category: input.category?.trim() || 'Apparel',
+    garmentDescription: normalizePrompt(input.garmentDescription || ''),
+    garmentImagePath: input.garmentImagePath?.trim().toLowerCase() || '',
+    gender: input.gender?.trim() || 'Women',
     modelId: input.modelId.trim(),
+    oneLineComment: normalizePrompt(input.oneLineComment || ''),
     prompt: normalizePrompt(input.prompt),
-    referenceImagePath: input.referenceImagePath?.trim() || '',
+    referenceImagePath: input.referenceImagePath?.trim().toLowerCase() || '',
     referenceMatchMode: input.referenceMatchMode?.trim() || '',
     resolution: input.resolution,
   };
@@ -175,6 +198,17 @@ export async function dispatchGenerationJob(
     configured: true,
     prompt: input.prompt,
     resolution: input.resolution,
+    aspectRatio: input.aspectRatio,
+    autoPromptMode: input.autoPromptMode,
+    garmentDescription: input.garmentDescription,
+    oneLineComment: input.oneLineComment,
+    garmentImagePath: input.garmentImagePath,
+    referenceImagePath: input.referenceImagePath,
+    referenceMatchMode: input.referenceMatchMode,
+    castingModelId: input.castingModelId,
+    backdrop: input.backdrop,
+    category: input.category,
+    gender: input.gender,
     payloadFingerprint,
     renderImage: null,
     attempts: [],
@@ -231,6 +265,17 @@ export async function dispatchGenerationJob(
     resolution: input.resolution,
     prompt: input.prompt,
     enqueuedAt: new Date().toISOString(),
+    aspectRatio: input.aspectRatio,
+    autoPromptMode: input.autoPromptMode,
+    garmentDescription: input.garmentDescription,
+    oneLineComment: input.oneLineComment,
+    garmentImagePath: input.garmentImagePath,
+    referenceImagePath: input.referenceImagePath,
+    referenceMatchMode: input.referenceMatchMode as GenerationQueueMessage['referenceMatchMode'],
+    castingModelId: input.castingModelId,
+    backdrop: input.backdrop,
+    category: input.category,
+    gender: input.gender,
   };
 
   try {

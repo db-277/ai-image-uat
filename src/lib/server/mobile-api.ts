@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { createTraceId } from '../admin/trace';
 import { getResolutionCreditCost } from '../ai-models';
+import {
+  mobileGenerateSchema,
+  validateCatalogSelections,
+} from '../contracts/mobile-generation';
 import { createSupabaseWalletHoldClient } from './core/generation-consumer';
 import {
   dispatchGenerationJob,
@@ -9,6 +13,7 @@ import {
 } from './core/generation-queue';
 import { createOrGetIdempotentJob, getAuthorizedJob, transitionJob } from './core/job-queue';
 import { checkDistributedRateLimit } from './core/security';
+import { verifyOwnedStorageObject } from './core/storage-guard';
 import {
   getSupabaseServerConfig,
   isAllowedAdminEmail,
@@ -396,12 +401,7 @@ async function handleDeleteAccount(
   );
 }
 
-export const mobileGenerateSchema = z.object({
-  prompt: z.string().trim().min(3).max(4000),
-  resolution: z.enum(['1K', '2K', '4K']).default('1K'),
-  idempotencyKey: z.string().trim().min(8).max(128).optional(),
-  modelId: z.string().trim().min(1).max(80).optional(),
-});
+export { mobileGenerateSchema } from '../contracts/mobile-generation';
 
 export interface MobileApiEnv {
   GENERATION_QUEUE?: QueueProducerBinding<GenerationQueueMessage>;
@@ -472,6 +472,40 @@ async function handlePostGenerate(
     );
   }
 
+  const catalogCheck = validateCatalogSelections({
+    castingModelId: parsed.castingModelId,
+    backdrop: parsed.backdrop,
+  });
+  if (!catalogCheck.ok) {
+    return errorResponse('CATALOG_ITEM_UNAVAILABLE', catalogCheck.message, 400, traceId);
+  }
+
+  let verifiedGarmentPath: string | undefined;
+  if (parsed.garmentImagePath) {
+    const garmentCheck = await verifyOwnedStorageObject({
+      bucket: 'garments',
+      objectPath: parsed.garmentImagePath,
+      userId: user.id,
+    });
+    if (!garmentCheck.ok) {
+      return errorResponse(garmentCheck.code, garmentCheck.error, garmentCheck.status, traceId);
+    }
+    verifiedGarmentPath = garmentCheck.objectPath;
+  }
+
+  let verifiedReferencePath: string | undefined;
+  if (parsed.referenceImagePath) {
+    const refCheck = await verifyOwnedStorageObject({
+      bucket: 'garments',
+      objectPath: parsed.referenceImagePath,
+      userId: user.id,
+    });
+    if (!refCheck.ok) {
+      return errorResponse(refCheck.code, refCheck.error, refCheck.status, traceId);
+    }
+    verifiedReferencePath = refCheck.objectPath;
+  }
+
   const costCredits = getResolutionCreditCost(parsed.resolution);
   const costMicros = costCredits * 1_000_000;
   const jobId = `mob_${crypto.randomUUID().replace(/-/g, '')}`;
@@ -485,9 +519,20 @@ async function handlePostGenerate(
       idempotencyKey,
       modelId: parsed.modelId || 'gemini-nano-banana-3',
       provider: 'gemini',
-      prompt: parsed.prompt,
+      prompt: parsed.prompt || parsed.garmentDescription || '',
       resolution: parsed.resolution,
       costMicros,
+      aspectRatio: parsed.aspectRatio,
+      autoPromptMode: parsed.autoPromptMode,
+      garmentDescription: parsed.garmentDescription,
+      oneLineComment: parsed.oneLineComment,
+      garmentImagePath: verifiedGarmentPath,
+      referenceImagePath: verifiedReferencePath,
+      referenceMatchMode: parsed.referenceMatchMode,
+      castingModelId: parsed.castingModelId,
+      backdrop: parsed.backdrop,
+      category: parsed.category,
+      gender: parsed.gender,
     },
     {
       store: {
