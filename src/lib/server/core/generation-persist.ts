@@ -43,6 +43,7 @@ export async function persistGenerationToSupabase(params: {
   extraSourceImagePaths?: string[];
   renderImagePath?: string;
   clientSource?: 'mobile' | 'web';
+  environment?: 'uat' | 'production';
   attempts: ProviderAttemptRecord[];
 }): Promise<{ persisted: boolean; error?: string }> {
   // Always persist to server-side telemetry store so /admin has real-time cross-session visibility
@@ -82,6 +83,10 @@ export async function persistGenerationToSupabase(params: {
   const cfg = getSupabaseServerConfig();
   if (!cfg) return { persisted: false, error: 'SUPABASE_NOT_CONFIGURED' };
 
+  const inferredEnv: 'uat' | 'production' =
+    params.environment ??
+    (cfg.url.includes('xdldpicqbirzbtzsvgec') ? 'uat' : 'production');
+
   const reqInsert = await supabaseRest<Array<{ id: string }>>('generation_requests', {
     method: 'POST',
     body: JSON.stringify({
@@ -115,6 +120,7 @@ export async function persistGenerationToSupabase(params: {
         extraSourceImagePaths: params.extraSourceImagePaths,
         renderImagePath: params.renderImagePath,
         clientSource: params.clientSource ?? 'web',
+        environment: inferredEnv,
         creditsChargedMicros: params.creditsChargedMicros ?? 0,
         providerCostUsdMicros: params.providerCostUsdMicros ?? 0,
         latencyMs: params.latencyMs ?? 0,
