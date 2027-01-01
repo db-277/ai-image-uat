@@ -1,11 +1,12 @@
 import { z } from 'zod';
-import { createTraceId } from '../admin/trace';
+import { createTraceId, redactPayload } from '../admin/trace';
 import { getResolutionCreditCost } from '../ai-models';
 import {
   mobileGenerateSchema,
   validateCatalogSelections,
 } from '../contracts/mobile-generation';
 import { createSupabaseWalletHoldClient } from './core/generation-consumer';
+import { persistGenerationToSupabase } from './core/generation-persist';
 import {
   dispatchGenerationJob,
   type GenerationQueueMessage,
@@ -19,8 +20,11 @@ import {
   isAllowedAdminEmail,
   signSupabaseStoragePaths,
   supabaseRest,
+  uploadDataUrlToSupabaseStorage,
   verifySupabaseAccessToken,
 } from './core/supabase-admin';
+import { callLiveImageApi } from './generation';
+import { buildSimplifiedModelAvatarPrompt } from './generation-prompts';
 
 const API_JSON_HEADERS = {
   'Content-Type': 'application/json',
@@ -606,6 +610,334 @@ async function handlePostGenerate(
   );
 }
 
+const mobileCreateModelSchema = z.object({
+  aiModel: z.string().min(1).default('Nano Banana 2'),
+  gender: z.string().min(1),
+  skinTone: z.string().optional().default('Any'),
+  height: z.string().optional().default('Any'),
+  ageRange: z.string().optional().default('Any'),
+  build: z.string().optional().default('Any'),
+  additionalDetails: z.string().max(500).optional().default(''),
+});
+
+async function handleGenerateModel(
+  request: Request,
+  verified: { id: string; email?: string | null },
+  traceId: string
+): Promise<Response> {
+  const rate = await checkDistributedRateLimit(`mobile:create_model:${verified.id}`, 10, 60);
+  if (!rate.allowed) {
+    return errorResponse('RATE_LIMITED', 'Too many model requests. Please wait.', 429, traceId);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return errorResponse('INVALID_REQUEST', 'Invalid JSON request body.', 400, traceId);
+  }
+  const parsed = mobileCreateModelSchema.safeParse(raw);
+  if (!parsed.success) {
+    return errorResponse(
+      'INVALID_REQUEST',
+      parsed.error.issues[0]?.message || 'Invalid model request.',
+      400,
+      traceId
+    );
+  }
+
+  const data = parsed.data;
+  const seedTag = Math.floor(Math.random() * 1_000_000);
+  const prompt = buildSimplifiedModelAvatarPrompt({
+    gender: data.gender,
+    skinTone: data.skinTone,
+    height: data.height,
+    ageRange: data.ageRange,
+    build: data.build,
+    additionalDetails: data.additionalDetails,
+    seedTag,
+  });
+
+  const modelJobId = `mdl_${crypto.randomUUID().replace(/-/g, '')}`;
+  const idempotencyKey = `mdl_${modelJobId}`;
+  const wallet = createSupabaseWalletHoldClient();
+  const reserve = await wallet.reserve({
+    userId: verified.id,
+    costMicros: 5_000_000,
+    idempotencyKey,
+    referenceId: modelJobId,
+    reason: 'custom_model_generation',
+  });
+  if (!reserve.ok) {
+    return errorResponse(
+      'INSUFFICIENT_CREDITS',
+      'Not enough credits (5 credits required).',
+      402,
+      traceId
+    );
+  }
+
+  let apiResult: Awaited<ReturnType<typeof callLiveImageApi>>;
+  try {
+    apiResult = await callLiveImageApi(prompt, data.aiModel, undefined, '2K', true);
+  } catch (err) {
+    await wallet
+      .release({
+        userId: verified.id,
+        referenceId: modelJobId,
+        idempotencyKey,
+        reason: 'model_generation_error',
+      })
+      .catch(() => undefined);
+    return errorResponse(
+      'GENERATION_FAILED',
+      err instanceof Error ? err.message : 'Failed to generate model portrait.',
+      502,
+      traceId
+    );
+  }
+
+  const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
+  let storedUrl = apiResult.imageUrl;
+  let storedObjectPath: string | null = null;
+  if (succeeded && apiResult.imageUrl && apiResult.imageUrl.startsWith('data:image/')) {
+    try {
+      const uploadPath = `${verified.id}/models/${modelJobId}.png`;
+      await uploadDataUrlToSupabaseStorage({
+        bucket: 'renders',
+        objectPath: uploadPath,
+        dataUrl: apiResult.imageUrl,
+      });
+      storedObjectPath = uploadPath;
+      const signed = await signSupabaseStoragePaths('renders', [uploadPath], 3600);
+      if (signed[uploadPath]) {
+        storedUrl = signed[uploadPath];
+      }
+    } catch {
+      // Fallback to data URL if signing/upload fails transiently
+    }
+  }
+
+  if (succeeded) {
+    await wallet
+      .capture({
+        userId: verified.id,
+        referenceId: modelJobId,
+        idempotencyKey,
+        reason: 'custom_model_succeeded',
+      })
+      .catch(() => undefined);
+  } else {
+    await wallet
+      .release({
+        userId: verified.id,
+        referenceId: modelJobId,
+        idempotencyKey,
+        reason: apiResult.error || 'provider_failed',
+      })
+      .catch(() => undefined);
+  }
+
+  await persistGenerationToSupabase({
+    id: modelJobId,
+    traceId,
+    userId: verified.id,
+    userEmail: verified.email || undefined,
+    modelId: apiResult.modelId,
+    modelName: data.aiModel,
+    promptRedacted: String(redactPayload(prompt)),
+    resolution: '2K',
+    aspectRatio: '3:4',
+    status: succeeded ? 'succeeded' : 'failed',
+    creditsChargedMicros: succeeded ? 5_000_000 : 0,
+    providerCostUsdMicros: apiResult.providerCostUsdMicros,
+    latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+    attempts: apiResult.attempts,
+    renderImagePath: storedObjectPath || undefined,
+    clientSource: 'mobile',
+  }).catch(() => undefined);
+
+  if (!succeeded || !storedUrl) {
+    return errorResponse(
+      'GENERATION_FAILED',
+      apiResult.error || 'Failed to generate model portrait.',
+      502,
+      traceId
+    );
+  }
+
+  return jsonResponse({
+    ok: true,
+    modelId: modelJobId,
+    provider: apiResult.providerUsed,
+    previewImage: storedUrl,
+    objectPath: storedObjectPath,
+    creditsCharged: 5,
+    prompt,
+    traceId,
+  });
+}
+
+const mobileGenerateLocationSchema = z.object({
+  aiModel: z.string().min(1).default('Nano Banana 2'),
+  resolution: z.enum(['1K', '2K', '4K']).default('2K'),
+  aspectRatio: z.string().min(1).default('16:9'),
+  description: z.string().trim().min(3).max(500),
+});
+
+async function handleGenerateLocation(
+  request: Request,
+  verified: { id: string; email?: string | null },
+  traceId: string
+): Promise<Response> {
+  const rate = await checkDistributedRateLimit(`mobile:create_location:${verified.id}`, 10, 60);
+  if (!rate.allowed) {
+    return errorResponse('RATE_LIMITED', 'Too many location requests. Please wait.', 429, traceId);
+  }
+
+  let raw: unknown;
+  try {
+    raw = await request.json();
+  } catch {
+    return errorResponse('INVALID_REQUEST', 'Invalid JSON request body.', 400, traceId);
+  }
+  const parsed = mobileGenerateLocationSchema.safeParse(raw);
+  if (!parsed.success) {
+    return errorResponse(
+      'INVALID_REQUEST',
+      parsed.error.issues[0]?.message || 'Invalid location request.',
+      400,
+      traceId
+    );
+  }
+
+  const data = parsed.data;
+  const prompt = [
+    `Architectural fashion photography location backdrop (${data.resolution}, ${data.aspectRatio}).`,
+    `Environment: ${data.description}.`,
+    `Natural directional lighting, clean floor plane for full-body model placement, no people in frame.`,
+  ].join(' ');
+
+  const locJobId = `loc_${crypto.randomUUID().replace(/-/g, '')}`;
+  const idempotencyKey = `loc_${locJobId}`;
+  const wallet = createSupabaseWalletHoldClient();
+  const reserve = await wallet.reserve({
+    userId: verified.id,
+    costMicros: 5_000_000,
+    idempotencyKey,
+    referenceId: locJobId,
+    reason: 'custom_location_generation',
+  });
+  if (!reserve.ok) {
+    return errorResponse(
+      'INSUFFICIENT_CREDITS',
+      'Not enough credits (5 credits required).',
+      402,
+      traceId
+    );
+  }
+
+  let apiResult: Awaited<ReturnType<typeof callLiveImageApi>>;
+  try {
+    apiResult = await callLiveImageApi(prompt, data.aiModel, undefined, data.resolution, true);
+  } catch (err) {
+    await wallet
+      .release({
+        userId: verified.id,
+        referenceId: locJobId,
+        idempotencyKey,
+        reason: 'location_generation_error',
+      })
+      .catch(() => undefined);
+    return errorResponse(
+      'GENERATION_FAILED',
+      err instanceof Error ? err.message : 'Failed to generate location.',
+      502,
+      traceId
+    );
+  }
+
+  const succeeded = Boolean(apiResult.imageUrl && !apiResult.error);
+  let storedUrl = apiResult.imageUrl;
+  let storedObjectPath: string | null = null;
+  if (succeeded && apiResult.imageUrl && apiResult.imageUrl.startsWith('data:image/')) {
+    try {
+      const uploadPath = `${verified.id}/locations/${locJobId}.png`;
+      await uploadDataUrlToSupabaseStorage({
+        bucket: 'renders',
+        objectPath: uploadPath,
+        dataUrl: apiResult.imageUrl,
+      });
+      storedObjectPath = uploadPath;
+      const signed = await signSupabaseStoragePaths('renders', [uploadPath], 3600);
+      if (signed[uploadPath]) {
+        storedUrl = signed[uploadPath];
+      }
+    } catch {
+      // Fallback to data URL if signing/upload fails transiently
+    }
+  }
+
+  if (succeeded) {
+    await wallet
+      .capture({
+        userId: verified.id,
+        referenceId: locJobId,
+        idempotencyKey,
+        reason: 'custom_location_succeeded',
+      })
+      .catch(() => undefined);
+  } else {
+    await wallet
+      .release({
+        userId: verified.id,
+        referenceId: locJobId,
+        idempotencyKey,
+        reason: apiResult.error || 'provider_failed',
+      })
+      .catch(() => undefined);
+  }
+
+  await persistGenerationToSupabase({
+    id: locJobId,
+    traceId,
+    userId: verified.id,
+    userEmail: verified.email || undefined,
+    modelId: apiResult.modelId,
+    modelName: data.aiModel,
+    promptRedacted: String(redactPayload(prompt)),
+    resolution: data.resolution,
+    aspectRatio: data.aspectRatio,
+    status: succeeded ? 'succeeded' : 'failed',
+    creditsChargedMicros: succeeded ? 5_000_000 : 0,
+    providerCostUsdMicros: apiResult.providerCostUsdMicros,
+    latencyMs: apiResult.attempts.reduce((s, a) => s + a.latencyMs, 0),
+    attempts: apiResult.attempts,
+    renderImagePath: storedObjectPath || undefined,
+    clientSource: 'mobile',
+  }).catch(() => undefined);
+
+  if (!succeeded || !storedUrl) {
+    return errorResponse(
+      'GENERATION_FAILED',
+      apiResult.error || 'Failed to generate location.',
+      502,
+      traceId
+    );
+  }
+
+  return jsonResponse({
+    ok: true,
+    locationId: locJobId,
+    provider: apiResult.providerUsed,
+    previewImage: storedUrl,
+    objectPath: storedObjectPath,
+    creditsCharged: 5,
+    prompt,
+    traceId,
+  });
+}
+
 /**
  * Versioned REST API dispatcher (`/api/v1/*`) for ATELIER Mobile.
  * Returns null if the request path is not handled by the mobile API.
@@ -652,6 +984,12 @@ export async function handleMobileApiRequest(
   }
   if (method === 'POST' && path === '/api/v1/generate') {
     return handlePostGenerate(request, verified, traceId, env);
+  }
+  if (method === 'POST' && path === '/api/v1/models/generate') {
+    return handleGenerateModel(request, verified, traceId);
+  }
+  if (method === 'POST' && path === '/api/v1/locations/generate') {
+    return handleGenerateLocation(request, verified, traceId);
   }
 
   return errorResponse('NOT_FOUND', 'Unknown API endpoint.', 404, traceId);
