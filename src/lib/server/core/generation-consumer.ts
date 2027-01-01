@@ -362,6 +362,7 @@ export async function executeQueuedGeneration(
     learnedSignals,
     sourceImagePath: msg.garmentImagePath,
     renderImagePath,
+    clientSource: 'mobile',
     attempts: apiResult.attempts,
   });
 

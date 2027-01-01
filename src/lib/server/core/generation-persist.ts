@@ -42,6 +42,7 @@ export async function persistGenerationToSupabase(params: {
   sourceImagePath?: string;
   extraSourceImagePaths?: string[];
   renderImagePath?: string;
+  clientSource?: 'mobile' | 'web';
   attempts: ProviderAttemptRecord[];
 }): Promise<{ persisted: boolean; error?: string }> {
   // Always persist to server-side telemetry store so /admin has real-time cross-session visibility
@@ -113,6 +114,7 @@ export async function persistGenerationToSupabase(params: {
         sourceImagePath: params.sourceImagePath,
         extraSourceImagePaths: params.extraSourceImagePaths,
         renderImagePath: params.renderImagePath,
+        clientSource: params.clientSource ?? 'web',
         creditsChargedMicros: params.creditsChargedMicros ?? 0,
         providerCostUsdMicros: params.providerCostUsdMicros ?? 0,
         latencyMs: params.latencyMs ?? 0,
