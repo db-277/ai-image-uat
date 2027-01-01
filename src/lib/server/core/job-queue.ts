@@ -147,7 +147,9 @@ export async function transitionJob(
   > = {}
 ): Promise<GenerationJobRecord | null> {
   const map = getMemJobs();
-  const current = map.get(jobId) || (await loadJobFromDb(jobId));
+  // Prefer authoritative DB state when configured so separate Worker isolates never overwrite
+  // a newer status (e.g. queue consumer's `succeeded`) with a stale in-memory `queued` copy.
+  const current = (await loadJobFromDb(jobId)) || map.get(jobId);
   if (!current) return null;
   if (!canTransitionJob(current.status, nextStatus)) {
     return current;
@@ -169,7 +171,9 @@ export async function getAuthorizedJob(
   isAdmin: boolean
 ): Promise<{ ok: true; job: GenerationJobRecord } | { ok: false; error: string }> {
   const map = getMemJobs();
-  const job = map.get(jobId) || (await loadJobFromDb(jobId));
+  // Always read authoritative DB state when configured so polling hits reflect queue consumer
+  // updates immediately and STALE_JOB_TIMEOUT_MS never overwrites a completed DB job.
+  const job = (await loadJobFromDb(jobId)) || map.get(jobId);
   if (!job) {
     return { ok: false, error: 'Generation job not found.' };
   }
