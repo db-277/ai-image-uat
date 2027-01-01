@@ -18,6 +18,22 @@ export const MOBILE_REFERENCE_MATCH_MODES = [
 ] as const;
 
 export const AUTHORITATIVE_CASTING_MODELS = [
+  // Primary web Create Studio catalog (`src/routes/app/create.tsx`)
+  { id: 'default-elena', name: 'Elena Vance' },
+  { id: 'default-chloe', name: 'Chloé Dubois' },
+  { id: 'default-ananya', name: 'Ananya Sharma' },
+  { id: 'default-amara', name: 'Amara Okafor' },
+  { id: 'default-marcus', name: 'Marcus Sterling' },
+  { id: 'default-kenji', name: 'Kenji Sato' },
+  { id: 'default-aarav', name: 'Aarav Kapoor' },
+  { id: 'default-mateo', name: 'Mateo Silva' },
+  { id: 'default-leo', name: 'Leo Mercer' },
+  { id: 'default-kabir', name: 'Kabir Verma' },
+  { id: 'default-haruto', name: 'Haruto Tanaka' },
+  { id: 'default-maya', name: 'Maya Lin' },
+  { id: 'default-zara', name: 'Zara Nair' },
+  { id: 'default-sofia', name: 'Sofia Rossi' },
+  // Legacy ModelCastingDrawer IDs (retained for backward compatibility)
   { id: 'priya-sharma', name: 'Priya Sharma' },
   { id: 'ananya-roy', name: 'Ananya Roy' },
   { id: 'kiara-sen', name: 'Kiara Sen' },
@@ -44,6 +60,18 @@ export const CASTING_MODEL_NAME_MAP = new Map<string, string>(
 );
 
 export const AUTHORITATIVE_BACKDROPS = [
+  // Primary web Studio Environments (`src/lib/environments.ts`)
+  { id: 'pure-white', label: 'Pure White E-Commerce' },
+  { id: 'warm-plaster', label: 'Warm Plaster & Micro-Cement' },
+  { id: 'hard-shadow', label: 'Sculptural Hard-Shadow Studio' },
+  { id: 'brutalist-concrete', label: 'Brutalist Architectural Concrete' },
+  { id: 'travertine-arches', label: 'Curved Travertine & Arches' },
+  { id: 'golden-beach', label: 'Golden Hour Beach Shore' },
+  { id: 'parisian-street', label: 'Parisian Haussmann Street' },
+  { id: 'courtyard-cafe', label: 'Minimalist Courtyard Cafe' },
+  { id: 'glass-conservatory', label: 'Botanical Glass Conservatory' },
+  { id: 'heritage-palace', label: 'Heritage Sandstone Palace' },
+  // Legacy backdrop IDs (retained for backward compatibility)
   { id: 'studio-ivory', label: 'Warm Ivory Seamless Studio' },
   { id: 'travertine-editorial', label: 'Minimalist Travertine Daylight Studio' },
   { id: 'concrete-gallery', label: 'Architectural Concrete Gallery' },
